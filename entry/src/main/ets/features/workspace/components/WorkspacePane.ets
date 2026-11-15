@@ -11,6 +11,9 @@ import { WorkspaceRuntime, WorkspaceHandle } from '../service/WorkspaceRuntime';
 import { WorkspaceView, emptyWorkspaceView } from '../service/WorkspaceController';
 import { RemoteEntry, GitChange, GitCommit, DiffLine, DiffScope, diffScopeLabel, displayPath, fileLanguage, lineDiff, parentPath } from '../model/WorkspaceModels';
 import { RemoteCodeView } from './RemoteCodeView';
+import { WorkspaceImagePreview } from './WorkspaceImagePreview';
+import { MarkdownMessage } from '../../chat/components/MarkdownMessage';
+import { IMAGE_PREVIEW_BYTES, imagePreviewMime, markdownPreview } from '../../../core/files/FilePreview';
 import { RemoteDiffPreview } from './RemoteDiffPreview';
 import { RemoteReadState } from './RemoteReadState';
 import { GitHistoryList } from './GitHistoryList';
@@ -409,6 +412,12 @@ export struct WorkspacePane {
               .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
               .accessibilityText($r('app.string.workspace_more_file_editing_actions')).bindMenu(this.editorMenu)
           } else {
+            if (this.view.file && !this.view.file.binary &&
+              (markdownPreview(this.view.filePath) || imagePreviewMime(this.view.filePath) === 'image/svg+xml')) {
+              FormAction({ actionId: 'workspace-preview-toggle', quiet: true,
+                label: this.localized(this.view.fileSource ? $r('app.string.workspace_show_preview') : $r('app.string.workspace_show_source')),
+                onAction: (): void => { this.handle?.controller.toggleFileSource(); } })
+            }
             FormAction({ actionId: 'remote-edit-file', label: this.localized($r('app.string.workspace_edit')),
               available: this.foreground && !this.view.fileLoading && !!this.view.file && !this.view.file.binary && (this.host ? !this.view.file.truncated : this.view.file.size <= 262144),
               onAction: (): void => { this.handle?.controller.beginEditing(); } })
@@ -429,11 +438,23 @@ export struct WorkspacePane {
           if (this.view.edit.error) {
             Row() { FormFeedback({ message: this.view.edit.error, error: true }) }.width('100%').padding(ComponentMetrics.spaceMd)
           }
-          if (this.view.file.binary) this.note(this.localized($r('app.string.workspace_binary_file_size'), this.view.file.size))
+          if (this.view.file.imageSource && !this.view.fileSource) {
+            WorkspaceImagePreview({ source: this.view.file.imageSource, name: this.view.filePath,
+              onRetry: (): void => { this.handle?.controller.openFile(this.view.filePath); } }).layoutWeight(1)
+          } else if (imagePreviewMime(this.view.filePath) && this.view.file.size > IMAGE_PREVIEW_BYTES && !this.view.fileSource) {
+            this.note(this.localized($r('app.string.workspace_image_preview_limit'), IMAGE_PREVIEW_BYTES / 1024 / 1024))
+          } else if (this.view.file.binary) this.note(this.localized($r('app.string.workspace_binary_file_size'), this.view.file.size))
           else if (this.view.file.text.length === 0) this.note(this.localized($r('app.string.workspace_empty_file')))
           else {
             if (this.view.file.truncated) this.note(this.localized($r('app.string.workspace_large_file_previewing_only_the_first_64_kib')))
-            RemoteCodeView({ text: this.view.file.text, language: fileLanguage(this.view.filePath), identity: this.view.filePath }).layoutWeight(1)
+            if (markdownPreview(this.view.filePath) && !this.view.fileSource) {
+              Scroll() {
+                MarkdownMessage({ source: this.view.file.text })
+                  .padding(ComponentMetrics.spaceMd)
+              }.id('workspace-markdown-preview').width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
+            } else {
+              RemoteCodeView({ text: this.view.file.text, language: fileLanguage(this.view.filePath), identity: this.view.filePath }).layoutWeight(1)
+            }
           }
         }
       } else this.note(this.localized($r('app.string.workspace_select_a_file_to_view_its_content')))

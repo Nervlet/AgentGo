@@ -36,6 +36,7 @@ export function runEts(code, globals = {}) {
     if (/(?:^|\/)Localization$/.test(name)) return native.localization;
     if (/(?:^|\/)SyncChanges$/.test(name)) return { SyncChanges: { saved() {}, subscribe: () => () => {} } };
     if (/(?:^|\/)WindowLayout$/.test(name)) return loadEts('entry/src/main/ets/shared/model/WindowLayout.ets');
+    if (/(?:^|\/)FilePreview$/.test(name)) return loadEts('entry/src/main/ets/core/files/FilePreview.ets');
     if (/(?:^|\/)SettingsBackgroundWork$/.test(name)) return loadEts('entry/src/main/ets/features/settings/model/SettingsBackgroundWork.ets', {},
       { __testLocaleState: state, AppStorage: globals.AppStorage ?? settingsBackgroundResults, setTimeout: unrefTimeout, clearTimeout });
     if (/(?:^|\/)RemoteAgentMessages$/.test(name)) return loadEts('entry/src/main/ets/core/agent/RemoteAgentMessages.ets', {}, { __testLocaleState: state });

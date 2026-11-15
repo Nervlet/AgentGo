@@ -2807,6 +2807,22 @@
     {
       "name": "workspace_ssh_required",
       "value": "此工具需要 SSH 工作区。"
+    },
+    {
+      "name": "workspace_image_preview_failed",
+      "value": "无法显示此图片，请重新加载。"
+    },
+    {
+      "name": "workspace_image_preview_limit",
+      "value": "图片预览最大支持 %1$d MiB，请导出或下载后查看此文件。"
+    },
+    {
+      "name": "workspace_show_source",
+      "value": "源码"
+    },
+    {
+      "name": "workspace_show_preview",
+      "value": "预览"
     }
   ]
 }

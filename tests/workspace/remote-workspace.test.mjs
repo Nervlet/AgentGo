@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, mkdir, rm, symlink, stat, realpath } from 'node:fs/promises';
+import { mkdtemp, writeFile, mkdir, rm, symlink, stat, realpath, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { loadEts } from '../helpers/ets-loader.mjs';
+import { zh } from '../helpers/localization.mjs';
 const exec = promisify(execFile);
 class Decoder { static create(){return new Decoder();} decodeToString(bytes){return new TextDecoder().decode(bytes);} }
 class Encoder { encodeInto(text){return new TextEncoder().encode(text);} }
@@ -228,7 +229,8 @@ test('runtime shares one command connection across projects, isolates browsing, 
   '../../../core/ssh/SshCommandSession':{SshCommandSession:Connection},'../../../core/ssh/SshExecChannel':{SshExecChannel:class{}},
   '../../../core/ssh/SshCore':{nativeSshDataTransport:()=>({})},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:class{}},
   '../../../core/credentials/CredentialRuntime':{CredentialRuntime:{configure(){},connections(){return {};}}},
-  './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
+  './WorkspaceImageCache':{WorkspaceImageCache:class{dispose(){}}},
+    './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
   './WorkspaceService':{WorkspaceService:Service},'./WorkspaceController':{WorkspaceController},
   './RemoteEditorPreferences':{RemoteEditorPreferences:class{accepted(){return false;}accept(){}}},
   './RemoteTextFileService':{RemoteTextFileService:class{state={requiresInteraction:false};cancel(){}}},
@@ -418,4 +420,41 @@ test('retrying a failed snapshot refresh restarts at the first page',async()=>{
  assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['old']);
  await c.retryHistory();assert.deepEqual(calls,[0,1,0,0]);
  assert.deepEqual(plain(c.view.graph.map(r=>r.commit.hash)),['new-head']);assert.equal(c.view.historyError,'');
+});
+
+test('image previews read complete chunked bytes within the SSH frame limit and keep tool reads bounded', async t => {
+ const dir=await fixture(t),name="图片 ' $(touch SENTINEL).PNG",bytes=Buffer.alloc(2200001);
+ for(let i=0;i<bytes.length;i++)bytes[i]=i%256;
+ await writeFile(join(dir,name),bytes);
+ let calls=0,writes=0;
+ const bounded={async run(command){calls++;const result=await runner.run(command);assert.ok(Buffer.byteLength(result.stdout)<2*1024*1024);return result;}};
+ const writer={write(path,data){writes++;assert.equal(path,name);assert.deepEqual(Buffer.from(data),bytes);return 'file://preview.png';}};
+ const service=new api.WorkspaceService(bounded,dir,undefined,writer);
+ const tool=await service.file(name);assert.equal(tool.imageSource,undefined);assert.equal(tool.text,'');assert.equal(calls,1);assert.equal(writes,0);
+ const image=await service.file(name,true);assert.equal(image.imageSource,'file://preview.png');assert.equal(image.size,bytes.length);
+ assert.equal(image.binary,true);assert.equal(image.truncated,false);assert.equal(writes,1);assert.equal(calls,8);
+ await assert.rejects(stat(join(dir,'SENTINEL')), {code:'ENOENT'});
+});
+test('cancelled, changing and oversize SSH images never publish a partial cache file', async t => {
+ const dir=await fixture(t),bytes=Buffer.alloc(500000,42);await writeFile(join(dir,'photo.jpg'),bytes);
+ let writes=0,current=true,chunks=0;
+ const writer={write(){writes++;return 'file://should-not-exist';}};
+ const cancelled={async run(command){const result=await runner.run(command);if(command.includes('dd if=')){chunks++;current=false;}return result;}};
+ await assert.rejects(new api.WorkspaceService(cancelled,dir,undefined,writer).file('photo.jpg',true,()=>current),{message:zh('workspace_remote_read_cancelled_try_again')});
+ assert.equal(chunks,1);assert.equal(writes,0);
+ const changed={async run(command){const result=await runner.run(command);return command.includes('dd if=')?{...result,stdout:'1\0'+result.stdout.split('\0')[1]}:result;}};
+ await assert.rejects(new api.WorkspaceService(changed,dir,undefined,writer).file('photo.jpg',true),{message:zh('workspace_the_file_changed_while_being_read_try_again')});
+ await truncate(join(dir,'photo.jpg'),16*1024*1024+1);
+ const oversized=await new api.WorkspaceService(runner,dir,undefined,writer).file('photo.jpg',true);
+ assert.equal(oversized.imageSource,undefined);assert.equal(oversized.binary,true);assert.equal(writes,0);
+});
+test('SVG preview retains editable source and Markdown classification handles common suffixes', async t => {
+ const dir=await fixture(t),svg='<svg xmlns="http://www.w3.org/2000/svg"><text>你好</text></svg>';
+ await writeFile(join(dir,'icon.SVG'),svg);
+ const file=await new api.WorkspaceService(runner,dir,undefined,{write(_,bytes){assert.equal(Buffer.from(bytes).toString(),svg);return 'file://icon.svg';}}).file('icon.SVG',true);
+ assert.equal(file.text,svg);assert.equal(file.binary,false);assert.equal(file.imageSource,'file://icon.svg');
+ const formats=loadEts('entry/src/main/ets/core/files/FilePreview.ets');
+ for(const extension of ['PNG','jpg','JPEG','gif','webp','bmp','svg','heic','heif'])assert.ok(formats.imagePreviewMime('dir/a.'+extension));
+ for(const extension of ['md','MARKDOWN','mdown','mkd'])assert.equal(formats.markdownPreview('dir/readme.'+extension),true);
+ assert.equal(formats.markdownPreview('readme.md.txt'),false);assert.equal(formats.imagePreviewMime('notes.txt'),'');
 });

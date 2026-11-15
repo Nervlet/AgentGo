@@ -1,7 +1,7 @@
 import { localized } from '../../../shared/i18n/Localization';
 export interface RemoteEntry { name: string; path: string; kind: string; }
 export interface RemoteDirectory { path: string; entries: RemoteEntry[]; more: boolean; }
-export interface RemoteFile { path: string; text: string; size: number; binary: boolean; truncated: boolean; }
+export interface RemoteFile { path: string; text: string; size: number; binary: boolean; truncated: boolean; imageSource?: string; }
 export type DiffScope = 'current_turn' | 'uncommitted' | 'unstaged' | 'staged';
 export type ChangeScope = 'working' | 'staged' | 'untracked' | 'commit' | 'uncommitted' | 'current_turn';
 export interface GitChange { id: string; path: string; previousPath: string; status: string; scope: ChangeScope; added?: number; removed?: number; binary?: boolean; }

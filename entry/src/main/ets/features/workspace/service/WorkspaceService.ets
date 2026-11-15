@@ -1,4 +1,5 @@
 import { localized } from '../../../shared/i18n/Localization';
+import { IMAGE_PREVIEW_BYTES, IMAGE_PREVIEW_CHUNK, imagePreviewMime } from '../../../core/files/FilePreview';
 import { util } from '@kit.ArkTS';
 import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
 import { WorkspaceFileSource } from './WorkspaceBackend';
@@ -42,6 +43,12 @@ export function fileCommand(directory: string, path: string): string {
     'size=$(wc -c < "$file") || exit 1\nprintf "%s\\000" "$size"\n' +
     'head -c ' + FILE_PREVIEW_BYTES + ' "$file" | base64\n';
 }
+export function imageChunkCommand(directory: string, path: string, index: number): string {
+  return directoryPrelude(directory) + 'file=' + shellQuote('./' + relativePath(path)) + '\n' +
+    'size=$(wc -c < "$file") || exit 1\nprintf "%s\\000" "$size"\n' +
+    'dd if="$file" bs=' + IMAGE_PREVIEW_CHUNK + ' skip=' + index + ' count=1 2>/dev/null | base64\n';
+}
+export interface WorkspaceImageWriter { write(path: string, bytes: Uint8Array): string; }
 /** Cheap context read: no working-tree scan and no error panel for ordinary directories. */
 export function branchCommand(directory: string): string {
   return directoryPrelude(directory) + 'cd -P . || exit 1\nprintf "%s\\000" "$PWD"\n' +
@@ -124,8 +131,10 @@ export class WorkspaceService implements RemoteDirectorySource {
   private runner?: SshCommandRunner;
   private directory: string;
   private files?: WorkspaceFileSource;
-  constructor(runner: SshCommandRunner | undefined, directory: string, files?: WorkspaceFileSource) {
+  private images?: WorkspaceImageWriter;
+  constructor(runner: SshCommandRunner | undefined, directory: string, files?: WorkspaceFileSource, images?: WorkspaceImageWriter) {
     this.runner = runner; this.directory = directory; this.files = files;
+    this.images = images;
   }
   private async read(command: string): Promise<string> {
     if (!this.runner) throw new Error(localized($r('app.string.workspace_ssh_required')));
@@ -147,19 +156,37 @@ export class WorkspaceService implements RemoteDirectorySource {
       name: entry.name, kind: entry.kind, path: (result.path === '/' ? '' : result.path) + '/' + entry.name
     })) };
   }
-  async file(path: string): Promise<RemoteFile> {
-    if (this.files) return this.files.file(path);
+  private async image(path: string, size: number, current: () => boolean): Promise<string> {
+    if (!this.images) throw new Error(localized($r('app.string.workspace_image_preview_failed')));
+    const chunks: string[] = [];
+    for (let offset = 0; offset < size; offset += IMAGE_PREVIEW_CHUNK) {
+      if (!current()) throw new Error(localized($r('app.string.workspace_remote_read_cancelled_try_again')));
+      const result = await this.read(imageChunkCommand(this.directory, path, offset / IMAGE_PREVIEW_CHUNK));
+      if (!current()) throw new Error(localized($r('app.string.workspace_remote_read_cancelled_try_again')));
+      const split = result.indexOf('\0');
+      const chunk = result.slice(split + 1).replace(/\s/g, '');
+      if (split < 0 || Number(result.slice(0, split)) !== size ||
+        new util.Base64Helper().decodeSync(chunk).length !== Math.min(IMAGE_PREVIEW_CHUNK, size - offset))
+        throw new Error(localized($r('app.string.workspace_the_file_changed_while_being_read_try_again')));
+      chunks.push(chunk);
+    }
+    return this.images.write(path, new util.Base64Helper().decodeSync(chunks.join('')));
+  }
+  async file(path: string, images: boolean = false, current: () => boolean = (): boolean => true): Promise<RemoteFile> {
+    if (this.files) return this.files.file(path, images);
     const raw = await this.read(fileCommand(this.directory, path));
     const split = raw.indexOf('\0');
     const size = Number(raw.slice(0, split));
     const bytes = new util.Base64Helper().decodeSync(raw.slice(split + 1).replace(/\s/g, ''));
     let controls = 0;
     bytes.forEach((byte: number) => { if (byte === 0 || (byte < 9 || (byte > 13 && byte < 32))) controls++; });
-    const binary = bytes.includes(0) || controls > Math.max(2, bytes.length / 100);
+    const mime = imagePreviewMime(path);
+    const binary = !!mime && mime !== 'image/svg+xml' || bytes.includes(0) || controls > Math.max(2, bytes.length / 100);
     const text = binary ? '' : util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
     const lines = text.split('\n');
-    return { path, size, binary, truncated: size > FILE_PREVIEW_BYTES || lines.length > 4000,
-      text: lines.slice(0, 4000).join('\n') }; 
+    const imageSource = images && mime && size > 0 && size <= IMAGE_PREVIEW_BYTES ? await this.image(path, size, current) : undefined;
+    return { path, size, binary, truncated: binary ? false : size > FILE_PREVIEW_BYTES || lines.length > 4000,
+      text: lines.slice(0, 4000).join('\n'), imageSource };
   }
   async branches(): Promise<GitBranchChoices> {
     const fields = (await this.read(branchesCommand(this.directory))).split('\0');

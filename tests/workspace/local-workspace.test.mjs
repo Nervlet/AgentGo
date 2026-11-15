@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { loadEts } from '../helpers/ets-loader.mjs';
+import { zh } from '../helpers/localization.mjs';
 const base = 'entry/src/main/ets/';
 const models = loadEts(base + 'core/files/LocalWorkspaceModels.ets');
 function fixture(t, { stripDecoderBom = false } = {}) {
@@ -26,7 +27,7 @@ function fixture(t, { stripDecoderBom = false } = {}) {
     }
   };
   const { LocalWorkspaceStore } = loadEts(base + 'core/files/LocalWorkspaceStore.ets', {
-    '@kit.CoreFileKit': { fileIo: io, picker: { DocumentViewPicker: class { async select() { return selected; } async save() { return saved; } } }, fileUri: { FileUri: class { constructor(uri) { this.name = path.basename(uri); } } } },
+    '@kit.CoreFileKit': { fileIo: io, picker: { DocumentViewPicker: class { async select() { return selected; } async save() { return saved; } } }, fileUri: { getUriFromPath:name=>'file://'+encodeURI(name), FileUri: class { constructor(uri) { this.name = path.basename(uri); } } } },
     '@kit.ArkTS': { util: { generateRandomUUID: () => randomUUID(), TextEncoder: class { encodeInto(s) { return s ? new TextEncoder().encode(s) : undefined; } }, TextDecoder: class { static create(...args) { return new this(...args); } constructor(encoding, options) { this.decoder = new TextDecoder(encoding, stripDecoderBom ? { ...options, ignoreBOM: false } : options); } decodeToString(bytes,options) { return this.decoder.decode(bytes,options); }  } } },
     '@kit.CryptoArchitectureKit': { cryptoFramework: { createMd: () => { const hash = createHash('sha256'); return { async update({ data }) { hash.update(data); }, async digest() { return { data: hash.digest() }; } }; } } },
     './LocalWorkspaceModels': models
@@ -48,7 +49,7 @@ function fixture(t, { stripDecoderBom = false } = {}) {
   const {WorkspaceController} = loadEts(base + 'features/workspace/service/WorkspaceController.ets', {'../model/WorkspaceModels':workspaceModels});
   const service = new serviceApi.WorkspaceService(undefined, '/workspace', files);
   const controller = new WorkspaceController(service, files, ()=>true, {accepted:()=>true});
-  return { directory, root: path.join(directory, 'local-workspace'), store, controller, files, serviceApi, WorkspaceController,
+  return { io, directory, root: path.join(directory, 'local-workspace'), store, controller, files, serviceApi, WorkspaceController,
     select: values => { selected = values; }, save: values => { saved = values; }, failWrite: () => { failWrite = true; } };
 }
 test('virtual paths reject traversal, app data, reserved staging paths and symlinks', async t => {
@@ -160,6 +161,7 @@ test('the local runtime shares native files with tools, refreshes writes using n
   const {WorkspaceRuntime:R}=loadEts(base+'features/workspace/service/WorkspaceRuntime.ets',{
     '../../../core/ssh/SshCommandSession':{SshCommandSession:empty},'../../../core/ssh/SshExecChannel':{SshExecChannel:empty},
     '../../../core/ssh/SshCore':{},'../../../core/ssh/KnownHostsStore':{KnownHostsStore:empty},'../../../core/credentials/CredentialRuntime':{},
+    './WorkspaceImageCache':{WorkspaceImageCache:class{dispose(){}}},
     './LocalWorkspaceFiles':{LocalWorkspaceFiles:class{constructor(){return f.files;}}},
 
     '../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{configure(){},store:()=>f.store}},
@@ -175,4 +177,48 @@ test('the local runtime shares native files with tools, refreshes writes using n
   assert.equal(handle.controller.view.edit.text,'my draft');assert.equal(handle.controller.view.edit.standardSaveAccepted,true);
   R.dispose();await f.store.write('after-dispose.txt','new','missing');await new Promise(resolve=>setImmediate(resolve));
   assert.equal(handle.controller.view.entries.some(entry=>entry.name==='after-dispose.txt'),false);
+});
+
+test('local image previews use complete native files while tool reads stay bounded and symlinks stay blocked', async t=>{
+ const {root,directory,store,files}=fixture(t),bytes=Buffer.alloc(100000,42);
+ fs.writeFileSync(path.join(root,'图片 #1.PNG'),bytes);
+ const image=await files.file('图片 #1.PNG',true);
+ assert.equal(image.binary,true);assert.equal(image.truncated,false);assert.ok(image.imageSource.startsWith('file://'));
+ assert.equal((await files.file('图片 #1.PNG')).imageSource,undefined);
+ fs.symlinkSync(path.join(root,'图片 #1.PNG'),path.join(root,'alias.png'));
+ await assert.rejects(store.preview('alias.png',true),{message:zh('workspace_symbolic_links_and_special_files_are_not_supported')});
+ fs.writeFileSync(path.join(directory,'outside.png'),bytes);
+ await assert.rejects(store.preview('../outside.png',true));
+ const svg='<svg xmlns="http://www.w3.org/2000/svg"><text>你好</text></svg>';
+ fs.writeFileSync(path.join(root,'icon.svg'),svg);
+ const vector=await files.file('icon.svg',true);assert.equal(vector.text,svg);assert.equal(vector.binary,false);assert.ok(vector.imageSource);
+ fs.truncateSync(path.join(root,'图片 #1.PNG'),16*1024*1024+1);
+ assert.equal((await files.file('图片 #1.PNG',true)).imageSource,undefined);
+});
+test('preview mode survives a same-file refresh and subscriptions but resets for a new file', async t=>{
+ const {store,controller}=fixture(t);await store.write('one.md','# One','missing');await store.write('two.md','# Two','missing');
+ await controller.openFile('one.md');assert.equal(controller.view.fileSource,false);
+ controller.toggleFileSource();await controller.openFile('one.md');assert.equal(controller.view.fileSource,true);
+ let copied;const unsubscribe=controller.subscribe(view=>{copied=view;});assert.equal(copied.fileSource,true);unsubscribe();
+ await controller.openFile('two.md');assert.equal(controller.view.fileSource,false);
+});
+
+test('remote image cache clears stale previews, replaces only its own file and cleans up failed writes', t=>{
+ const f=fixture(t),cacheDir=path.join(f.directory,'workspace-previews');fs.mkdirSync(cacheDir);
+ fs.writeFileSync(path.join(cacheDir,'image-stale.png'),'stale');
+ const {WorkspaceImageCache}=loadEts(base+'features/workspace/service/WorkspaceImageCache.ets',{
+  '@kit.CoreFileKit':{fileIo:f.io,fileUri:{getUriFromPath:name=>'file://'+name}},
+  '@kit.ArkTS':{util:{generateRandomUUID:()=>randomUUID()}}
+ });
+ const a=new WorkspaceImageCache({cacheDir:f.directory}),b=new WorkspaceImageCache({cacheDir:f.directory});
+ const first=a.write('one.png',new Uint8Array([1,2,3])).slice(7);
+ assert.equal(fs.existsSync(path.join(cacheDir,'image-stale.png')),false);assert.deepEqual(fs.readFileSync(first),Buffer.from([1,2,3]));
+ const second=b.write('two.gif',new Uint8Array([4])).slice(7);
+ const third=a.write('next.svg',new Uint8Array([5])).slice(7);
+ assert.equal(fs.existsSync(first),false);assert.equal(fs.existsSync(second),true);
+ f.failWrite();assert.throws(()=>a.write('bad.png',new Uint8Array([6])),/disk full/);
+ assert.equal(fs.readdirSync(cacheDir).length,2);assert.equal(fs.existsSync(third),true);
+ a.dispose();assert.equal(fs.existsSync(third),false);assert.equal(fs.existsSync(second),true);
+ assert.throws(()=>a.write('late.png',new Uint8Array([7])),{message:zh('workspace_remote_read_cancelled_try_again')});
+ b.dispose();assert.deepEqual(fs.readdirSync(cacheDir),[]);
 });

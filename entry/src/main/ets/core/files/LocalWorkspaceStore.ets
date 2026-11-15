@@ -4,10 +4,11 @@ import { fileIo, picker, fileUri } from '@kit.CoreFileKit';
 import { util } from '@kit.ArkTS';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
+import { IMAGE_PREVIEW_BYTES, imagePreviewMime } from './FilePreview';
 import { LOCAL_WORKSPACE_ROOT, LOCAL_TEXT_LIMIT, LOCAL_IMPORT_LIMIT, LocalFileEntry, LocalDirectory,
   LocalFileDocument, LocalFileMatch, LocalFileSearch, localWorkspacePath, localParent, localChild, replaceLocalText } from './LocalWorkspaceModels';
 
-export interface LocalFilePreview { size: number; binary: boolean; truncated: boolean; text: string; }
+export interface LocalFilePreview { size: number; binary: boolean; truncated: boolean; text: string; imageSource?: string; }
 
 /** One serialized gateway for UI, tools and imports, with compare-before-replace writes. */
 export class LocalWorkspaceStore {
@@ -80,12 +81,16 @@ export class LocalWorkspaceStore {
   }
   nativePath(input: string): string { return this.native(localWorkspacePath(input)); }
   read(path: string): Promise<LocalFileDocument> { return this.serial((): Promise<LocalFileDocument> => this.readNow(path)); }
-  preview(path: string): Promise<LocalFilePreview> {
+  preview(path: string, images: boolean = false): Promise<LocalFilePreview> {
     return this.serial(async (): Promise<LocalFilePreview> => {
-      const file = fileIo.openSync(this.native(path), fileIo.OpenMode.READ_ONLY);
+      const native = this.native(path);
+      const file = fileIo.openSync(native, fileIo.OpenMode.READ_ONLY);
       try {
         const stat = fileIo.statSync(file.fd);
         if (!stat.isFile()) throw new Error(localized($r('app.string.workspace_select_a_regular_file')));
+        const mime = images ? imagePreviewMime(path) : '';
+        const imageSource = mime && stat.size <= IMAGE_PREVIEW_BYTES ? fileUri.getUriFromPath(native) : undefined;
+        if (mime && mime !== 'image/svg+xml') return { size: stat.size, binary: true, truncated: false, text: '', imageSource };
         const bytes = new Uint8Array(Math.min(stat.size, 65536));
         let offset = 0;
         while (offset < bytes.length) {
@@ -100,7 +105,8 @@ export class LocalWorkspaceStore {
           catch (_) { binary = true; }
         }
         const lines = text.split('\n');
-        return { size: stat.size, binary, truncated: stat.size > offset || lines.length > 4000, text: lines.slice(0, 4000).join('\n') };
+        return { size: stat.size, binary, truncated: stat.size > offset || lines.length > 4000,
+          text: lines.slice(0, 4000).join('\n'), imageSource };
       } finally { fileIo.closeSync(file); }
     });
   }

@@ -2807,6 +2807,22 @@
     {
       "name": "workspace_ssh_required",
       "value": "This tool requires an SSH workspace."
+    },
+    {
+      "name": "workspace_image_preview_failed",
+      "value": "Unable to display this image. Reload to try again."
+    },
+    {
+      "name": "workspace_image_preview_limit",
+      "value": "Image previews support files up to %1$d MiB. Export or download this file to view it."
+    },
+    {
+      "name": "workspace_show_source",
+      "value": "Source"
+    },
+    {
+      "name": "workspace_show_preview",
+      "value": "Preview"
     }
   ]
 }

@@ -185,6 +185,7 @@ test('runtime retains eight editing workspaces through eviction/pause and cancel
     '../../../core/ssh/SshCommandSession': { SshCommandSession: Connection }, '../../../core/ssh/SshExecChannel': { SshExecChannel: class {} },
     '../../../core/ssh/SshCore': { nativeSshDataTransport: () => ({}) }, '../../../core/ssh/KnownHostsStore': { KnownHostsStore: class {} },
     '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { configure() {}, connections() { return {}; } } },
+    './WorkspaceImageCache':{WorkspaceImageCache:class{dispose(){}}},
     './LocalWorkspaceFiles':{LocalWorkspaceFiles:class {}},'../../../core/files/LocalFilesRuntime':{LocalFilesRuntime:{}},
   './WorkspaceService': { WorkspaceService: Service }, './RemoteTextFileService': { RemoteTextFileService: Editor },
     './WorkspaceController': { WorkspaceController: Controller }, './DeviceDownloadFiles': { DeviceDownloadFiles: class {} },

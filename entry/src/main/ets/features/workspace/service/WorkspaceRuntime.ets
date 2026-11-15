@@ -15,6 +15,7 @@ import { RemoteTextFileService } from './RemoteTextFileService';
 import { RemoteEditorPreferences } from './RemoteEditorPreferences';
 import { WorkspaceConnection, WorkspaceEditor } from './WorkspaceBackend';
 import { LocalWorkspaceFiles } from './LocalWorkspaceFiles';
+import { WorkspaceImageCache } from './WorkspaceImageCache';
 import { LocalFilesRuntime } from '../../../core/files/LocalFilesRuntime';
 export interface WorkspaceHandle { connection: WorkspaceConnection; service: WorkspaceService; controller: WorkspaceController; download?: RemoteFileDownload; editor: WorkspaceEditor; release?: () => void; }
 class LocalSavePreference implements StandardSavePreference {
@@ -56,7 +57,7 @@ export class WorkspaceRuntime {
           if (view.connection === value) {
             view.download?.dispose(); view.editor.cancel();
             if (view.controller.retainsEditor()) view.controller.invalidateEditor();
-            else WorkspaceRuntime.views.delete(viewKey);
+            else { view.release?.(); WorkspaceRuntime.views.delete(viewKey); }
           }
         });
       }
@@ -74,7 +75,8 @@ export class WorkspaceRuntime {
         new SshExecChannel(nativeSshDataTransport(), new KnownHostsStore(context), CredentialRuntime.connections(), state, (): void => {}, bytes));
     const editor = new RemoteTextFileService(host, directory, (state: (value: SshConnectionState) => void): SshExecChannel =>
       new SshExecChannel(nativeSshDataTransport(), new KnownHostsStore(context), CredentialRuntime.connections(), state));
-    const service = new WorkspaceService(connection, directory);
+    const images = new WorkspaceImageCache(context);
+    const service = new WorkspaceService(connection, directory, undefined, images);
     const controller = new WorkspaceController(service, editor,
       (): boolean => Array.from(WorkspaceRuntime.views.values()).filter((view: WorkspaceHandle) => view.controller.retainsEditor()).length < 8,
       WorkspaceRuntime.editorPreferences);
@@ -82,9 +84,10 @@ export class WorkspaceRuntime {
       previous.startsWith(host.id + '\0') && previous.endsWith('\0' + workspaceId + '\0' + directory) && WorkspaceRuntime.views.get(previous)!.controller.retainsEditor());
     if (previousKey) {
       controller.inheritEditor(WorkspaceRuntime.views.get(previousKey)!.controller);
+      WorkspaceRuntime.views.get(previousKey)?.release?.();
       WorkspaceRuntime.views.delete(previousKey);
     }
-    const handle: WorkspaceHandle = { connection, service, controller, download, editor };
+    const handle: WorkspaceHandle = { connection, service, controller, download, editor, release: (): void => images.dispose() };
     WorkspaceRuntime.views.set(key, handle);
     if (WorkspaceRuntime.views.size > 8) {
       const oldest = Array.from(WorkspaceRuntime.views.keys()).find((candidate: string) => candidate !== key && !WorkspaceRuntime.views.get(candidate)!.controller.retainsEditor());
@@ -124,7 +127,7 @@ export class WorkspaceRuntime {
         if (view.connection === connection) {
           view.download?.dispose(); view.editor.cancel();
           if (view.controller.hasFileEdits()) view.controller.invalidateEditor();
-          else WorkspaceRuntime.views.delete(viewKey);
+          else { view.release?.(); WorkspaceRuntime.views.delete(viewKey); }
         }
       });
     });
