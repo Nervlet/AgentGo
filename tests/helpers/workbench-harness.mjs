@@ -137,7 +137,6 @@ export function harness(connectedForSends = false) {
       if (behavior.feedbackFailure) throw Error('反馈未能发送');
       calls.feedback.push(['reportError', ...args]); await behavior.feedbackWait; sentFeedback.add(args[6]); return '诊断信息已提交';
     } } },
-    '../app/TaskSurfaceRuntime': { TaskSurfaceRuntime: { cards: () => behavior.cards ?? [] } },
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
     '../app/ApplicationRuntime': { ApplicationRuntime: {
       configure() {}, workbench: () => new Store(),

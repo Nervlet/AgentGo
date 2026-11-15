@@ -1,14 +1,6 @@
 {
   "string": [
     {
-      "name": "task_card_name",
-      "value": "任务状态"
-    },
-    {
-      "name": "task_card_description",
-      "value": "查看 AgentGo 最近同步的任务状态，点击打开任务"
-    },
-    {
       "name": "microphone_reason",
       "value": "将你主动输入的语音转为任务草稿"
     },
@@ -25,14 +17,6 @@
       "value": "AgentGo"
     },
     {
-      "name": "task_card_recent_name",
-      "value": "运行中的会话"
-    },
-    {
-      "name": "task_card_pinned_name",
-      "value": "已置顶"
-    },
-    {
       "name": "agent_recovery_invalid_request",
       "value": "恢复请求缺少有效的会话位置。"
     },
@@ -47,10 +31,6 @@
     {
       "name": "agent_recovery_unavailable",
       "value": "当前会话没有可恢复的模型请求。"
-    },
-    {
-      "name": "task_card_running_description",
-      "value": "查看 AgentGo 运行中的任务状态，点击打开任务"
     },
     {
       "name": "remote_control_migration_required",

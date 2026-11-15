@@ -37,18 +37,6 @@
       "value": "Actions"
     },
     {
-      "name": "workspace_add_new_card",
-      "value": "Add new card"
-    },
-    {
-      "name": "workspace_add_task_status_card_to_home_screen",
-      "value": "Add task status card to home screen"
-    },
-    {
-      "name": "workspace_add_to_home_screen",
-      "value": "Add to home screen"
-    },
-    {
       "name": "workspace_advanced_collapsed",
       "value": "Advanced options, collapsed"
     },
@@ -177,34 +165,6 @@
       "value": "Cancelling download"
     },
     {
-      "name": "workspace_card_count_updated",
-      "value": "%1$d · %2$s"
-    },
-    {
-      "name": "workspace_card_help_accessibility",
-      "value": "%1$s card update instructions"
-    },
-    {
-      "name": "workspace_card_more",
-      "value": "View remaining (%1$d)"
-    },
-    {
-      "name": "workspace_card_more_accessibility",
-      "value": "Open list to view remaining tasks (%1$d)"
-    },
-    {
-      "name": "workspace_card_not_added_retry_or_touch_and_hold",
-      "value": "Card not added. Retry or touch and hold the app icon on your home screen to add a card."
-    },
-    {
-      "name": "workspace_card_primary_accessibility",
-      "value": "%1$s, %2$s. Tap to open task list"
-    },
-    {
-      "name": "workspace_card_task_accessibility",
-      "value": "%1$s, %2$s, %3$s, %4$s. Tap to open task"
-    },
-    {
       "name": "workspace_changes",
       "value": "Changes"
     },
@@ -227,10 +187,6 @@
     {
       "name": "workspace_close_terminal_question",
       "value": "Close %1$s?"
-    },
-    {
-      "name": "workspace_collapse",
-      "value": "Collapse"
     },
     {
       "name": "workspace_collapse_link_actions",
@@ -267,10 +223,6 @@
     {
       "name": "workspace_complete_tab",
       "value": "Complete Tab"
-    },
-    {
-      "name": "workspace_configure_card",
-      "value": "Configure card"
     },
     {
       "name": "workspace_confirm_and_save",
@@ -349,10 +301,6 @@
       "value": "Connection settings changed. Saving the old draft to the new address is blocked. Copy your draft, or discard it and reload."
     },
     {
-      "name": "workspace_content",
-      "value": "Content"
-    },
-    {
       "name": "workspace_copy_failed",
       "value": "Copy failed"
     },
@@ -391,10 +339,6 @@
     {
       "name": "workspace_could_not_load_the_font_using_the_system",
       "value": "Could not load the font. Using the system monospace font for now. Select a font again in Settings."
-    },
-    {
-      "name": "workspace_could_not_open_card_management_retry_or_touch",
-      "value": "Could not open card management. Retry or touch and hold the app icon on your home screen to add a card."
     },
     {
       "name": "workspace_could_not_open_the_browser_copy_the_address",
@@ -693,10 +637,6 @@
       "value": "Exit full screen"
     },
     {
-      "name": "workspace_expand",
-      "value": "Expand"
-    },
-    {
       "name": "workspace_expand_tool_tab_bar",
       "value": "Expand tool tab bar"
     },
@@ -885,14 +825,6 @@
       "value": "Hide tool tab bar"
     },
     {
-      "name": "workspace_home_screen_card_added",
-      "value": "Home screen card added"
-    },
-    {
-      "name": "workspace_home_screen_preview",
-      "value": "Home screen preview"
-    },
-    {
       "name": "workspace_host_connection_settings_changed_start_again",
       "value": "Host connection settings changed. Start again."
     },
@@ -907,10 +839,6 @@
     {
       "name": "workspace_host_fingerprint_records_are_corrupted_check_app_storage",
       "value": "Host fingerprint records are corrupted. Check app storage."
-    },
-    {
-      "name": "workspace_how_cards_update",
-      "value": "How cards update"
     },
     {
       "name": "workspace_image",
@@ -1059,10 +987,6 @@
     {
       "name": "workspace_link_copied",
       "value": "Link copied"
-    },
-    {
-      "name": "workspace_list_order_matches_the_app_tap_a_card",
-      "value": "List order matches the app. Tap a card to open a session; use the top-right button to refresh. If disconnected or the app has closed, open the session to resume syncing."
     },
     {
       "name": "workspace_listen_on_0_0_0_0_to_allow",
@@ -1681,10 +1605,6 @@
       "value": "Needs attention"
     },
     {
-      "name": "workspace_needs_your_attention",
-      "value": "Needs your attention"
-    },
-    {
       "name": "workspace_new_file",
       "value": "New file"
     },
@@ -1793,10 +1713,6 @@
       "value": "Only valid HTTP or HTTPS links are supported"
     },
     {
-      "name": "workspace_open_card_list",
-      "value": "Open %1$s list. Task count: %2$d"
-    },
-    {
       "name": "workspace_open_folder_2",
       "value": "Open folder"
     },
@@ -1879,10 +1795,6 @@
     {
       "name": "workspace_phone_workspace_is_unavailable",
       "value": "Phone workspace is unavailable"
-    },
-    {
-      "name": "workspace_pinned",
-      "value": "Pinned"
     },
     {
       "name": "workspace_port_forwarding_is_not_ready",
@@ -1993,10 +1905,6 @@
       "value": "Refresh diff"
     },
     {
-      "name": "workspace_refresh_task_status",
-      "value": "Refresh task status"
-    },
-    {
       "name": "workspace_regular",
       "value": "Regular"
     },
@@ -2103,10 +2011,6 @@
     {
       "name": "workspace_results_are_too_large_narrow_the_scope",
       "value": "Results are too large. Narrow the scope."
-    },
-    {
-      "name": "workspace_retry",
-      "value": "Retry"
     },
     {
       "name": "workspace_retry_save",
@@ -2237,10 +2141,6 @@
       "value": "Select a forwarding direction"
     },
     {
-      "name": "workspace_select_a_home_screen_card_to_configure",
-      "value": "Select a home screen card to configure"
-    },
-    {
       "name": "workspace_select_a_regular_file",
       "value": "Select a regular file"
     },
@@ -2295,10 +2195,6 @@
     {
       "name": "workspace_session_name",
       "value": "Session name"
-    },
-    {
-      "name": "workspace_settings_not_saved_try_again",
-      "value": "Settings not saved. Try again."
     },
     {
       "name": "workspace_sftp_editing_cancelled_the_save_result_is_unconfirmed",
@@ -2597,10 +2493,6 @@
       "value": "This branch no longer exists. Refresh and try again."
     },
     {
-      "name": "workspace_this_card_was_removed_select_another",
-      "value": "This card was removed. Select another."
-    },
-    {
       "name": "workspace_this_commit_has_no_file_changes",
       "value": "This commit has no file changes"
     },
@@ -2671,10 +2563,6 @@
     {
       "name": "workspace_trust_fingerprint_and_continue",
       "value": "Trust fingerprint and continue"
-    },
-    {
-      "name": "workspace_turn_finished",
-      "value": "Turn finished"
     },
     {
       "name": "workspace_unknown_phone_file_tool",
@@ -2799,10 +2687,6 @@
     {
       "name": "workspace_overwrite_unconfirmed_details",
       "value": "Overwrite not confirmed. Your draft is preserved. %1$s. Try again later."
-    },
-    {
-      "name": "workspace_card_option_named",
-      "value": "Card %1$d · %2$s"
     },
     {
       "name": "workspace_ssh_required",

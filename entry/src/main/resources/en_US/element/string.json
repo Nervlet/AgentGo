@@ -1,14 +1,6 @@
 {
   "string": [
     {
-      "name": "task_card_name",
-      "value": "Task Status"
-    },
-    {
-      "name": "task_card_description",
-      "value": "View recently synced AgentGo task status and tap to open a task"
-    },
-    {
       "name": "microphone_reason",
       "value": "Convert speech you choose to provide into a task draft"
     },
@@ -25,14 +17,6 @@
       "value": "AgentGo"
     },
     {
-      "name": "task_card_recent_name",
-      "value": "Running Sessions"
-    },
-    {
-      "name": "task_card_pinned_name",
-      "value": "Pinned"
-    },
-    {
       "name": "agent_recovery_invalid_request",
       "value": "The recovery request is missing a valid chat position."
     },
@@ -47,10 +31,6 @@
     {
       "name": "agent_recovery_unavailable",
       "value": "This chat has no unfinished model request to recover."
-    },
-    {
-      "name": "task_card_running_description",
-      "value": "View running AgentGo task status and tap to open a task"
     },
     {
       "name": "remote_control_migration_required",

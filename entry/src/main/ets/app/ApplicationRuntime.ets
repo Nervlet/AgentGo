@@ -49,7 +49,6 @@ import { ApplicationService } from '../core/application/ApplicationService';
 import { ApplicationSettings } from '../core/application/ApplicationSettings';
 import { PluginService } from '../core/application/PluginService';
 import { SessionNamingCoordinator } from '../core/application/SessionNamingCoordinator';
-import { TaskSurfaceRuntime } from './TaskSurfaceRuntime';
 import { CloudSyncRuntime } from '../core/sync/CloudSyncRuntime';
 
 class WorkbenchStorageAdapter implements WorkbenchPersistence {
@@ -117,7 +116,6 @@ export class ApplicationRuntime {
     CloudSyncRuntime.foreground(active);
     if (!active) SettingsDrafts.flush();
     ApplicationRuntime.foregroundActive=active;
-    TaskSurfaceRuntime.foreground(active);
     ApplicationRuntime.execution?.foreground(active);
     PortForwardRuntime.foreground(active);
     if(ApplicationRuntime.state)LocalAgentRuntime.manager().setForeground(active);
@@ -230,7 +228,7 @@ export class ApplicationRuntime {
       } });
     const forks = new ApplicationForks({ snapshot: () => state.snapshot(), commit: (base, next) => state.commit(base, next), ready: () => ApplicationRuntime.state === state && state.isReady(),
       send: (task, operation) => management.sendAndRemember(task, operation),
-      removeAttachment: (id) => attachments.remove(id), selectSession: (id): void => { AppStorage.setOrCreate('taskSurfaceOpenTaskId', id); },
+      removeAttachment: (id) => attachments.remove(id), selectSession: (id): void => { AppStorage.setOrCreate('applicationOpenSessionId', id); },
       beforeInput: (id): void | Promise<void> => { const task = state.snapshot().tasks.find((task) => task.id === id); if (task) return workspace.assertInputAvailable(task); } });
     ApplicationRuntime.forkOperations = forks;
     ApplicationRuntime.hostOperations = hosts; ApplicationRuntime.managementOperations = management;
@@ -249,7 +247,6 @@ export class ApplicationRuntime {
       regenerateTitle: (id: string) => ApplicationRuntime.sessionNaming().regenerate(id) });
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
     CloudSyncRuntime.configure(context, state, (id: string): boolean => WorkspaceRuntime.hasFileEdits(id));
-    TaskSurfaceRuntime.configure(context, state);
     ApplicationRuntime.naming = new SessionNamingCoordinator(state);
     ApplicationRuntime.execution=new BackgroundExecution(new DeviceBackgroundDriver(),()=>ApplicationRuntime.applyExecution());
     LocalAgentRuntime.manager().setExecutionPolicy(()=>ApplicationRuntime.execution?.allowed()??false,
@@ -270,7 +267,6 @@ export class ApplicationRuntime {
     SettingsDrafts.flush();
     ApplicationConfiguration.dispose();
     FeedbackRuntime.dispose();
-    TaskSurfaceRuntime.dispose();
     PortForwardRuntime.dispose();
     ApplicationRuntime.wasReady=false;
     ApplicationRuntime.execution?.dispose();ApplicationRuntime.execution=undefined;CredentialRuntime.backgroundExecution(false);

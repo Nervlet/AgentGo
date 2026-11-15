@@ -165,22 +165,6 @@
       "value": "#141619"
     },
     {
-      "name": "task_card_surface",
-      "value": "#182532"
-    },
-    {
-      "name": "task_card_accent",
-      "value": "#B7D7F6"
-    },
-    {
-      "name": "task_card_accent_surface",
-      "value": "#243B50"
-    },
-    {
-      "name": "task_card_separator",
-      "value": "#2B4054"
-    },
-    {
       "name": "component_chip",
       "value": "#282B31"
     },

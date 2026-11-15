@@ -3,7 +3,6 @@ import { CloudSyncSettingsPage } from './CloudSyncSettingsPage';
 import { localized } from '../../../shared/i18n/Localization';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { McpPage } from './McpPage';
-import { TaskCardsPage } from '../../task-status/components/TaskCardsPage';
 import { AboutPage } from './AboutPage';
 import { SettingsRow } from './SettingsRow';
 import { SettingsAboutRow } from './SettingsAboutRow';
@@ -116,7 +115,6 @@ export struct SettingsPage {
   private settingsPageTitle(): string {
     if (this.activeSettingsPage() === 'accounts') return this.localized($r('app.string.settings_model_services_52'));
     if (this.activeSettingsPage() === 'agents') return this.localized($r('app.string.settings_agent_instructions'));
-    if (this.activeSettingsPage() === 'task-cards') return this.localized($r('app.string.settings_task_cards_62'));
     if (this.activeSettingsPage() === 'connections') return this.localized($r('app.string.settings_ssh_connections_48'));
     if (this.activeSettingsPage() === 'host') return this.hostEditor.id ? this.localized($r('app.string.settings_edit_connection_604')) : this.localized($r('app.string.settings_add_connection_605'));
     return this.localized($r('app.string.settings_settings_184'));
@@ -248,8 +246,6 @@ export struct SettingsPage {
                 onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.networkEditorState = state; }); },
                 onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
                 onClose: () => this.onBack() })
-            } else if (this.activeSettingsPage() === 'task-cards') {
-              TaskCardsPage({ rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(), onClose: this.onBack })
             } else if (this.activeSettingsPage() === 'agents') {
               AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
                 backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),

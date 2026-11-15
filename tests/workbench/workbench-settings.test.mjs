@@ -240,17 +240,18 @@ test('ports are a persistent tool destination and system back delegates to its e
   assert.equal(h.index.workspace().tabs.filter(tab => tab.kind === 'terminal').length, before); assert.deepEqual(h.calls.closes, []);
 });
 
-test('desktop card routes wait for workbench restoration and foreground, then open the existing task without replacing drafts or terminals', () => {
+
+test('session selection requests wait for workbench restoration and foreground, then open the existing task without replacing drafts or terminals', () => {
   const h = harness(), state = h.open(), target = state.tasks[1];
   h.index.tasks[0].draft = 'Keep unsent input';
-  const workspaces = plain(h.index.workspaces); h.index.settingsPages = ['overview', 'task-cards'];
-  h.index.taskSurfaceOpenTaskId = target.id; h.index.ready = false; h.index.openTaskSurfaceRequest();
-  assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.equal(h.storage.has('taskSurfaceOpenTaskId'), false);
-  h.index.ready = true; h.index.workbenchForeground = false; h.index.openTaskSurfaceRequest();
-  assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.equal(h.storage.has('taskSurfaceOpenTaskId'), false);
-  h.index.workbenchForeground = true; h.index.openTaskSurfaceRequest();
+  const workspaces = plain(h.index.workspaces); h.index.settingsPages = ['overview', 'cloud-sync'];
+  h.index.applicationOpenSessionId = target.id; h.index.ready = false; h.index.openSessionRequest();
+  assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.equal(h.storage.has('applicationOpenSessionId'), false);
+  h.index.ready = true; h.index.workbenchForeground = false; h.index.openSessionRequest();
+  assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.equal(h.storage.has('applicationOpenSessionId'), false);
+  h.index.workbenchForeground = true; h.index.openSessionRequest();
   assert.equal(h.index.selectedTaskId, target.id); assert.deepEqual(plain(h.index.settingsPages), []);
-  assert.equal(h.storage.get('taskSurfaceOpenTaskId'), ''); assert.equal(h.index.tasks[0].draft, 'Keep unsent input');
+  assert.equal(h.storage.get('applicationOpenSessionId'), ''); assert.equal(h.index.tasks[0].draft, 'Keep unsent input');
   assert.deepEqual(plain(h.index.workspaces), workspaces); assert.deepEqual(h.calls.closes, []); assert.deepEqual(h.calls.disconnects, []);
 });
 
@@ -289,65 +290,23 @@ test('native configuration navigation keeps host drafts without prompting', () =
   assert.equal(h.index.hostEditor.name, 'Keep this draft'); assert.equal(h.index.applicationConfigurationRequest, '');
 });
 
-test('desktop card navigation opens the task while retaining host drafts', () => {
+
+test('session selection opens the task while retaining host drafts', () => {
   const h = harness(), state = h.open(); h.index.settingsPages = ['overview', 'connections']; h.index.openHost(state.hosts[0]);
-  h.index.hostEditor.name = 'Unsubmitted host edit'; h.index.taskSurfaceOpenTaskId = state.tasks[1].id;
-  h.index.openTaskSurfaceRequest(); assert.equal(h.index.leaveConfirm, false);
+  h.index.hostEditor.name = 'Unsubmitted host edit'; h.index.applicationOpenSessionId = state.tasks[1].id;
+  h.index.openSessionRequest(); assert.equal(h.index.leaveConfirm, false);
   assert.equal(h.index.selectedTaskId, state.tasks[1].id); assert.equal(h.index.activeSettingsPage(), '');
   h.index.openHost(state.hosts[0]); assert.equal(h.index.hostEditor.name, 'Unsubmitted host edit');
 });
 
-test('stale task cards cannot reopen removed or archived sessions', () => {
+test('stale session requests cannot reopen removed or archived sessions', () => {
   for (const change of ['remove', 'archive', 'archive-project']) {
-    const h = harness(), state = h.open(), target = state.tasks[1]; h.index.taskSurfaceOpenTaskId = target.id;
+    const h = harness(), state = h.open(), target = state.tasks[1]; h.index.applicationOpenSessionId = target.id;
     if (change === 'remove') h.index.tasks = h.index.tasks.filter(task => task.id !== target.id);
     else if (change === 'archive') h.index.tasks = h.index.tasks.map(task => task.id === target.id ? { ...task, archived: true } : task);
     else h.index.tasks = h.index.tasks.map(task => task.projectId === target.projectId ? { ...task, archived: true } : task);
-    h.index.openTaskSurfaceRequest(); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
-    assert.equal(h.storage.get('taskSurfaceOpenTaskId'), ''); assert.match(h.calls.toasts.at(-1), /归档或移除/);
+    h.index.openSessionRequest(); assert.equal(h.index.selectedTaskId, state.tasks[0].id);
+    assert.equal(h.storage.get('applicationOpenSessionId'), ''); assert.match(h.calls.toasts.at(-1), /归档或移除/);
     assert.deepEqual(h.calls.connects, []);
   }
-});
-
-test('native card editing waits for restoration, validates ownership and preserves pending host edits', () => {
-  const h = harness(), state = h.open(); h.behavior.cards = [{ formId: '123', taskId: '', dimension: 3 }];
-  h.index.taskSurfaceOpenEditorId = '123'; h.index.ready = false; h.index.openTaskSurfaceEditor();
-  assert.equal(h.storage.has('taskSurfaceOpenEditorId'), false);
-  h.index.ready = true; h.index.workbenchForeground = false; h.index.openTaskSurfaceEditor();
-  assert.equal(h.storage.has('taskSurfaceEditingFormId'), false);
-  h.index.workbenchForeground = true; h.index.openTaskSurfaceEditor();
-  assert.equal(h.index.activeSettingsPage(), 'task-cards'); assert.equal(h.storage.get('taskSurfaceEditingFormId'), '123');
-  assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.deepEqual(h.calls.fullscreen, []);
-  h.index.settingsPages = ['overview', 'connections']; h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Keep this edit';
-  h.index.taskSurfaceOpenEditorId = '123'; h.index.openTaskSurfaceEditor();
-  assert.equal(h.index.leaveConfirm, false);
-  assert.equal(h.index.activeSettingsPage(), 'task-cards'); assert.equal(h.index.hostEditor.name, 'Keep this edit');
-  h.index.taskSurfaceOpenEditorId = '999'; h.index.openTaskSurfaceEditor();
-  assert.match(h.calls.toasts.at(-1), /卡片已移除/); assert.equal(h.index.activeSettingsPage(), 'task-cards');
-});
-
-test('card list headings reveal the matching sidebar group without changing selected task, MRU order or terminal sessions', () => {
-  for (const list of ['pinned', 'recent']) {
-    const h = harness(), state = h.open(startedRecentFixture());
-    h.index.selectTask(state.tasks[0]); h.index.settingsPages = ['overview', 'task-cards'];
-    h.index.pinnedCollapsed = true; h.index.recentCollapsed = true; h.index.railHidden = true;
-    const recent = plain(h.index.recentTaskIds), workspaces = plain(h.index.workspaces);
-    h.index.taskSurfaceOpenList = list; h.index.openTaskSurfaceList();
-    assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.deepEqual(plain(h.index.recentTaskIds), recent);
-    assert.deepEqual(plain(h.index.settingsPages), []); assert.equal(h.index.railHidden, false);
-    assert.equal(h.index[list === 'pinned' ? 'pinnedCollapsed' : 'recentCollapsed'], false);
-    assert.equal(h.index.navigationRevealId, list + '-sessions'); assert.deepEqual(plain(h.index.workspaces), workspaces);
-    assert.deepEqual(h.calls.disconnects, []); assert.deepEqual(h.calls.fullscreen, []);
-  }
-});
-
-test('card list routes preserve dirty edits and defer until the app is ready and in the foreground', () => {
-  const h = harness(), state = h.open(); h.index.taskSurfaceOpenList = 'recent'; h.index.ready = false;
-  h.index.openTaskSurfaceList(); assert.equal(h.storage.has('taskSurfaceOpenList'), false);
-  h.index.ready = true; h.index.workbenchForeground = false; h.index.openTaskSurfaceList();
-  assert.equal(h.storage.has('taskSurfaceOpenList'), false);
-  h.index.settingsPages = ['overview', 'connections']; h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Keep list route draft';
-  h.index.workbenchForeground = true; h.index.openTaskSurfaceList(); assert.equal(h.index.leaveConfirm, false);
-  assert.equal(h.index.activeSettingsPage(), '');
-  h.index.openHost(state.hosts[0]); assert.equal(h.index.hostEditor.name, 'Keep list route draft');
 });

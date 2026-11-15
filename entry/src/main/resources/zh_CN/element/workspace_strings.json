@@ -37,18 +37,6 @@
       "value": "操作"
     },
     {
-      "name": "workspace_add_new_card",
-      "value": "添加新卡片"
-    },
-    {
-      "name": "workspace_add_task_status_card_to_home_screen",
-      "value": "添加任务状态卡片到桌面"
-    },
-    {
-      "name": "workspace_add_to_home_screen",
-      "value": "添加到桌面"
-    },
-    {
       "name": "workspace_advanced_collapsed",
       "value": "高级选项，已折叠"
     },
@@ -177,34 +165,6 @@
       "value": "正在取消下载"
     },
     {
-      "name": "workspace_card_count_updated",
-      "value": "%1$d 项 · %2$s"
-    },
-    {
-      "name": "workspace_card_help_accessibility",
-      "value": "%1$s卡片更新说明"
-    },
-    {
-      "name": "workspace_card_more",
-      "value": "查看其余 %1$d 项"
-    },
-    {
-      "name": "workspace_card_more_accessibility",
-      "value": "打开列表查看其余 %1$d 项任务"
-    },
-    {
-      "name": "workspace_card_not_added_retry_or_touch_and_hold",
-      "value": "卡片未添加，可以重试或长按桌面应用图标添加"
-    },
-    {
-      "name": "workspace_card_primary_accessibility",
-      "value": "%1$s，%2$s，点击打开任务列表"
-    },
-    {
-      "name": "workspace_card_task_accessibility",
-      "value": "%1$s，%2$s，%3$s，%4$s，点击打开任务"
-    },
-    {
       "name": "workspace_changes",
       "value": "改动"
     },
@@ -227,10 +187,6 @@
     {
       "name": "workspace_close_terminal_question",
       "value": "关闭 %1$s？"
-    },
-    {
-      "name": "workspace_collapse",
-      "value": "收起"
     },
     {
       "name": "workspace_collapse_link_actions",
@@ -267,10 +223,6 @@
     {
       "name": "workspace_complete_tab",
       "value": "补全 Tab"
-    },
-    {
-      "name": "workspace_configure_card",
-      "value": "配置卡片"
     },
     {
       "name": "workspace_confirm_and_save",
@@ -349,10 +301,6 @@
       "value": "连接配置已变化，已禁止向新地址保存旧草稿。请复制草稿，或放弃后重新读取。"
     },
     {
-      "name": "workspace_content",
-      "value": "显示内容"
-    },
-    {
       "name": "workspace_copy_failed",
       "value": "复制失败"
     },
@@ -391,10 +339,6 @@
     {
       "name": "workspace_could_not_load_the_font_using_the_system",
       "value": "字体加载失败，暂时使用系统等宽字体。可在设置中重新选择。"
-    },
-    {
-      "name": "workspace_could_not_open_card_management_retry_or_touch",
-      "value": "暂时无法打开卡片管理，可以重试或长按桌面应用图标添加"
     },
     {
       "name": "workspace_could_not_open_the_browser_copy_the_address",
@@ -693,10 +637,6 @@
       "value": "退出全屏"
     },
     {
-      "name": "workspace_expand",
-      "value": "展开"
-    },
-    {
       "name": "workspace_expand_tool_tab_bar",
       "value": "展开工具标签栏"
     },
@@ -885,14 +825,6 @@
       "value": "隐藏工具标签栏"
     },
     {
-      "name": "workspace_home_screen_card_added",
-      "value": "桌面卡片已添加"
-    },
-    {
-      "name": "workspace_home_screen_preview",
-      "value": "桌面预览"
-    },
-    {
       "name": "workspace_host_connection_settings_changed_start_again",
       "value": "机器连接信息已变化，请重新启动"
     },
@@ -907,10 +839,6 @@
     {
       "name": "workspace_host_fingerprint_records_are_corrupted_check_app_storage",
       "value": "主机指纹记录损坏，请检查应用存储"
-    },
-    {
-      "name": "workspace_how_cards_update",
-      "value": "卡片如何更新"
     },
     {
       "name": "workspace_image",
@@ -1059,10 +987,6 @@
     {
       "name": "workspace_link_copied",
       "value": "链接已复制"
-    },
-    {
-      "name": "workspace_list_order_matches_the_app_tap_a_card",
-      "value": "列表顺序与 App 一致。点击卡片可打开会话，右上角可刷新状态；连接中断或 App 结束后，打开会话继续同步。"
     },
     {
       "name": "workspace_listen_on_0_0_0_0_to_allow",
@@ -1681,10 +1605,6 @@
       "value": "待处理"
     },
     {
-      "name": "workspace_needs_your_attention",
-      "value": "待你处理"
-    },
-    {
       "name": "workspace_new_file",
       "value": "新建文件"
     },
@@ -1793,10 +1713,6 @@
       "value": "仅支持有效的 HTTP 或 HTTPS 链接"
     },
     {
-      "name": "workspace_open_card_list",
-      "value": "打开%1$s列表，共 %2$d 个任务"
-    },
-    {
       "name": "workspace_open_folder_2",
       "value": "打开目录"
     },
@@ -1879,10 +1795,6 @@
     {
       "name": "workspace_phone_workspace_is_unavailable",
       "value": "手机工作区不可用"
-    },
-    {
-      "name": "workspace_pinned",
-      "value": "已置顶"
     },
     {
       "name": "workspace_port_forwarding_is_not_ready",
@@ -1993,10 +1905,6 @@
       "value": "刷新差异"
     },
     {
-      "name": "workspace_refresh_task_status",
-      "value": "刷新任务状态"
-    },
-    {
       "name": "workspace_regular",
       "value": "常规"
     },
@@ -2103,10 +2011,6 @@
     {
       "name": "workspace_results_are_too_large_narrow_the_scope",
       "value": "结果过大，请缩小查看范围"
-    },
-    {
-      "name": "workspace_retry",
-      "value": "重试"
     },
     {
       "name": "workspace_retry_save",
@@ -2237,10 +2141,6 @@
       "value": "请选择映射方向"
     },
     {
-      "name": "workspace_select_a_home_screen_card_to_configure",
-      "value": "选择要配置的桌面卡片"
-    },
-    {
       "name": "workspace_select_a_regular_file",
       "value": "请选择普通文件"
     },
@@ -2295,10 +2195,6 @@
     {
       "name": "workspace_session_name",
       "value": "会话名称"
-    },
-    {
-      "name": "workspace_settings_not_saved_try_again",
-      "value": "设置未保存，请重试"
     },
     {
       "name": "workspace_sftp_editing_cancelled_the_save_result_is_unconfirmed",
@@ -2597,10 +2493,6 @@
       "value": "分支已不存在，请刷新后重试"
     },
     {
-      "name": "workspace_this_card_was_removed_select_another",
-      "value": "此卡片已移除，请重新选择"
-    },
-    {
       "name": "workspace_this_commit_has_no_file_changes",
       "value": "此提交没有文件改动"
     },
@@ -2671,10 +2563,6 @@
     {
       "name": "workspace_trust_fingerprint_and_continue",
       "value": "信任此指纹并继续"
-    },
-    {
-      "name": "workspace_turn_finished",
-      "value": "本轮结束"
     },
     {
       "name": "workspace_unknown_phone_file_tool",
@@ -2799,10 +2687,6 @@
     {
       "name": "workspace_overwrite_unconfirmed_details",
       "value": "覆盖未确认，草稿已保留。%1$s；可稍后重试。"
-    },
-    {
-      "name": "workspace_card_option_named",
-      "value": "卡片 %1$d · %2$s"
     },
     {
       "name": "workspace_ssh_required",

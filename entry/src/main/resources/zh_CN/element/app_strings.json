@@ -81,30 +81,6 @@
       "value": "应用尚未初始化"
     },
     {
-      "name": "app_the_workbench_is_not_ready_22",
-      "value": "工作台尚未就绪"
-    },
-    {
-      "name": "app_open_the_app_to_sync_23",
-      "value": "打开 App 同步"
-    },
-    {
-      "name": "app_refreshing_24",
-      "value": "正在刷新…"
-    },
-    {
-      "name": "app_updated_25",
-      "value": "已刷新"
-    },
-    {
-      "name": "app_some_statuses_need_syncing_26",
-      "value": "部分状态待同步"
-    },
-    {
-      "name": "app_not_synced_open_the_app_27",
-      "value": "暂未同步，请打开 App"
-    },
-    {
       "name": "app_use_the_session_archive_and_deletion_controls_28",
       "value": "请使用统一的会话归档与删除入口"
     },
@@ -291,10 +267,6 @@
     {
       "name": "app_this_session_is_not_saved_on_this_device_or_80",
       "value": "该会话未保存在此设备，或已归档，请在原设备查看"
-    },
-    {
-      "name": "app_this_card_was_removed_81",
-      "value": "此卡片已移除"
     },
     {
       "name": "app_connection_saved_connect_from_the_project_terminal_82",

@@ -65,7 +65,6 @@ function harness({ saved, system = 'zh-CN', api = 18 } = {}) {
     }
   } } };
   const { LanguageRuntime: runtime } = loadEts(runtimeModule, {
-    './TaskSurfaceRuntime': { TaskSurfaceRuntime: { languageChanged: () => events.push(['surface']) } },
     '../core/storage/SettingsFile': {
       readSettingsFile(path, limit) { assert.equal(path, '/app/app-language.json'); assert.equal(limit, 1024); return disk; },
       writeSettingsFile(path, contents) {
@@ -95,13 +94,12 @@ test('startup resolves saved resources before page load and applies live overrid
   h.runtime.attach();
   assert.deepEqual(h.events.filter(([event]) => event === 'apply'), [['apply', 'en']]);
   assert.equal(h.appStorage.get('appLanguageRevision'), 1);
-  assert.equal(h.events.filter(([event]) => event === 'surface').length, 1);
 });
 
 test('switch persists before changing native preference and updates in place without page or task teardown', () => {
   const h = harness(); h.runtime.configure(h.context); h.runtime.attach(); h.events.length = 0;
   h.runtime.setPreference('en');
-  assert.deepEqual(h.events.map(([event]) => event), ['write', 'preferred', 'apply', 'resources', 'surface']);
+  assert.deepEqual(h.events.map(([event]) => event), ['write', 'preferred', 'apply', 'resources']);
   assert.equal(JSON.parse(h.disk()).language, 'en');
   assert.equal(h.preferred(), 'en');
   assert.equal(h.runtime.preference(), 'en');
@@ -152,12 +150,6 @@ test('invalid saved preferences preserve the file, report the error, and leave l
   assert.equal(h.runtime.preference(), 'system'); h.runtime.attach(); h.runtime.setPreference('en');
   assert.equal(h.appStorage.get('appLanguageError'), '');
   assert.equal(JSON.parse(h.disk()).language, 'en');
-});
-
-test('the independent form process reads saved language without applying an app-window override', () => {
-  const h = harness({ saved: 'en' }); h.runtime.configureForm(h.context);
-  assert.equal(h.localizer.localized(resource('app.string.settings_language')), 'Language');
-  assert.equal(h.events.some(([event]) => ['apply', 'preferred', 'surface', 'write'].includes(event)), false);
 });
 
 test('actual formatting helper resolves positional arguments after switching between English and Chinese', () => {

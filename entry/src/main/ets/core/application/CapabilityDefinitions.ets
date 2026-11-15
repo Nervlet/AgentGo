@@ -659,13 +659,6 @@ export const APPLICATION_UI_ACTIONS: ApplicationUiAction[] = [
     "reason": "System file pickers and share panels require the user to choose files and destinations."
   },
   {
-    "id": "taskSurface.configure",
-    "handler": "application",
-    "exposure": "interaction",
-    "tools": [],
-    "reason": "Desktop card configuration and addition retain native system interaction."
-  },
-  {
     "id": "navigation.open",
     "handler": "application",
     "exposure": "presentation",

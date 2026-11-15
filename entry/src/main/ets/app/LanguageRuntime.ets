@@ -1,4 +1,3 @@
-import { TaskSurfaceRuntime } from './TaskSurfaceRuntime';
 import { common } from '@kit.AbilityKit';
 import { i18n } from '@kit.LocalizationKit';
 import { configureLocalization, localized } from '../shared/i18n/Localization';
@@ -38,11 +37,6 @@ export class LanguageRuntime {
     configureLocalization(context.resourceManager, LanguageRuntime.effective(LanguageRuntime.selected));
     AppStorage.setOrCreate('appLanguageRevision', AppStorage.get<number>('appLanguageRevision') ?? 0);
   }
-  static configureForm(context: common.Context): void {
-    let preference: string = 'system';
-    try { preference = LanguageRuntime.read(context); } catch (_) { /* Preserve an unreadable preference file. */ }
-    configureLocalization(context.resourceManager, LanguageRuntime.effective(preference));
-  }
   static detach(): void {
     LanguageRuntime.windowReady = false;
     LanguageRuntime.applied = '';
@@ -63,7 +57,6 @@ export class LanguageRuntime {
       context.getApplicationContext().setLanguage(language);
       configureLocalization(context.resourceManager, language);
       AppStorage.setOrCreate('appLanguageRevision', (AppStorage.get<number>('appLanguageRevision') ?? 0) + 1);
-      TaskSurfaceRuntime.languageChanged();
     } catch (error) { LanguageRuntime.applied = previous; throw error as Error; }
   }
   static setPreference(value: string): void {
@@ -73,7 +66,7 @@ export class LanguageRuntime {
     if (value === LanguageRuntime.selected) return;
     const previous = LanguageRuntime.selected;
     try {
-      // The durable preference also serves the independent form extension process.
+      // Persist the preference before applying the language so it survives process recreation.
       writeSettingsFile(context.filesDir + '/app-language.json', JSON.stringify({ language: value } as LanguagePreference));
       i18n.System.setAppPreferredLanguage(value === 'system' ? 'default' : value);
       LanguageRuntime.selected = value;

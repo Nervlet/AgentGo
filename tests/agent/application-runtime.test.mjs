@@ -59,7 +59,6 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
  const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
   '../core/storage/SettingsDrafts':{SettingsDrafts:memorySettingsDrafts()},
   '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),foreground(){},dispose(){}}},
-  './TaskSurfaceRuntime':{TaskSurfaceRuntime:{configure(){},foreground(){},dispose(){}}},
   '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
   '../core/workspace/WorkbenchModels':model,'../core/storage/WorkbenchStore':{WorkbenchStore},'../core/application/ApplicationWorkbench':workbench,'../core/application/ApplicationService':{ApplicationService},'../core/application/ApplicationSettings':{ApplicationSettings},
@@ -124,7 +123,6 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
   const {ApplicationRuntime}=loadEts('entry/src/main/ets/app/ApplicationRuntime.ets',{
   '../core/storage/SettingsDrafts':{SettingsDrafts:memorySettingsDrafts()},
   '../core/forwarding/PortForwardRuntime':{PortForwardRuntime:{configure(){},manager:()=>({setHosts(){}}),foreground(){},dispose(){}}},
-  './TaskSurfaceRuntime':{TaskSurfaceRuntime:{configure(){},foreground(){},dispose(){}}},
   '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
    '../core/workspace/WorkbenchModels':model,'../core/storage/WorkbenchStore':{WorkbenchStore},'../core/application/ApplicationWorkbench':workbench,'../core/application/ApplicationService':{ApplicationService},'../core/application/ApplicationSettings':{ApplicationSettings},

@@ -36,17 +36,6 @@
         }
       }
     ],
-    "extensionAbilities": [
-      {
-        "name": "TaskFormAbility",
-        "srcEntry": "./ets/forms/TaskFormAbility.ets",
-        "type": "form",
-        "description": "$string:task_card_description",
-        "label": "$string:task_card_name",
-        "exported": true,
-        "metadata": [ { "name": "ohos.extension.form", "resource": "$profile:task_forms" } ]
-      }
-    ],
     "abilities": [
       {
         "name": "EntryAbility",

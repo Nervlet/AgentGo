@@ -10,7 +10,6 @@ import { LocalAgentHost } from '../features/chat/components/LocalAgentHost';
 import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
 import { HistoryAction, WorkbenchHistory } from '../app/WorkbenchHistory';
 import { ApplicationRuntime } from '../app/ApplicationRuntime';
-import { TaskSurfaceRuntime } from '../app/TaskSurfaceRuntime';
 import { ApplicationWorkbench, ApplicationChangeSource } from '../core/application/ApplicationWorkbench';
 import { supportsLocalProvider } from '../core/agent/local/LocalModelPolicy';
 import { isGlobalTask } from '../core/workspace/WorkbenchModels';
@@ -122,12 +121,8 @@ struct Index {
   @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @StorageProp('workbenchForeground') @Watch('onForegroundChanged')
   private workbenchForeground: boolean = true;
-  @StorageProp('taskSurfaceOpenTaskId') @Watch('openTaskSurfaceRequest')
-  private taskSurfaceOpenTaskId: string = '';
-  @StorageProp('taskSurfaceOpenList') @Watch('openTaskSurfaceList')
-  private taskSurfaceOpenList: string = '';
-  @StorageProp('taskSurfaceOpenEditorId') @Watch('openTaskSurfaceEditor')
-  private taskSurfaceOpenEditorId: string = '';
+  @StorageProp('applicationOpenSessionId') @Watch('openSessionRequest')
+  private applicationOpenSessionId: string = '';
   @StorageProp('applicationConfigurationRequest') @Watch('openConfigurationRequest')
   private applicationConfigurationRequest: string = '';
   @StorageProp('settingsBackgroundResult') @Watch('showSettingsBackgroundResult')
@@ -295,9 +290,7 @@ struct Index {
       this.voiceController?.cancel();
       this.persist();
     } else if (this.ready) {
-      this.openTaskSurfaceRequest();
-      this.openTaskSurfaceEditor();
-      this.openTaskSurfaceList();
+      this.openSessionRequest();
       this.openConfigurationRequest();
       this.onSelectedTaskChanged(true);
     }
@@ -394,9 +387,7 @@ struct Index {
     });
     this.onSelectedTaskChanged();
     if (this.firstRunStep > 0 && !this.selectedTaskId) await this.createGlobalTask();
-    this.openTaskSurfaceRequest();
-    this.openTaskSurfaceEditor();
-    this.openTaskSurfaceList();
+    this.openSessionRequest();
     this.openConfigurationRequest();
     if (!this.recentCollapsed && this.recentTaskIds.includes(this.selectedTaskId))
       this.navigationRevealId = 'recent-task-' + this.selectedTaskId;
@@ -1567,10 +1558,10 @@ struct Index {
     try { await ApplicationRuntime.workspace().closeTool(id); } catch (error) { this.toast((error as Error).message); }
   }
 
-  private openTaskSurfaceRequest(): void {
-    if (!this.ready || !this.workbenchForeground || !this.taskSurfaceOpenTaskId) return;
-    const id = this.taskSurfaceOpenTaskId;
-    AppStorage.setOrCreate('taskSurfaceOpenTaskId', '');
+  private openSessionRequest(): void {
+    if (!this.ready || !this.workbenchForeground || !this.applicationOpenSessionId) return;
+    const id = this.applicationOpenSessionId;
+    AppStorage.setOrCreate('applicationOpenSessionId', '');
     const task = this.tasks.find((item: TaskSession) => item.id === id && !item.archived);
     if (!task || (!isGlobalTask(task) && !this.projects.some((project: ProjectProfile) => project.id === task.projectId))) {
       this.toast(this.localized($r('app.string.app_this_task_was_archived_or_removed_79'))); return;
@@ -1584,31 +1575,7 @@ struct Index {
     this.selectTask(task, '', true);
   }
 
-  private openTaskSurfaceList(): void {
-    if (!this.ready || !this.workbenchForeground || !this.taskSurfaceOpenList) return;
-    const list = this.taskSurfaceOpenList; AppStorage.setOrCreate('taskSurfaceOpenList', '');
-    if (list !== 'pinned' && list !== 'recent') return;
-    this.navigateSafely(() => {
-      this.settingsPages = []; this.archivesOpen = false; this.projectPageOpen = false;
-      this.newTaskPageOpen = false; this.managedKind = ''; this.railHidden = false;
-      if (list === 'pinned') this.pinnedCollapsed = false; else this.recentCollapsed = false;
-      this.navigationRevealId = list === 'pinned' ? 'pinned-sessions' : 'recent-sessions';
-      this.dismissKeyboard(); this.dismissOverlays(); this.ensureProjectNavigation(); this.saveSoon();
-    });
-  }
-
-  private openTaskSurfaceEditor(): void {
-    if (!this.ready || !this.workbenchForeground || !this.taskSurfaceOpenEditorId) return;
-    const id = this.taskSurfaceOpenEditorId;
-    AppStorage.setOrCreate('taskSurfaceOpenEditorId', '');
-    if (!TaskSurfaceRuntime.cards().some(card => card.formId === id)) { this.toast(this.localized($r('app.string.app_this_card_was_removed_81'))); return; }
-    this.navigateSafely(() => {
-      AppStorage.setOrCreate('taskSurfaceEditingFormId', id);
-      this.openSettingsPage('task-cards');
-    });
-  }
-
-  private selectTask(task: TaskSession, shortcut: ProjectSessionShortcut = '', fromTaskSurface: boolean = false): void {
+  private selectTask(task: TaskSession, shortcut: ProjectSessionShortcut = '', closePages: boolean = false): void {
     this.navigateSafely(() => {
       const current = this.tasks.find((item: TaskSession) => item.id === task.id);
       if (!current || current.archived || (!isGlobalTask(current) &&
@@ -1618,7 +1585,7 @@ struct Index {
       else if (shortcut === 'pinned' && current.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + current.id;
       else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
-      if (fromTaskSurface) { this.settingsPages = []; this.archivesOpen = false; }
+      if (closePages) { this.settingsPages = []; this.archivesOpen = false; }
       this.dismissOverlays(); this.toolsOpen = this.workspace().toolsVisible !== false; this.saveSoon();
     });
   }
