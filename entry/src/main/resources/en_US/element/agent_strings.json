@@ -1743,6 +1743,14 @@
     {
       "name": "agent_oauth_connection_failed",
       "value": "Cannot connect to the OpenAI sign-in service%1$s. Check the network and proxy."
+    },
+    {
+      "name": "agent_provider_qwen_token_plan_individual_cn",
+      "value": "Qwen Token Plan Individual · China"
+    },
+    {
+      "name": "agent_provider_qwen_token_plan_individual_cn_key_hint",
+      "value": "Use a Beijing-region Token Plan Individual API key. Confirm that your plan includes the selected model."
     }
   ]
 }

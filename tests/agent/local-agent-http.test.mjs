@@ -43,6 +43,10 @@ test('provider origin policy rejects userinfo and ambiguous addresses while allo
  assert.equal(policy.modelRequestAllowed('http://192.168.1.10:11434/v1/chat/completions',{provider:'openai',baseUrl:'http://192.168.1.10:11434/v1'}),true);
  assert.equal(policy.modelRequestAllowed('https://api.deepseek.com/chat/completions',{provider:'deepseek',baseUrl:''}),true);
  assert.equal(policy.supportsLocalProvider('openai-codex'),true);
+ assert.equal(policy.supportsLocalProvider('qwen-token-plan-individual-cn'),true);
+ const qwen={provider:'qwen-token-plan-individual-cn',baseUrl:''};
+ assert.equal(policy.modelRequestAllowed('https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions',qwen),true);
+ assert.equal(policy.modelRequestAllowed('https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1/chat/completions',qwen),false);
 });
 
 test('model request waits for proxy and forwards explicit native proxy settings, releasing after transfer',async()=>{

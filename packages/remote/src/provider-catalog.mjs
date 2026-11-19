@@ -1,4 +1,4 @@
-// Providers from pinned Pi 1.5.0. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 1.5.2. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
 {
@@ -92,6 +92,18 @@ export const AGENT_PROVIDERS = [
     "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
     "defaultModel": "qwen3.7-plus",
     "keyHint": "使用北京地域 Token Plan 专用 Key；不能使用普通 DashScope 按量或 Coding Plan Key。",
+    "modelsPath": "",
+    "validationApi": "none",
+    "baseUrlRequired": false,
+    "baseUrlHint": "可填写代理或兼容服务的完整 HTTPS 地址。",
+    "configFields": []
+  },
+  {
+    "id": "qwen-token-plan-individual-cn",
+    "label": "阿里百炼 Token Plan 个人版 · 国内",
+    "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "defaultModel": "qwen3.8-max",
+    "keyHint": "使用北京地域 Token Plan 个人版专用 API Key；请确认套餐包含所选模型。",
     "modelsPath": "",
     "validationApi": "none",
     "baseUrlRequired": false,

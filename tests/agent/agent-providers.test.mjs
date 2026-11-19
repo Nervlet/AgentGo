@@ -1,6 +1,7 @@
 import { loadEts } from '../helpers/ets-loader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import manifest from '../../packages/application/capabilities.json' with { type: 'json' };
 import { AGENT_PROVIDERS, piProviderModels, piModelThinkingLevels } from '../../packages/remote/src/provider-catalog.mjs';
 import { normalizeModel } from '../../packages/remote/src/model.mjs';
 import { syncAgentProviders } from '../../scripts/sync-agent-providers.mjs';
@@ -11,10 +12,16 @@ function providerFixture(provider) {
     (field.key === 'cloudflareAccountId' ? '0123456789abcdef0123456789abcdef' : field.required ? 'fixture-gateway' : '')]));
 }
 
-test('40 API Key providers and OAuth Codex expose matching native and remote capabilities from pinned Pi', async () => {
+test('41 API Key providers and OAuth Codex expose matching native and remote capabilities from pinned Pi', async () => {
   await syncAgentProviders(true);
-  assert.equal(AGENT_PROVIDERS.length, 41);
-  assert.equal(new Set(AGENT_PROVIDERS.map(provider => provider.id)).size, 41);
+  assert.equal(AGENT_PROVIDERS.length, 42);
+  assert.equal(new Set(AGENT_PROVIDERS.map(provider => provider.id)).size, 42);
+  for (const capability of manifest.capabilities) {
+    const supported = capability.inputSchema.properties?.provider?.enum;
+    if (!supported?.includes('deepseek')) continue;
+    const expected = AGENT_PROVIDERS.filter(provider => supported.includes('openai-codex') || provider.authType !== 'oauth');
+    assert.deepEqual([...supported].sort(), expected.map(provider => provider.id).sort(), capability.name);
+  }
   for (const provider of AGENT_PROVIDERS) {
     const native = agentProviderCatalog.agentProviderProfiles().find(item => item.id === provider.id);
     const models = await piProviderModels(provider.id);

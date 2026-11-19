@@ -15,7 +15,7 @@ import { SessionTitleService } from './session-title-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
 import {WorktreeService} from './worktree-service.mjs';
 import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from './workspace-git.mjs';
-export const VERSION = '0.1.35';
+export const VERSION = '0.1.36';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.

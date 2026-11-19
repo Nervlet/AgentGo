@@ -14,7 +14,7 @@ test('JSONL handles fragmented UTF-8 and rejects oversized frames',()=>{
 });
 function selection(provider){return {provider:provider.id,modelId:provider.defaultModel,baseUrl:provider.baseUrlRequired?'https://resource.openai.azure.com':provider.baseUrl,config:provider.id.startsWith('cloudflare-')?{cloudflareAccountId:'a'.repeat(32),...(provider.id==='cloudflare-ai-gateway'?{cloudflareGatewayId:'test-gateway'}:{})}:undefined};}
 test('model selection accepts API Key providers plus OAuth Codex and rejects unknown providers',()=>{
- assert.equal(AGENT_PROVIDERS.length,41);
+ assert.equal(AGENT_PROVIDERS.length,42);
  for(const provider of AGENT_PROVIDERS){const normalized=normalizeModel(selection(provider));assert.equal(normalized.provider,provider.id);assert.equal(normalized.modelId,provider.defaultModel);assert.deepEqual(normalized.config,normalizeProviderConfig(provider,selection(provider).config));}
  for(const provider of ['openai-compatible','unknown',undefined])assert.throws(()=>normalizeModel({provider,modelId:'m'}),{code:'INVALID_MODEL'});
 });

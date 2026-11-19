@@ -1743,6 +1743,14 @@
     {
       "name": "agent_oauth_connection_failed",
       "value": "无法连接 OpenAI 登录服务%1$s，请检查网络与代理"
+    },
+    {
+      "name": "agent_provider_qwen_token_plan_individual_cn",
+      "value": "阿里百炼 Token Plan 个人版 · 国内"
+    },
+    {
+      "name": "agent_provider_qwen_token_plan_individual_cn_key_hint",
+      "value": "使用北京地域 Token Plan 个人版专用 API Key；请确认套餐包含所选模型。"
     }
   ]
 }

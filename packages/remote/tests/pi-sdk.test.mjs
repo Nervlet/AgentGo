@@ -71,11 +71,12 @@ test('installed Pi loads direct tools and only the explicitly registered built-i
  process.env=workerEnvironment();
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-test-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  fs.mkdirSync(path.join(root,'.pi/agent'),{recursive:true});fs.writeFileSync(path.join(root,'.pi/agent/AGENTS.md'),'machine test rules');fs.writeFileSync(path.join(root,'AGENTS.md'),'project test rules');
- const {sdk,ai}=await loadPi();let session,loader;
+ const {sdk,ai}=await loadPi();let session,loader,settings;
  const run=await createPiRun({sessionDir:root,cwd:root,resourceHome:root,prompt:'unused',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:1/v1'},credential:{apiKey:'test-only-never-sent'}},{
-  load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;loader=options.resourceLoader;return result;}}}),
+  load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{const result=await sdk.createAgentSession(options);session=result.session;loader=options.resourceLoader;settings=options.settingsManager;return result;}}}),
   onEvent:()=>{}
  });t.after(()=>run.dispose());
+ assert.equal(settings.getCacheWarmingMode(),'streaming');
  assert.ok(session.getActiveToolNames().includes('bash'));assert.ok(session.getActiveToolNames().includes('write'));
  const extensions=loader.getExtensions().extensions;
  assert.deepEqual(extensions.map(extension=>extension.path),['<inline:nervlet-credential-privacy>','<inline:agentgo-turn-changes>','<inline:agentgo-codemode>','<inline:agentgo-tool-search>','<inline:agentgo-mcp>']);

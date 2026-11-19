@@ -92,6 +92,9 @@ export const LOCAL_MODEL_ORIGINS: Record<string, string[]> = {
   "qwen-token-plan-individual": [
     "https://token-plan.ap-southeast-1.maas.aliyuncs.com"
   ],
+  "qwen-token-plan-individual-cn": [
+    "https://token-plan.cn-beijing.maas.aliyuncs.com"
+  ],
   "radius": [
     "https://radius.pi.dev"
   ],

@@ -163,7 +163,7 @@ test('active or disconnected remote tasks cannot lose their local recovery entry
 
 test('all catalog models can be selected locally and sessions keep independent provider/model choices', async () => {
   const providers = agentProviderCatalog.agentProviderProfiles().map(profile => profile.id);
-  assert.equal(providers.length, 41);
+  assert.equal(providers.length, 42);
   const savedAccounts = providers.map(provider => ({ ...account, id: 'account-' + provider, provider, model: undefined }));
   const h = harness({ savedAccounts });
   for (const entry of savedAccounts) {

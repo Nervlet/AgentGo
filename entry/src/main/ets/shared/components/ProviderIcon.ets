@@ -37,6 +37,7 @@ export struct ProviderIcon {
       case 'baseten': return $r('app.media.provider_baseten');
       case 'qwen-token-plan-cn': return $r('app.media.provider_bailian_color');
       case 'qwen-token-plan': return $r('app.media.provider_bailian_color');
+      case 'qwen-token-plan-individual-cn':
       case 'qwen-token-plan-individual': return $r('app.media.provider_bailian_color');
       case 'zai-coding-cn': return $r('app.media.provider_zhipu_color');
       case 'zai': return $r('app.media.provider_zai');

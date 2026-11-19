@@ -27,11 +27,11 @@ async function infer(runtime,model) {
   return runtime.streamSimple(model,{messages:[{role:'user',content:'synthetic request',timestamp:1}]},{maxTokens:32,maxRetries:0}).result();
 }
 
-test('catalog covers all 40 chat API Key providers and the explicit OAuth-only Codex profile',async t=>{
+test('catalog covers all 41 chat API Key providers and the explicit OAuth-only Codex profile',async t=>{
   // Pi also has classifier-only providers (TypeSafe); those cannot run a chat session.
   const chatProviders=builtinProviders().filter(item=>item.auth.apiKey && item.getModels().length>0);
   assert.deepEqual(AGENT_PROVIDERS.filter(item=>item.authType!=='oauth').map(item=>item.id).sort(),chatProviders.map(item=>item.id).sort());
-  assert.equal(AGENT_PROVIDERS.length,41);assert.equal(profile('openai-codex').authType,'oauth');
+  assert.equal(AGENT_PROVIDERS.length,42);assert.equal(profile('openai-codex').authType,'oauth');
   mockFetch(t,async()=>radiusConfig());const release=installProviderFetchGuard('https://radius.pi.dev');t.after(release);
   const {sdk,ai}=await loadPi();
   for (const item of AGENT_PROVIDERS.filter(item=>item.authType!=='oauth')) {
@@ -67,7 +67,7 @@ test('automatic endpoints preserve each native API route for multi-API providers
   }
 });
 
-for (const id of ['google','google-vertex','azure','cloudflare-workers-ai','cloudflare-ai-gateway']) {
+for (const id of ['google','google-vertex','azure','cloudflare-workers-ai','cloudflare-ai-gateway','qwen-token-plan-individual-cn']) {
   test(id+' reaches its real SDK transport with scoped configuration and safe credentials',async t=>{
     const requests=[];
     mockFetch(t,async(input,init)=>{
@@ -83,6 +83,11 @@ for (const id of ['google','google-vertex','azure','cloudflare-workers-ai','clou
     assert.ok(!answer.errorMessage?.includes('Custom fetch is not supported'));
     assert.ok(requests.every(request=>request.init?.redirect==='error'));
     const request=requests[0];
+    if(id==='qwen-token-plan-individual-cn') {
+      assert.equal(request.url,'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions');
+      assert.equal(request.headers.get('authorization'),'Bearer '+key);
+      assert.equal(JSON.parse(request.init.body).model,'qwen3.8-max');
+    }
     if(id.startsWith('google')) assert.equal(request.headers.get('x-goog-api-key'),key);
     if(id==='azure') {
       assert.equal(request.headers.get('api-key'),key);

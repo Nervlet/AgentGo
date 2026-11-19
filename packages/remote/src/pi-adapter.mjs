@@ -48,7 +48,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   const agentDir=privateDirectory(path.join(config.sessionDir,'runtime'));
   const piDir=privateDirectory(path.join(config.sessionDir,'pi'));
   const settingsManager=sdk.SettingsManager.inMemory({
-    compaction:{enabled:true},retry:{enabled:!['continue','retry'].includes(config.operation),maxRetries:1},
+    cacheWarming:'streaming',compaction:{enabled:true},retry:{enabled:!['continue','retry'].includes(config.operation),maxRetries:1},
     defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[],
     defaultTools:['read','bash','edit','write','grep','find','ls',...(config.workspace?['agentgo_finish_task']:[]),...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])]
   });

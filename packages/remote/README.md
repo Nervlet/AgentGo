@@ -24,11 +24,13 @@ Runtime archives are built in `.agent-runtime-cache/releases/` and copied into t
 
 Bootstrap first probes the SSH host: Apple silicon macOS (including Rosetta shells) or Linux x86_64 / ARM64 with glibc 2.28+, plus `tar`, `xz` (Linux) and `sha256sum` or `shasum`. Unsupported machines get a localized explanation; the terminal still works. The phone then streams the matching bundled archive over a chunked, resumable SSH upload; the host verifies the pinned SHA-256 before extraction. Installation retains its atomic publication and idle-only daemon switch.
 
-Both Pi dependencies are exactly pinned to 1.5.0 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v1.5.0 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
+Pi dependencies are exactly pinned to 1.5.2 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v1.5.2 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
 
-- https://github.com/earendil-works/pi/tree/v1.5.0/packages/coding-agent
+- https://github.com/earendil-works/pi/tree/v1.5.2/packages/coding-agent
 - https://pi.dev/docs/latest/sdk
 - https://www.npmjs.com/package/@earendil-works/pi-coding-agent
+
+The adapter explicitly keeps `cacheWarming: 'streaming'` and disposes each run's session. Upgrading Pi does not enable idle cache-warming requests between App runs. Provider profiles are maintained in `src/provider-catalog.mjs`; regenerate the native model catalog with `node scripts/sync-agent-providers.mjs` from the repository root after changing Pi. Mobile builds separately regenerate the native model-origin policy from the pinned mobile Pi catalog.
 
 package-lock.json records the complete dependency tree. Use npm ci --ignore-scripts to install the locked dependencies; preserve third-party licenses and run check-sdk and the coding-tool integration gate using the bundled Node and each target platform.
 
