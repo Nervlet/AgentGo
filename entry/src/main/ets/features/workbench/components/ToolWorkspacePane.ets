@@ -1,4 +1,5 @@
 import { WindowHeader } from '../../../shared/components/WindowHeader';
+import { WindowChrome, emptyWindowChrome } from '../../../shared/model/WindowChrome';
 import { toolSessionLabel } from '../../../core/workspace/WorkbenchModels';
 import { localized } from '../../../shared/i18n/Localization';
 import { PortForwardingPane } from '../../workspace/components/PortForwardingPane';
@@ -24,6 +25,7 @@ import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 @Component
 export struct ToolWorkspacePane {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
+  @StorageProp('workbenchWindowChrome') private windowChrome: WindowChrome = emptyWindowChrome();
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
     return localized(resource, ...args);
@@ -75,7 +77,7 @@ export struct ToolWorkspacePane {
   }
 
   private onRailVisibilityChanged(): void {
-    if (!this.railHidden) {
+    if (this.toolRailVisible()) {
       this.lastVisibleTabId = '';
       this.onWorkspaceChanged();
     }
@@ -99,10 +101,10 @@ export struct ToolWorkspacePane {
       this.lastTerminalTabSelection = this.workspace.activeTabId;
       this.revealActiveTerminal();
     }
-    if (!this.fullscreen && !this.railHidden && this.lastVisibleTabId !== this.workspace.activeTabId) {
+    if (this.toolRailVisible() && this.lastVisibleTabId !== this.workspace.activeTabId) {
       this.lastVisibleTabId = this.workspace.activeTabId;
       setTimeout((): void => {
-        if (!this.fullscreen && !this.railHidden) {
+        if (this.toolRailVisible()) {
           const index = this.railEntries().findIndex((entry: ToolRailEntry) => this.railEntrySelected(entry));
           if (index >= 0) this.toolTabsScroller.scrollToIndex(index, false, ScrollAlign.AUTO);
         }
@@ -151,6 +153,12 @@ export struct ToolWorkspacePane {
   private railEntries(): ToolRailEntry[] {
     this.appLanguageRevision;
     return toolRailEntries().filter((entry: ToolRailEntry) => !!this.host || entry.kind === 'tree');
+  }
+  private toolRailVisible(): boolean { return !this.windowChrome.enabled && !this.fullscreen && !this.railHidden; }
+  private headerActionsWidth(): number {
+    if (this.windowChrome.enabled) return M.touchSize * 2 + M.spaceXs * 3;
+    if (this.fullscreen) return M.touchSize + M.spaceSm + M.spaceXs;
+    return this.railHidden ? (M.touchSize + M.spaceXs) * 2 : 0;
   }
 
   private toolLabel(entry: ToolRailEntry): string {
@@ -287,14 +295,28 @@ export struct ToolWorkspacePane {
   }
 
   @Builder
+  private desktopToolActions() {
+    Row({ space: M.spaceXs }) {
+      IconButton({ icon: this.fullscreen ? 'collapse' : 'expand',
+        label: this.localized(this.fullscreen ? $r('app.string.workspace_exit_full_screen') :
+          $r('app.string.workspace_show_current_tool_full_screen')),
+        buttonId: this.fullscreen ? 'workspace-exit-fullscreen' : 'workspace-toggle-split',
+        subtleHover: true, onAction: this.onMaximize })
+      IconButton({ icon: 'close', label: this.localized($r('app.string.workspace_collapse_tools_and_return_to_conversation')),
+        buttonId: 'workspace-collapse', subtleHover: true, onAction: this.onReturnChat })
+    }.margin(M.spaceXs)
+  }
+
+  @Builder
   private terminalSessionBar() {
     WindowHeader({ separatorWidth: 1 }) {
       Row() {
-        if (this.railHidden) this.restoreTabsButton()
+        if (!this.windowChrome.enabled && this.railHidden) this.restoreTabsButton()
         this.terminalTabs()
         IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_new_terminal')), buttonId: 'terminal-add-session',
           available: !this.host?.removed, onAction: (): void => this.onAdd('terminal') })
-        if (this.railHidden) this.returnToChatButton()
+        if (this.windowChrome.enabled) this.desktopToolActions()
+        if (!this.windowChrome.enabled && this.railHidden) this.returnToChatButton()
       }.id('terminal-session-bar').width('100%').height(44)
     }
   }
@@ -371,24 +393,30 @@ export struct ToolWorkspacePane {
         SafeAreaPaint({ paintColor: $r('app.color.terminal_background') })
       }
       Column() {
-        if (!this.fullscreen && !this.railHidden) this.toolTabs()
-        if (!this.fullscreen && this.activeKind() === 'terminal') this.terminalSessionBar()
-        if (!this.fullscreen && this.pendingCloseId.length > 0) this.closeConfirmation()
+        if (this.toolRailVisible()) this.toolTabs()
+        if (this.activeKind() === 'terminal' && (!this.fullscreen || this.windowChrome.enabled)) this.terminalSessionBar()
+        if ((!this.fullscreen || this.windowChrome.enabled) && this.pendingCloseId.length > 0) this.closeConfirmation()
         Stack({ alignContent: Alignment.TopEnd }) {
           // Keep the terminal mounted and fill the viewport; the fullscreen exit control floats above it.
           Column() { this.terminalContent() }.width('100%').height('100%')
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
           WorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host, taskId: this.task.id, onReadChanges: this.onReadChanges,
             kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal' && this.activeKind() !== 'ports',
-            topReserved: this.fullscreen ? M.touchSize + M.spaceSm + M.spaceXs : this.railHidden ? (M.touchSize + M.spaceXs) * 2 : 0,
+            topReserved: this.headerActionsWidth(),
             onManageCredentials: this.onManageWorkspaceCredentials })
             .width('100%').height('100%').visibility(this.activeKind() === 'terminal' || this.activeKind() === 'ports' ? Visibility.Hidden : Visibility.Visible)
           if (this.host) PortForwardingPane({ host: this.host, credentials: this.credentials, drafts: this.portForwardDrafts, actions: this.workspaceActions,
+            topReserved: this.windowChrome.enabled ? this.headerActionsWidth() : 0,
             backRequest: this.portForwardDrafts.backRequest, onReturnChat: this.onReturnChat })
             .width('100%').height('100%')
-            .padding({ top: this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? 44 : 0 })
+            .padding({ top: this.windowChrome.enabled ? 0 : this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? M.touchSize : 0 })
             .visibility(this.activeKind() === 'ports' ? Visibility.Visible : Visibility.Hidden)
-          if (!this.fullscreen && this.railHidden && this.activeKind() !== 'terminal' ) {
+          if (this.windowChrome.enabled && this.activeKind() !== 'terminal') {
+            WindowHeader({ contentAlign: FlexAlign.End }) {
+              this.desktopToolActions()
+            }
+          }
+          if (!this.windowChrome.enabled && !this.fullscreen && this.railHidden && this.activeKind() !== 'terminal') {
             WindowHeader({ contentAlign: FlexAlign.End }) {
               Row() {
                 this.restoreTabsButton()
@@ -396,10 +424,10 @@ export struct ToolWorkspacePane {
               }.backgroundColor($r('app.color.panel_background')).borderRadius(M.controlRadius).margin(M.spaceXs)
             }
           }
-          if (this.fullscreen) this.exitFullscreenButton()
+          if (this.fullscreen && !this.windowChrome.enabled) this.exitFullscreenButton()
         }.width('100%').layoutWeight(1).clip(true)
       }.width('100%').height('100%').clip(true)
-        .padding(this.activeKind() === 'terminal' ? fullscreenTerminalInsets(this.fullscreen) :
+        .padding(this.activeKind() === 'terminal' ? fullscreenTerminalInsets(this.fullscreen && !this.windowChrome.enabled) :
           fullscreenToolInsets(this.fullscreen, this.cutoutTop, this.cutoutRight, this.cutoutBottom, this.cutoutLeft))
         .backgroundColor(this.fullscreen && this.activeKind() === 'terminal' ? $r('app.color.terminal_background') : $r('app.color.panel_background'))
     }.width('100%').height('100%')

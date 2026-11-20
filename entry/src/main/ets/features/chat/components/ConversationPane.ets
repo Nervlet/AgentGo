@@ -1,3 +1,4 @@
+import { WorkbenchToolsMenu } from '../../workbench/components/WorkbenchToolsMenu';
 import { plainEscape } from '../../../shared/model/AppKeyboard';
 import { WindowChrome, emptyWindowChrome } from '../../../shared/model/WindowChrome';
 import { WindowHeader } from '../../../shared/components/WindowHeader';
@@ -21,7 +22,9 @@ import { WorkspaceRuntime, WorkspaceHandle } from '../../workspace/service/Works
 import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { WorkspaceView } from '../../workspace/service/WorkspaceController';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
+import {
+  ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask, taskDisplayTitle
+} from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
@@ -1318,9 +1321,14 @@ export struct ConversationPane {
       SessionAvatar({ label: sessionAvatarLabel(this.sessionTitle()),
         tone: sessionAvatarTone(this.avatarKey()), avatarSize: 36 })
       Column({ space: 2 }) {
-        Text(this.sessionTitle()).fontSize(16).fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.text_primary')).maxLines(1)
-          .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        Row({ space: ComponentMetrics.spaceSm }) {
+          Text(this.sessionTitle()).fontSize(16).fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.text_primary')).maxLines(1)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+          if (this.windowChrome.enabled && !this.sidebarOpen) {
+            WorkbenchIcon({ name: 'chevron-down', iconSize: ComponentMetrics.iconInline })
+          }
+        }.width('100%')
         if (this.sessionContext()) Text(this.sessionContext()).fontSize(ComponentMetrics.typeCaption)
           .fontColor($r('app.color.text_muted')).maxLines(1)
           .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
@@ -1331,13 +1339,22 @@ export struct ConversationPane {
   @Builder private chatHeader() {
     WindowHeader({ separatorWidth: 0.5, separatorColor: $r('app.color.subtle_border') }) {
       Row({ space: 11 }) {
-        if (!this.sidebarOpen && (this.windowChrome.enabled || !this.sidebarDockable)) {
+        if (!this.sidebarOpen && !this.windowChrome.enabled && !this.sidebarDockable) {
           IconButton({ buttonId: 'chat-open-sidebar', icon: 'panel-left', label: this.localized($r('app.string.chat_expand_projects')),
             onAction: () => this.onOpenSidebar() }).margin({ left: -10, right: -4 })
         }
         if (this.windowChrome.enabled) {
-          Column() { this.sessionHeaderIdentity() }.id('chat-session-title').layoutWeight(1)
-            .accessibilityGroup(true).accessibilityText(this.sessionTitle())
+          Button({ type: ButtonType.Normal, stateEffect: false }) {
+            this.sessionHeaderIdentity()
+          }.id('chat-session-title').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
+            .padding(0).backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None)
+            .accessibilityText(this.sidebarOpen ? this.sessionTitle() : this.localized($r('app.string.chat_expand_projects')))
+            .onClick((): void => {
+              if (!this.sidebarOpen) {
+                ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false;
+                this.onOpenSidebar();
+              }
+            })
         } else {
           Button({ type: ButtonType.Normal, stateEffect: false }) {
             this.sessionHeaderIdentity()
@@ -1348,21 +1365,19 @@ export struct ConversationPane {
         }
         // Disconnection is reported once, by the connection banner above the composer.
         if (this.historyWidth >= 360 && (this.agentConnected || this.inForkPreview())) this.headerStatus()
-        if (!this.toolsVisible) {
-          if (this.windowChrome.enabled) {
-            IconButton({ buttonId: 'chat-open-tools', icon: 'panel-right', subtleHover: true,
-              label: this.localized($r('app.string.chat_expand_tools')),
-              onAction: (): void => { this.modelPickerOpen = false; this.onToggleTools(); } })
-          } else {
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
-                .width(34).height(34).borderRadius(ComponentMetrics.controlRadius)
-                .backgroundColor($r('app.color.component_chip'))
-                .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius })
-            }.id('chat-open-tools').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius)
-              .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText(this.localized($r('app.string.chat_expand_tools')))
-              .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
-          }
+        if (this.windowChrome.enabled) {
+          WorkbenchToolsMenu({ kind: this.toolKind, open: this.toolsVisible, remote: !!this.host,
+            onOpen: (): void => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
+            onSelect: (kind: ToolKind): void => this.onOpenTool(kind) })
+        } else if (!this.toolsVisible) {
+          Button({ type: ButtonType.Normal, stateEffect: false }) {
+            Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
+              .width(34).height(34).borderRadius(ComponentMetrics.controlRadius)
+              .backgroundColor($r('app.color.component_chip'))
+              .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius })
+          }.id('chat-open-tools').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius)
+            .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.None).accessibilityText(this.localized($r('app.string.chat_expand_tools')))
+            .onClick(() => { this.modelPickerOpen = false; this.onToggleTools(); })
         }
       }.width('100%').constraintSize({ minHeight: 68 }).padding({ left: 18, right: 8 })
     }

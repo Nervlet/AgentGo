@@ -1,4 +1,5 @@
 import { localized } from '../../../shared/i18n/Localization';
+import { WindowHeader } from '../../../shared/components/WindowHeader';
 import { common } from '@kit.AbilityKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
@@ -18,6 +19,7 @@ import { FormFeedback } from '../../../shared/components/FormFeedback';
 
 @Component
 export struct PortForwardingPane {
+  @Prop topReserved: number = 0;
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -122,22 +124,24 @@ export struct PortForwardingPane {
     IconButton({ icon: name, label: label, buttonId: id, onAction: action })
   }
   @Builder private panelToolbar() {
-    Row({ space: M.spaceXs }) {
-      if (this.draft()) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_ports')), 'ports-editor-back', (): void => this.cancelEdit())
-      else if (this.authId) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_ports')), 'ports-auth-back', (): void => { this.authId = ''; })
-      else WorkbenchIcon({ name: 'server', iconSize: M.iconInline, color: $r('app.color.text_secondary') })
-      Column({ space: M.spaceXs }) {
-        Text(this.host.name).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (this.draft()) Text(this.draft()!.existing ? this.localized($r('app.string.workspace_edit_forwarding')) : this.localized($r('app.string.workspace_forwarded_ports'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      if (!this.draft() && !this.authId) {
-        Text(this.visibleRules().length.toString()).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-        IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_forwarded_ports')), buttonId: 'ports-add',
-          available: !this.host.removed, onAction: (): void => this.edit() })
-      }
-    }.width('100%').constraintSize({ minHeight: M.touchSize }).padding({ left: M.spaceMd, right: M.spaceXs })
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.divider_color') })
+    WindowHeader({ separatorWidth: 0.5 }) {
+      Row({ space: M.spaceXs }) {
+        if (this.draft()) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_ports')), 'ports-editor-back', (): void => this.cancelEdit())
+        else if (this.authId) this.icon('chevron-left', this.localized($r('app.string.workspace_back_to_ports')),
+          'ports-auth-back', (): void => { this.authId = ''; })
+        else WorkbenchIcon({ name: 'server', iconSize: M.iconInline, color: $r('app.color.text_secondary') })
+        Column({ space: M.spaceXs }) {
+          Text(this.host.name).fontSize(M.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.draft()) Text(this.draft()!.existing ? this.localized($r('app.string.workspace_edit_forwarding')) : this.localized($r('app.string.workspace_forwarded_ports'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary'))
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        if (!this.draft() && !this.authId) {
+          Text(this.visibleRules().length.toString()).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
+          IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_forwarded_ports')), buttonId: 'ports-add',
+            available: !this.host.removed, onAction: (): void => this.edit() })
+        }
+      }.width('100%').constraintSize({ minHeight: M.touchSize }).padding({ left: M.spaceMd, right: M.spaceXs + this.topReserved })
+    }
   }
   @Builder private tableHeader() {
     Row({ space: M.spaceSm }) {

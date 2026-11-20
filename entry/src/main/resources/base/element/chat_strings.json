@@ -1901,6 +1901,14 @@
       "value": "↑/↓ to select, Enter to open, Esc to close"
     },
     {
+      "name": "chat_tools_menu",
+      "value": "Tools menu"
+    },
+    {
+      "name": "chat_tools_git",
+      "value": "Git"
+    },
+    {
       "name": "chat_ai_generated",
       "value": "AI-generated"
     },

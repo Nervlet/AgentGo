@@ -7,6 +7,7 @@ export class ComponentMetrics {
   public static readonly chipRadius: number = 6;
   public static readonly touchSize: number = 44;
   public static readonly desktopHeaderHeight: number = 68;
+  public static readonly toolsMenuPopupWidth: number = 192;
   public static readonly navigationSessionAvatarSize: number = 24;
   public static readonly navigationShortcutAvatarSize: number = 28;
 

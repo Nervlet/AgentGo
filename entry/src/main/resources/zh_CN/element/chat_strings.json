@@ -1901,6 +1901,14 @@
       "value": "↑/↓ 选择，Enter 打开，Esc 关闭"
     },
     {
+      "name": "chat_tools_menu",
+      "value": "工具菜单"
+    },
+    {
+      "name": "chat_tools_git",
+      "value": "Git"
+    },
+    {
       "name": "chat_ai_generated",
       "value": "AI 生成"
     },
