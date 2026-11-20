@@ -95,6 +95,23 @@ node scripts/build-hap.mjs
 
 ## 开发与测试
 
+### Dev 真机部署
+
+日常真机迭代默认使用下列入口，明确指定 HDC 设备。首次建立完整调试基线；监听存活、应用未重启且仅修改已有 UI 组件实现时，后续自动构建签名 HQF 并热重载。资源、原生库、运行包、导入/组件结构、新增或删除文件等变化，以及外部重装、应用重启或补丁失败，会回退全量部署。
+
+```sh
+# 首次安装官方 CLI；也可通过 DEVECO_CLI 指定已有 CLI 的入口文件
+npm install --prefix ~/Library/Caches/AgentGo/tools/deveco-cli/1.3.0-stable \
+  --ignore-scripts --no-audit --no-fund @deveco/deveco-cli@1.3.0-stable
+node scripts/deploy-dev.mjs --target <HDC设备地址或序列号>
+node scripts/deploy-dev.mjs --target <同一设备> --full  # 强制重建基线
+node scripts/deploy-dev.mjs --target <同一设备> --stop  # 结束本设备监听
+```
+
+需要可用的 API 26 工具链、JDK 和已授权该设备的 Dev 调试签名。脚本优先读取本地 `build-profile.json5` 的 Dev 签名，未配置时读取 `.signing/build-profile.json5` 中名为 `dev` 的配置。签名、构建副本、基线和日志仅保存在本机缓存，按仓库和设备隔离；不会改变工作区的正式包配置。每次输出实际补丁字节数和总耗时，源码未变化时不部署。热重载会重新执行部分入口逻辑，不能保证所有临时界面状态都保留；需要验证冷启动时使用 `--full`。手机/折叠屏仍需按开发约定完成实机验证。
+
+此入口用于本地 Dev 迭代；CI、正式版构建和完整 HAP 安装验证继续使用原有流程。详见华为[热重载](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-hot-reload/)和 [CLI 命令](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-deveco-cli-options/)说明。
+
 ### 云空间配置同步
 
 设置 → 云同步，接入 ArkData 端云结构化数据同步。默认关闭；凭据和网络订阅另行选择，首次开启时验证身份，授权后在 App 前台自动加密同步；关闭此选项即停止敏感配置同步，再次开启需重新验证。查看、导出和管理凭据仍需单独解锁。需要中国大陆地区的 HarmonyOS 6.1+、云空间 6.3+，同一华为账号、同一应用及对应签名环境，并在系统云空间中开启应用同步。旧系统仍可使用本地功能。
