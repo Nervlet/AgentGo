@@ -1,4 +1,5 @@
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { StatusChip } from '../../../shared/components/StatusChip';
 import { localized } from '../../../shared/i18n/Localization';
 import { ConversationDetail } from './ConversationDetail';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
@@ -56,6 +57,7 @@ export struct ConversationListItem {
           Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
             .borderRadius(4).clip(true).draggable(false).accessibilityLevel('no')
           Text($r('app.string.EntryAbility_label')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+          StatusChip({ label: this.localized($r('app.string.chat_ai_generated')) }).id('ai-generated-' + this.row.message.id)
           Blank()
           Text(this.row.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.width('100%').padding({ top: 2 })

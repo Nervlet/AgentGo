@@ -47,7 +47,8 @@ export struct ConversationReplyActions {
     const generation = ++this.generation;
     this.copying = true; this.resetFeedback();
     try {
-      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
+      const labeledText = this.localized($r('app.string.chat_ai_generated_copy'), text);
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, labeledText));
       // A streamed reply or remounted row may have changed while the system clipboard was busy.
       if (!this.alive || generation !== this.generation || id !== this.message.id || text !== assistantReplyText(this.message)) return;
       this.copied = true;

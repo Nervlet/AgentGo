@@ -1899,6 +1899,14 @@
     {
       "name": "quick_switch_keys_hint",
       "value": "↑/↓ 选择，Enter 打开，Esc 关闭"
+    },
+    {
+      "name": "chat_ai_generated",
+      "value": "AI 生成"
+    },
+    {
+      "name": "chat_ai_generated_copy",
+      "value": "以下内容由 AI 生成\n\n%1$s"
     }
   ]
 }

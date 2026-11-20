@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { conversationListModel, conversationPresentation, presentationModel } from '../helpers/conversation-list-model.mjs';
+import { zh } from '../helpers/localization.mjs';
 
 const { ChatMessageState, assistantReplyText } = presentationModel;
 const { conversationDisplayMessages } = conversationPresentation;
@@ -75,13 +76,14 @@ test('empty, image-only, tool-only and error-only replies have no copy footer', 
 
 test('an interrupted answer copies the available body without appending the error', async () => {
   const h = fixture(message('Partial answer', { status: 'interrupted', error: 'Connection lost' }));
-  await h.component.copyReply(); assert.equal(h.writes[0].text, 'Partial answer'); h.component.aboutToDisappear();
+  await h.component.copyReply(); assert.equal(h.writes[0].text, zh('chat_ai_generated_copy', 'Partial answer')); h.component.aboutToDisappear();
 });
 
-test('copy writes the full offscreen answer to the system clipboard and briefly confirms success', async () => {
+test('copy labels the full offscreen AI answer without changing its Markdown and briefly confirms success', async () => {
   const text = Array.from({ length: 5000 }, (_, i) => `第 ${i} 行 **Markdown**`).join('\n\n');
   const h = fixture(message(text)); await h.component.copyReply();
-  assert.deepEqual(h.writes, [{ type: 'text/plain', text }]); assert.equal(h.component.copied, true);
+  assert.deepEqual(h.writes, [{ type: 'text/plain', text: zh('chat_ai_generated_copy', text) }]); assert.equal(h.component.copied, true);
+  assert.equal(assistantReplyText(h.component.message), text);
   assert.equal(h.component.copying, false); assert.equal(h.timers.size, 1);
   [...h.timers.values()][0](); assert.equal(h.component.copied, false); h.component.aboutToDisappear();
 });
@@ -106,7 +108,7 @@ test('streaming resets the success check and the next copy uses the latest Markd
   const value = message('First'), h = fixture(value); await h.component.copyReply();
   value.update({ id: 'reply', role: 'assistant', text: 'First\n\nSecond', content: [{ type: 'text', text: 'First\n\nSecond' }], time: '' }); h.component.messageChanged();
   assert.equal(h.component.copied, false); assert.equal(h.timers.size, 0);
-  await h.component.copyReply(); assert.equal(h.writes[1].text, 'First\n\nSecond'); h.component.aboutToDisappear();
+  await h.component.copyReply(); assert.equal(h.writes[1].text, zh('chat_ai_generated_copy', 'First\n\nSecond')); h.component.aboutToDisappear();
 });
 
 test('a pending copy snapshots click-time text, but cannot confirm newer streamed content', async () => {
@@ -114,8 +116,8 @@ test('a pending copy snapshots click-time text, but cannot confirm newer streame
   const copying = h.component.copyReply();
   value.update({ id: 'reply', role: 'assistant', text: 'First and second', content: [{ type: 'text', text: 'First and second' }], time: '' }); h.component.messageChanged();
   gate.resolve(); await copying;
-  assert.equal(h.writes[0].text, 'First'); assert.equal(h.component.copied, false); assert.equal(h.component.copying, false);
-  await h.component.copyReply(); assert.equal(h.writes[1].text, 'First and second'); h.component.aboutToDisappear();
+  assert.equal(h.writes[0].text, zh('chat_ai_generated_copy', 'First')); assert.equal(h.component.copied, false); assert.equal(h.component.copying, false);
+  await h.component.copyReply(); assert.equal(h.writes[1].text, zh('chat_ai_generated_copy', 'First and second')); h.component.aboutToDisappear();
 });
 
 test('late clipboard completion or failure cannot affect a different message', async () => {

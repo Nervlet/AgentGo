@@ -9,6 +9,7 @@ import { ConversationReplyActions } from './ConversationReplyActions';
 import { ConversationAttachment } from '../model/ConversationPresentation';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { StatusChip } from '../../../shared/components/StatusChip';
 import { ChatImageAttachment } from './ChatImageAttachment';
 import { ConversationError } from './ConversationError';
 import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
@@ -128,6 +129,9 @@ export struct ConversationMessage {
           Image($r('app.media.agentgo_brand')).width(20).height(20).objectFit(ImageFit.Contain)
             .borderRadius(ComponentMetrics.chipRadius).clip(true).draggable(false).accessibilityLevel('no')
           Text($r('app.string.EntryAbility_label')).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
+          if (this.message.blocks.length > 0) {
+            StatusChip({ label: this.localized($r('app.string.chat_ai_generated')) }).id('ai-generated-' + this.message.id)
+          }
           Blank()
           Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.width('100%')

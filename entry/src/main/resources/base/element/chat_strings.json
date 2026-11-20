@@ -1899,6 +1899,14 @@
     {
       "name": "quick_switch_keys_hint",
       "value": "↑/↓ to select, Enter to open, Esc to close"
+    },
+    {
+      "name": "chat_ai_generated",
+      "value": "AI-generated"
+    },
+    {
+      "name": "chat_ai_generated_copy",
+      "value": "AI-generated content\n\n%1$s"
     }
   ]
 }
