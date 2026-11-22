@@ -37,12 +37,14 @@ export class BuiltinPluginService {
     }
     if (method === 'plugins.list') return this.list();
     this.requireNetwork(params);
+    if(['plugins.configure','plugins.update','plugins.select'].includes(method)&&!Number.isSafeInteger(params.proxyRevision))
+      fail('REVISION_CONFLICT','Read the remote proxy state before changing it.');
     return this.invoke(() => {
       switch(method) {
         case 'plugins.status': return this.network.status();
-        case 'plugins.configure': return this.network.configure(params.config);
-        case 'plugins.update': return this.network.update();
-        case 'plugins.select': return this.network.select(params.node);
+        case 'plugins.configure': return this.network.configure(params.config,params.proxyRevision);
+        case 'plugins.update': return this.network.update(params.proxyRevision);
+        case 'plugins.select': return this.network.select(params.node,params.proxyRevision);
         case 'plugins.test': return this.network.test(params.node);
         default: fail('METHOD_NOT_FOUND', '插件不支持此操作');
       }

@@ -27,6 +27,8 @@ test('an active remote run enters queue mode even when task status is settled', 
 test('composer selection matches the sender default and requires a configured provider and supported model', () => {
   const h=harness(); h.open(); const pane=h.pane; pane.task.draft='Prompt'; pane.agentConnected=true;
   pane.accounts=[{id:'a',provider:'deepseek'}, {id:'b',provider:'qwen-token-plan-cn'}];
+  assert.equal(pane.activeModelId(),''); assert.equal(pane.canSend(),false,'multiple services require an explicit default or selection');
+  pane.selectedAccountId='a';
   assert.equal(pane.activeModelId(),agentAccountModel.defaultAgentModel('deepseek'));
   assert.equal(pane.canSend(),true);
   pane.composerComposing=true; assert.equal(pane.canSend(),false);

@@ -1,3 +1,6 @@
+import { AgentModelPreferences } from '../agent/AgentModelPreferences';
+import { validModelChoice } from '../agent/AgentModelChoice';
+import { AgentModel } from '../agent/AgentProtocol';
 import { localized } from '../../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { ApplicationWorkbench, mergeWorkbench } from '../application/ApplicationWorkbench';
@@ -14,7 +17,7 @@ import { NetworkProxyConfig } from '../network/NetworkProxyModels';
 import { PersistedWorkbench, TaskSession, ProjectProfile, ProjectLocation, isGlobalTask } from '../workspace/WorkbenchModels';
 import { copyTaskSession } from '../workspace/WorkbenchManagement';
 import { SyncCapture, SyncDataPort, SyncItem, SyncKind, SyncReceipt } from './SyncModels';
-import { SyncedCredential, SyncedSession, SyncedModelChoice, SyncedModel, SyncedOrder, projectWorkbench,
+import { SyncedCredential, SyncedSession, SyncedModel, SyncedOrder, projectWorkbench,
   projectModel, projectNetwork, projectHost, syncItem, validSyncedModel } from './SyncProjection';
 
 function expectedPayload(receipt?: SyncReceipt): string { return receipt && !receipt.deleted ? receipt.payload : ''; }
@@ -68,27 +71,20 @@ export class DeviceSyncData implements SyncDataPort {
     if (missing) this.waitingForCredentials = true;
     return missing;
   }
-  private async sessions(items: SyncItem[], accounts: AgentAccountInfo[], tasks: TaskSession[]): Promise<SyncItem[]> {
+  private sessions(items: SyncItem[], tasks: TaskSession[]): SyncItem[] {
     return items.filter((item: SyncItem) => item.kind !== 'session' || tasks.some((task: TaskSession) =>
-      item.key === 'session/' + task.id && (task.messages.length > 0 || AgentRuntime.manager().isEnabled(task.id))))
-      .map((item: SyncItem): SyncItem => {
-        if (item.kind !== 'session') return item;
-        const entry = JSON.parse(item.payload) as SyncedSession;
-        const saved = AgentRuntime.manager().syncSelection(entry.id);
-        const account = accounts.find((account: AgentAccountInfo) => account.id === saved.accountId && account.authType !== 'oauth');
-        if (account && saved.modelId) entry.selection = { provider: account.provider, modelId: saved.modelId,
-          thinkingLevel: saved.thinkingLevel ?? '', fastMode: saved.fastMode ?? false };
-        return syncItem('session', entry.id, entry.title, JSON.stringify(entry));
-      });
+      item.key === 'session/' + task.id && (task.messages.length > 0 || AgentRuntime.manager().isEnabled(task.id))));
   }
   async capture(): Promise<SyncCapture> {
     const guard = this.access();
     const accounts = await AgentAccountRuntime.store().list();
     const saved = this.state.durableSnapshot();
-    const items = await this.sessions(projectWorkbench(saved), accounts, saved.tasks);
+    const items = this.sessions(projectWorkbench(saved), saved.tasks);
     accounts.filter((account: AgentAccountInfo) => account.authType !== 'oauth').forEach((account: AgentAccountInfo) =>
       items.push(syncItem('model', account.provider, agentProviderLabel(account.provider), projectModel(account))));
-    const complete: SyncKind[] = ['host', 'model', 'project', 'session', 'order'];
+    const preference = AgentModelPreferences.get();
+    if (preference) items.push(syncItem('preference', 'model', '', JSON.stringify(preference)));
+    const complete: SyncKind[] = ['host', 'model', 'project', 'session', 'order', 'preference'];
     if (guard) {
       guard();
       const credentials = await CredentialRuntime.vault().list(['privateKey', 'password', 'apiKey']);
@@ -114,6 +110,7 @@ export class DeviceSyncData implements SyncDataPort {
   }
   private async current(item: SyncItem, guard?: CredentialSyncGuard): Promise<string> {
     const id = item.key.slice(item.kind.length + 1);
+    if (item.kind === 'preference') return JSON.stringify(AgentModelPreferences.get()) ?? '';
     if (item.kind === 'credential') {
       if (!guard) throw new Error('SYNC_CANCELLED');
       guard();
@@ -136,7 +133,7 @@ export class DeviceSyncData implements SyncDataPort {
       return account ? projectModel(account) : '';
     }
     const state = this.state.snapshot();
-    const items = await this.sessions(projectWorkbench(state), accounts, state.tasks);
+    const items = this.sessions(projectWorkbench(state), state.tasks);
     return items.find((value: SyncItem) => value.key === item.key)?.payload ?? '';
   }
   async apply(item: SyncItem, expected?: SyncReceipt): Promise<boolean> {
@@ -149,6 +146,13 @@ export class DeviceSyncData implements SyncDataPort {
     guard?.();
     if (actual === (item.deleted ? '' : item.payload)) return true;
     if (actual !== expectedPayload(expected) && !(item.kind === 'order' && actual === this.importedOrder)) return false;
+    if (item.kind === 'preference') {
+      if (id !== 'model') throw new Error('SYNC_INVALID');
+      const choice = item.deleted ? undefined : JSON.parse(item.payload) as AgentModel;
+      if (!validModelChoice(choice)) throw new Error('SYNC_INVALID');
+      if ((JSON.stringify(AgentModelPreferences.get()) ?? '') !== actual) return false;
+      AgentModelPreferences.save(choice); return true;
+    }
     if (item.kind === 'credential') return this.credential(item, id, guard!, expected);
     if (item.kind === 'model') return this.model(item, id, expected);
     if (item.kind === 'network') {
@@ -276,15 +280,7 @@ export class DeviceSyncData implements SyncDataPort {
     if (!project) return false;
     if (old && (old.hostId !== value.hostId || old.projectId !== value.projectId || old.locationId !== value.locationId ||
       (old.projectDirectory ?? old.directory) !== value.directory)) throw new Error('SYNC_INVALID');
-    if (value.selection) {
-      const selection = value.selection;
-      const account = (await AgentAccountRuntime.store().list()).find((account) =>
-        account.provider === selection.provider && account.authType !== 'oauth');
-      if (!account || typeof selection.modelId !== 'string' || typeof selection.thinkingLevel !== 'string' ||
-        typeof selection.fastMode !== 'boolean') return false;
-      if (!await AgentRuntime.manager().applySyncSelection(id, account.id, selection.modelId,
-        selection.thinkingLevel || undefined, selection.fastMode)) return false;
-    } else if (!await AgentRuntime.manager().applySyncSelection(id, '', '')) return false;
+    // Model selection belongs to the remote session, not to a second cloud copy.
     const task: TaskSession = old ? copyTaskSession(old) : { id, scope: 'project', hostId: value.hostId,
       projectId: value.projectId, locationId: value.locationId, directory: value.directory,
       project: project.name, title: value.title || localized($r('app.string.application_new_chat')),

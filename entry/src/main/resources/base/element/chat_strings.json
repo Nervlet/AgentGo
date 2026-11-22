@@ -489,8 +489,8 @@
       "value": "No resources available for this host and project yet"
     },
     {
-      "name": "chat_supports_project_pi_skills_and_pi_prompts_and_pi_s_personal_resou",
-      "value": "Supports project .pi/skills and .pi/prompts, and Pi's personal resource directories."
+      "name": "chat_project_resource_locations",
+      "value": "Supports .pi/skills, .agents/skills, .pi/prompts and personal resource directories."
     },
     {
       "name": "chat_refresh_resources",

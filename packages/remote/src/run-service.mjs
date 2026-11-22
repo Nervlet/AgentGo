@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {sdkAvailable} from './dependencies.mjs';
 export {sdkAvailable};
 import { fail, text, RemoteError } from './errors.mjs';
-import { normalizeModel, normalizeCredential } from './model.mjs';
+import { normalizeModel, normalizeCredential, modelChoiceKey, oauthAccountSubject } from './model.mjs';
 import { workerEnvironment } from './environment.mjs';
 const processAlive = pid => { try { process.kill(pid, 0); return true; } catch (error) { return error.code !== 'ESRCH'; } };
 const workerFile = fileURLToPath(new URL('./worker.mjs', import.meta.url));
@@ -41,6 +41,10 @@ export class RunService {
     if (recovery && (snapshot.latestSeq !== recoverySeq || !['failed','interrupted'].includes(snapshot.status))) fail('RECOVERY_CONFLICT','The chat has changed. Refresh it and try again.');
     readImageInputs(images,{metadataOnly:true});
     const credential = normalizeCredential(model, params.credential);
+    const choice={...model,...(credential.accountId?{accountSubject:oauthAccountSubject(credential.accountId)}:{})};
+    if(params.modelRevision!==undefined&&params.modelRevision!==(snapshot.modelRevision??0)||
+      snapshot.model&&modelChoiceKey(snapshot.model)!==modelChoiceKey(choice))
+      fail('MODEL_CONFLICT','The chat model changed on another device. Refresh and choose again.');
     if (!this.sdkReady()) fail('SDK_MISSING', '远端 Pi 运行依赖尚未安装完整，请重新准备远端组件');
     this.isBusy();
     if (snapshot.activeRunId || this.active.has(snapshot.sessionId) || this.recovering.has(snapshot.sessionId) || this.mutating.has(snapshot.sessionId) || this.worktrees?.integrating.has(snapshot.sessionId) || this.worktrees?.preparing.has(snapshot.sessionId)) fail('RUN_ACTIVE', '当前会话仍有运行任务');
@@ -51,7 +55,7 @@ export class RunService {
       if (!latest || latest.id !== replaceEntryId) fail('EDIT_CONFLICT', '只能编辑最后一条用户消息，请刷新后重试');
     }
     const env = { ...workerEnvironment(), ...this.pluginEnvironment(snapshot.sessionId) };
-    const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images, replaceEntryId, recoverySeq);
+    const runId = this.store.begin(snapshot.sessionId, requestId, prompt, model, operation, images, replaceEntryId, recoverySeq, choice);
     let child;
     try { child = this.workerFactory(env); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
@@ -67,7 +71,7 @@ export class RunService {
     try{if(Number.isInteger(child.pid))this.store.control.writeLease(snapshot.sessionId,{pid:child.pid,runId});}
     catch{running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行进程记录，任务未开始'}};this.kill(running);return {accepted:true,runId,duplicate:false};}
     // Key is sent over private IPC only and is not retained in run state.
-    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,historyCwd:snapshot.historyCwd,workspace:snapshot.workspace,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model,credential}, error => {
+    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,historyCwd:snapshot.historyCwd,workspace:snapshot.workspace,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model:choice,credential}, error => {
       if (error && this.active.get(snapshot.sessionId)===running) { running.result={type:'run.failed',data:{code:'WORKER_START_FAILED',message:'无法向执行进程发送任务'}}; this.kill(running); }
     }); } catch {
       // Acceptance is durable already. A failed IPC handoff must not look like a rejected request.
@@ -174,7 +178,7 @@ export class RunService {
     try{
       await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,cwd:source.cwd,historyCwd:source.historyCwd,entryId:message.piEntryId});
       const draft=message.text;const fork={sourceSessionId:source.sessionId,messageId,draft};
-      const snapshot=this.store.commitFork(stage,{sessionId:target,cwd:source.cwd,projectId:typeof params.projectId==='string'?params.projectId:source.projectId,title:typeof params.title==='string'?params.title:source.title+' · 分支'},fork);
+      const snapshot=this.store.commitFork(stage,{sessionId:target,cwd:source.cwd,model:source.model,projectId:typeof params.projectId==='string'?params.projectId:source.projectId,title:typeof params.title==='string'?params.title:source.title+' · 分支'},fork);
       return {snapshot,draft,duplicate:false};
     }finally{this.mutating.delete(source.sessionId);this.mutating.delete(target);fs.rmSync(stage,{recursive:true,force:true});}
   }

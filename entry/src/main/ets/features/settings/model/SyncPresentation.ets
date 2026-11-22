@@ -20,6 +20,7 @@ export function syncPhaseLabel(phase: SyncPhase): string {
 }
 export function syncKindLabel(kind: SyncKind): string {
   switch (kind) {
+    case 'preference': return localized($r('app.string.chat_default_model'));
     case 'credential': return localized($r('app.string.sync_kind_credential'));
     case 'host': return localized($r('app.string.sync_kind_host'));
     case 'model': return localized($r('app.string.sync_kind_model'));

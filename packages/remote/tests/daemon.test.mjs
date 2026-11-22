@@ -286,10 +286,29 @@ test('stable and Dev daemons isolate identical session IDs, deletion, plugins an
  }
  assert.notEqual(daemons[0].store.directory('same-id'),daemons[1].store.directory('same-id'));
  const dev=clients[1],stable=clients[0];
- await dev.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:false,mode:'rule'}});
+ await dev.call('plugins.configure',{pluginId:'network-proxy',proxyRevision:0,config:{enabled:false,mode:'rule'}});
  assert.equal(fs.existsSync(path.join(root,'dev/plugins/network-proxy/settings.json')),true);
  assert.equal(fs.existsSync(path.join(root,'stable/plugins/network-proxy/settings.json')),false);
  await dev.call('session.delete',{sessionId:'same-id',projectId:'project',cwd:root});
  assert.equal((await dev.call('session.list')).sessions.length,0);
  assert.equal((await stable.call('session.list')).sessions[0].title,'stable');
+});
+
+test('two authenticated clients share model events and reject stale model writes before any worker starts',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-shared-model-rpc-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ let workers=0;const daemon=await startDaemon({dataDir:root,runOptions:{sdkReady:()=>true,workerFactory:()=>{workers++;return new Child();}}});
+ t.after(()=>daemon.close());const a=await connect(daemon.paths.socket),b=await connect(daemon.paths.socket);
+ t.after(()=>{a.socket.destroy();b.socket.destroy();});
+ for(const client of [a,b]){
+  const hello=await client.call('hello',{protocolVersion:3,apiVersion:1});assert.ok(hello.capabilities.includes('session.model'));
+  await client.call('session.resume',{sessionId:'chat',cwd:root});
+ }
+ const model={provider:'deepseek',modelId:'deepseek-flash',thinkingLevel:'low',fastMode:false};
+ const saved=await a.call('session.model.set',{sessionId:'chat',modelRevision:0,model});
+ assert.equal(saved.snapshot.modelRevision,1);
+ const remote=await b.call('session.read',{sessionId:'chat'});
+ assert.equal(remote.model.modelId,'deepseek-flash');assert.equal(remote.modelRevision,1);
+ assert.ok(b.events.some(e=>e.type==='session.model'&&e.data.modelRevision===1));
+ await assert.rejects(b.call('session.model.set',{sessionId:'chat',modelRevision:0,model:{...model,thinkingLevel:'high'}}),{code:'MODEL_CONFLICT'});
+ assert.equal(workers,0);assert.equal((await a.call('session.read',{sessionId:'chat'})).model.thinkingLevel,'low');
 });

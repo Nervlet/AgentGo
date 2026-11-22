@@ -1,3 +1,5 @@
+import { AgentModelPreferences } from '../AgentModelPreferences';
+import { accountForModel } from '../AgentModelChoice';
 import { agentSupportsFastMode } from '../AgentAccount';
 import { localized } from '../../../shared/i18n/Localization';
 import { McpService } from '../../mcp/McpService';
@@ -419,15 +421,18 @@ export class LocalAgentRuntime {
     try {
       if (!session.accountId && session.modelId) throw new Error(localized($r('app.string.agent_select_a_model_service_for_this_session_first_396')));
       const accounts = (await AgentAccountRuntime.store().list()).filter((account: AgentAccountInfo) => supportsLocalProvider(account.provider));
-      const account = session.accountId ? accounts.find((value: AgentAccountInfo) => value.id === session.accountId) : accounts[0];
+      const initial = !session.accountId ? AgentModelPreferences.resolve(accounts) : undefined;
+      const account = session.accountId ? accounts.find((value: AgentAccountInfo) => value.id === session.accountId) :
+        initial ? accountForModel(accounts, initial) : undefined;
       if (!account) throw new Error(localized($r('app.string.agent_configure_and_select_a_model_service_supported_on_this_397')));
       const credential = await AgentAccountRuntime.credentialForConnection(account.id);
       credential.apiKey = '';
       const machineInstructions = await MachineInstructionsRuntime.read(resolveInstructionsTarget([], 'local'));
       if (!this.foreground || !this.engineReady) throw new Error(localized($r('app.string.agent_sending_paused_return_to_the_app_and_try_again_398')));
-      const modelId = agentSessionModelId(account, session.modelId);
+      const modelId = initial?.modelId ?? agentSessionModelId(account, session.modelId);
       if (!agentAccountModels(account).some((model) => model.id === modelId)) throw new Error(localized($r('app.string.agent_select_a_model_again_399')));
-      const thinkingLevel = agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel);
+      const thinkingLevel = agentModelThinkingLevel(account.provider, modelId, initial?.thinkingLevel ?? session.thinkingLevel);
+      if (initial) session.fastMode = initial.fastMode === true;
       if (!session.record.durableReady || session.accountId !== account.id || session.modelId !== modelId || session.thinkingLevel !== thinkingLevel)
         this.applyView(session, await this.accessSession(session, { provider: account.provider, modelId, thinkingLevel, fastMode: session.fastMode && agentSupportsFastMode(account.provider, modelId) }, account.id));
       if (!this.foreground || !this.engineReady) throw new Error(localized($r('app.string.agent_sending_paused_return_to_the_app_and_try_again_398')));

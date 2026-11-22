@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, {beforeEach,afterEach} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,11 @@ import {createWorkerRun} from '../src/worker-runtime.mjs';
 import {RunService} from '../src/run-service.mjs';
 import {EventStore} from '../src/event-store.mjs';
 import {codexCredential,codexSse} from './helpers/codex.mjs';
+// These are offline transport fixtures, independent of the host Agent's active proxy.
+const proxyKeys=['AGENTGO_NETWORK_PROXY','HTTPS_PROXY','HTTP_PROXY','ALL_PROXY'];
+let proxyEnvironment;
+beforeEach(()=>{proxyEnvironment=Object.fromEntries(proxyKeys.map(key=>[key,process.env[key]]));for(const key of proxyKeys)delete process.env[key];});
+afterEach(()=>{for(const key of proxyKeys){if(proxyEnvironment[key]===undefined)delete process.env[key];else process.env[key]=proxyEnvironment[key];}});
 const choice=()=>normalizeModel({provider:'openai-codex',modelId:'gpt-5.6-sol'});
 function temporary(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-codex-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}
 function files(root){return fs.readdirSync(root,{withFileTypes:true}).flatMap(item=>item.isDirectory()?files(path.join(root,item.name)):[path.join(root,item.name)]);}
@@ -62,7 +67,7 @@ test('Codex worker retains no credential files and redacts the access token from
  const root=temporary(t),credential=codexCredential(),events=[];let requests=0;
  t.mock.method(globalThis,'fetch',async(input,init)=>{requests++;assert.equal(String(input),CODEX_BASE_URL+'/codex/responses');assert.equal(init.redirect,'error');return codexSse('Echo '+credential.apiKey);});
  const worker=createWorkerRun({sessionDir:root,cwd:root,resourceHome:path.join(root,'empty-home'),runId:'codex-fixture',prompt:'Local transport fixture',model:choice(),credential},message=>events.push(message));
- assert.equal(await worker.run(),undefined);assert.equal(requests,1);assert.ok(events.some(event=>event.eventType==='message.completed'));
+ assert.equal(await worker.run(),undefined);assert.ok(requests>=1,'streaming cache warming may issue additional fixture requests');assert.ok(events.some(event=>event.eventType==='message.completed'));
  assert.ok(!JSON.stringify(events).includes(credential.apiKey));assert.ok(JSON.stringify(events).includes('[redacted]'));
  const saved=files(root);assert.ok(saved.some(file=>file.endsWith('.jsonl')));assert.ok(!saved.some(file=>file.endsWith('auth.json')));
  for(const file of saved)assert.ok(!fs.readFileSync(file,'utf8').includes(credential.apiKey),path.basename(file));

@@ -99,8 +99,8 @@ export class NetworkProxyRemote {
     channel.done.then(disconnected, disconnected);
     return hello;
   }
-  async request(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult> {
-    try { return await this.perform(host, method, params); }
+  async request(host: HostProfile, method: string, params: AgentParams, startIfNeeded: boolean = false): Promise<AgentResult> {
+    try { return await this.perform(host, method, params, startIfNeeded); }
     catch (error) {
       const connection = this.connections.get(host.id);
       const interaction = connection?.interactionMessage;
@@ -109,7 +109,7 @@ export class NetworkProxyRemote {
       throw error as Error;
     }
   }
-  private async perform(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult> {
+  private async perform(host: HostProfile, method: string, params: AgentParams, startIfNeeded: boolean): Promise<AgentResult> {
     if (host.removed || this.closed) throw new Error(localized($r('app.string.settings_core_select_an_available_ssh_machine_92')));
     if (!host.credentialId) throw new Error(localized($r('app.string.settings_core_save_ssh_login_credentials_for_this_machine_first_93')));
     let connection = this.connections.get(host.id);
@@ -126,6 +126,7 @@ export class NetworkProxyRemote {
         this.channel(current, onData), (message: string): void => this.progress(host.id, message), this.installations,
         undefined, (): boolean => this.closed || this.connections.get(host.id) !== current, this.purpose + '-' + host.id);
       const installation = await connectRemoteAgent(bootstrap, host, {
+        readOnly: method === 'plugins.status' && !startIfNeeded,
         attach: (candidate: RemoteInstallation): Promise<AgentResult> => this.attach(current, candidate),
         request: (name: string, args: AgentParams): Promise<AgentResult> => {
           if (!current.rpc) throw new Error(localized($r('app.string.settings_core_remote_management_is_not_connected_94')));
@@ -152,6 +153,10 @@ export class NetworkProxyRemote {
     }
     if(current.connecting)await current.connecting;
     if (!current.rpc || !current.ready) throw new Error(localized($r('app.string.settings_core_remote_management_is_not_connected_94')));
+    if (startIfNeeded && this.updates && !current.capabilities.includes('plugins.network-proxy.revisions')) RemoteRuntimeUpdates.request(host);
+    if (['plugins.configure','plugins.select','plugins.update'].includes(method) &&
+      !current.capabilities.includes('plugins.network-proxy.revisions'))
+      throw new Error(localized($r('app.string.settings_proxy_update_required')));
     return await current.rpc.request(method, params, 90000);
   }
   dispose(): void {

@@ -42,6 +42,11 @@ export class NetworkProxyNode {
 }
 
 export class NetworkProxyStatus {
+  enabled?: boolean;
+  mode?: NetworkProxyMode;
+  proxyRevision?: number;
+  hasSubscriptionUrl?: boolean;
+  hasSubscriptionContent?: boolean;
   state: string = 'disabled';
   message: string = '';
   node: string = '';
@@ -69,6 +74,8 @@ export function publicNetworkProxyConfig(config: NetworkProxyConfig): PublicNetw
 
 export function copyNetworkProxyStatus(status: NetworkProxyStatus): NetworkProxyStatus {
   return { state: status.state, message: status.message, node: status.node, version: status.version,
+    enabled: status.enabled, mode: status.mode, proxyRevision: status.proxyRevision,
+    hasSubscriptionUrl: status.hasSubscriptionUrl, hasSubscriptionContent: status.hasSubscriptionContent,
     updatedAt: status.updatedAt, nodes: status.nodes.map((node: NetworkProxyNode): NetworkProxyNode =>
       ({ name: node.name, type: node.type, delay: node.delay })) };
 }
@@ -78,7 +85,8 @@ export function copyNetworkProxyConfig(value: NetworkProxyConfig): NetworkProxyC
     subscriptionContent: value.subscriptionContent, mode: value.mode, selectedNode: value.selectedNode, revision: value.revision };
 }
 
-export function mergeNetworkProxyPatch(previous: NetworkProxyConfig, patch: NetworkProxyPatch, local?: NetworkProxyConfig): NetworkProxyConfig {
+export function mergeNetworkProxyPatch(previous: NetworkProxyConfig, patch: NetworkProxyPatch,
+  local?: NetworkProxyConfig, requireSubscription: boolean = true): NetworkProxyConfig {
   if (!patch || Array.isArray(patch) || typeof patch !== 'object') throw new NetworkProxyOperationError('INVALID_ARGUMENT', localized($r('app.string.settings_core_invalid_network_acceleration_configuration_change_71')));
   const fields = ['enabled', 'mode', 'selectedNode', 'subscriptionUrl', 'subscriptionContent', 'reuseLocalSubscription'];
   if (Object.keys(patch).some((key: string): boolean => !fields.includes(key)))
@@ -105,7 +113,7 @@ export function mergeNetworkProxyPatch(previous: NetworkProxyConfig, patch: Netw
     next.subscriptionContent = patch.subscriptionContent;
     if (patch.subscriptionUrl === undefined && patch.subscriptionContent.length > 0) next.subscriptionUrl = '';
   }
-  return validateNetworkProxyConfig(next);
+  return validateNetworkProxyConfig(next, requireSubscription);
 }
 
 export function validateNetworkProxyTarget(targetId: string): string {
@@ -145,7 +153,7 @@ export function validateSubscriptionUrl(value: string): void {
   } catch (_) { throw new Error(localized($r('app.string.settings_core_subscription_url_must_be_a_valid_https_url_without_login_cre_78'))); }
 }
 
-export function validateNetworkProxyConfig(value: NetworkProxyConfig): NetworkProxyConfig {
+export function validateNetworkProxyConfig(value: NetworkProxyConfig, requireSubscription: boolean = true): NetworkProxyConfig {
   if (!value || Array.isArray(value) || typeof value.enabled !== 'boolean' || !['rule', 'global'].includes(value.mode) ||
     typeof value.subscriptionUrl !== 'string' || typeof value.subscriptionContent !== 'string' ||
     typeof value.selectedNode !== 'string' || value.subscriptionUrl.length > MAX_NETWORK_PROXY_URL_LENGTH ||
@@ -159,6 +167,6 @@ export function validateNetworkProxyConfig(value: NetworkProxyConfig): NetworkPr
   utf8Size(result.subscriptionUrl); utf8Size(result.selectedNode);
   if (utf8Size(value.subscriptionContent) > MAX_NETWORK_PROXY_SUBSCRIPTION_BYTES) throw new Error(localized($r('app.string.settings_core_subscription_content_exceeds_512_kib_80')));
   validateSubscriptionUrl(result.subscriptionUrl);
-  if (result.enabled && !result.subscriptionUrl && !result.subscriptionContent) throw new Error(localized($r('app.string.settings_core_enter_a_subscription_url_or_import_configuration_text_81')));
+  if (requireSubscription && result.enabled && !result.subscriptionUrl && !result.subscriptionContent) throw new Error(localized($r('app.string.settings_core_enter_a_subscription_url_or_import_configuration_text_81')));
   return result;
 }

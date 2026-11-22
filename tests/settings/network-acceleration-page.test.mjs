@@ -156,7 +156,7 @@ test('SSH editor reuses the local subscription without showing its secret or dis
  h.page.aboutToAppear();await tick();await h.page.selectTarget(1);
  assert.equal(h.page.canReuseLocalSubscription(),true);
  h.page.changeUrl('https://draft.example/config');await h.page.reuseLocalSubscription();
- assert.equal(h.runtime.remoteCalls.length,0);assert.equal(h.page.subscriptionUrl,'https://draft.example/config');
+ assert.equal(h.runtime.remoteCalls.filter(c=>c.method!=='plugins.status').length,0);assert.equal(h.page.subscriptionUrl,'https://draft.example/config');
  h.page.changeUrl('');await h.page.reuseLocalSubscription();
  assert.equal(h.runtime.disk.get('ssh-1').subscriptionUrl,secretUrl);
  assert.equal(h.page.proxyEnabled,true);assert.equal(h.page.editingSubscription,false);

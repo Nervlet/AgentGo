@@ -158,7 +158,7 @@ export struct ComposerActions {
               WorkbenchIcon({ name: 'command', iconSize: 28, color: $r('app.color.text_muted') })
               Text(this.resources.length ? this.localized($r('app.string.chat_no_matching_commands')) : this.localized($r('app.string.chat_no_resources_available_for_this_host_and_project_yet'))).fontSize(13).fontColor($r('app.color.text_secondary')).textAlign(TextAlign.Center)
               if (!this.resources.length) {
-                Text($r('app.string.chat_supports_project_pi_skills_and_pi_prompts_and_pi_s_personal_resou')).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
+                Text($r('app.string.chat_project_resource_locations')).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
                   .fontColor($r('app.color.text_muted')).textAlign(TextAlign.Center)
               }
             }.width('100%').padding({ top: 22, bottom: 22 })

@@ -1,6 +1,70 @@
 {
   "string": [
     {
+      "name": "agent_shared_model_changed",
+      "value": "The chat model changed on another device. Refresh and choose again."
+    },
+    {
+      "name": "agent_shared_account_missing",
+      "value": "This chat uses a different signed-in account. Select its account on this device."
+    },
+    {
+      "name": "settings_proxy_peer_changed",
+      "value": "The proxy configuration changed on another device. Refresh before saving."
+    },
+    {
+      "name": "settings_proxy_read_first",
+      "value": "Read the remote proxy state before changing it."
+    },
+    {
+      "name": "agent_invalid_default_model",
+      "value": "The default model setting is invalid."
+    },
+    {
+      "name": "agent_invalid_shared_model",
+      "value": "The remote model setting is invalid. Refresh the chat."
+    },
+    {
+      "name": "agent_connect_before_model_change",
+      "value": "Connect this chat before changing its model."
+    },
+    {
+      "name": "chat_default_model",
+      "value": "Default for new chats"
+    },
+    {
+      "name": "chat_set_default_model",
+      "value": "Use for new chats"
+    },
+    {
+      "name": "chat_default_model_failed",
+      "value": "Could not save the default model. Try again."
+    },
+    {
+      "name": "settings_proxy_cache_save_failed",
+      "value": "The remote proxy was updated. Refresh to reload its state."
+    },
+    {
+      "name": "settings_proxy_update_required",
+      "value": "Update the remote runtime to change this proxy."
+    },
+    {
+      "name": "settings_proxy_unread",
+      "value": "Not connected"
+    },
+    {
+      "name": "agent_oauth_rate_limited",
+      "value": "Sign-in requests are rate limited. Try again later."
+    },
+    {
+      "name": "agent_oauth_service_unavailable",
+      "value": "The sign-in service is temporarily unavailable. Try again later."
+    },
+    {
+      "name": "agent_oauth_reauthorization_required",
+      "value": "Sign-in authorization was rejected. Sign in again."
+    },
+    {
       "name": "agent_queue_not_settled",
       "value": "This message has not settled and cannot be removed."
     },

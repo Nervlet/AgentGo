@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
 const host = { id: 'host-a', name: 'Server', hostname: 'example.test', port: 22, username: 'me', authentication: 'privateKey', credentialId: 'key-1' };
-function harness({ cached = true, plans = [{ kind: 'ready' }] } = {}) {
+function harness({ cached = true, installed = true, plans = [{ kind: 'ready' }] } = {}) {
   const channels = [], progress = [], methods = [];
   let prepared = 0, invalidated = 0, remembered = 0;
   const installation = { version: '0.1.2', sha256: 'a'.repeat(64), command: 'agentgo bridge' };
@@ -39,14 +39,14 @@ function harness({ cached = true, plans = [{ kind: 'ready' }] } = {}) {
       methods.push(method);
       if (this.closed) throw new Error('rpc closed');
       if (method === 'hello' && this.channel.plan.kind === 'missing') return new Promise((_resolve, reject) => { this.rejectHello = reject; });
-      if (method === 'hello') return { protocolVersion: 3, apiVersion: 1, version: this.channel.plan.version ?? '0.1.2', runtimeSha256: installation.sha256, capabilities: ['plugins.configure'] };
+      if (method === 'hello') return { protocolVersion: 3, apiVersion: 1, version: this.channel.plan.version ?? '0.1.2', runtimeSha256: installation.sha256, capabilities: ['plugins.configure','plugins.network-proxy.revisions'] };
       return { status: 'ready', selectedNode: 'node-a' };
     }
     receive() {}
     close() { if (this.closed) return; this.closed = true; this.rejectHello?.(new Error('rpc closed')); this.onClosed(); }
   }
   class Bootstrap {
-    async discover() { return undefined; }
+    async discover() { return installed ? { ...installation, probeOnly: true } : undefined; }
     async cached() { return cached ? installation : undefined; }
     async prepare() { prepared++; return installation; }
     invalidate() { invalidated++; }
@@ -74,11 +74,11 @@ test('remote plugin management reuses authenticated channel and reconnects when 
   await assert.rejects(h.remote.request(host, 'plugins.status', {}), /可用/);
 });
 
-test('missing cached runtime retains exit sentinel and repairs installation before plugin request', async () => {
+test('a read-only status probe never repairs or uploads an absent runtime', async () => {
   const h = harness({ plans: [{ kind: 'missing' }, { kind: 'ready' }] });
-  assert.equal((await h.remote.request(host, 'plugins.status', {})).status, 'ready');
-  assert.equal(h.invalidated, 1); assert.equal(h.prepared, 1); assert.equal(h.remembered, 1);
-  assert.equal(h.methods.filter(method => method === 'plugins.status').length, 1);
+  await assert.rejects(h.remote.request(host, 'plugins.status', {}), { code: 'REMOTE_NOT_RUNNING' });
+  assert.equal(h.invalidated, 0); assert.equal(h.prepared, 0); assert.equal(h.remembered, 0);
+  assert.equal(h.methods.filter(method => method === 'plugins.status').length, 0);
   h.remote.dispose();
 });
 
@@ -90,4 +90,12 @@ test('remote management refuses missing credentials and never accepts a host fin
   assert.equal(h.channels[0].closed, true);
   assert.ok(h.progress.some(([, text]) => text.includes('确认指纹')));
   assert.equal(h.methods.includes('plugins.status'), false); h.remote.dispose();
+});
+
+test('an explicit proxy write may prepare a missing runtime before its revision read; browsing cannot',async()=>{
+ const h=harness({cached:false,installed:false});
+ await assert.rejects(h.remote.request(host,'plugins.status',{}),{code:'REMOTE_NOT_RUNNING'});
+ assert.equal(h.prepared,0);assert.equal(h.channels.length,0);
+ assert.equal((await h.remote.request(host,'plugins.status',{},true)).status,'ready');
+ assert.equal(h.prepared,1);assert.equal(h.channels.length,1);h.remote.dispose();
 });

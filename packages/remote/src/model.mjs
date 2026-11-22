@@ -1,6 +1,8 @@
+import {createHash} from 'node:crypto';
 import { fail, text } from './errors.mjs';
 import { findAgentProvider } from './provider-catalog.mjs';
 import { supportsFastMode } from './fast-mode.mjs';
+export const oauthAccountSubject=accountId=>createHash('sha256').update(accountId).digest('hex');
 export const CODEX_BASE_URL = 'https://chatgpt.com/backend-api';
 
 export function normalizeServiceUrl(address) {
@@ -54,6 +56,11 @@ export function normalizeModel(value) {
   const baseUrl = address ? normalizeServiceUrl(address) : '';
   if (provider.id === 'openai-codex' && baseUrl !== CODEX_BASE_URL) fail('INVALID_MODEL', 'Codex 登录授权仅支持官方服务地址');
   const model = { provider: provider.id, modelId, baseUrl };
+  if(value.accountSubject!==undefined){
+    if(provider.id!=='openai-codex'||typeof value.accountSubject!=='string'||!/^[a-f0-9]{64}$/.test(value.accountSubject))
+      fail('INVALID_MODEL','Invalid model account identity.');
+    model.accountSubject=value.accountSubject;
+  }
   if (value.fastMode !== undefined) {
     if (typeof value.fastMode !== 'boolean') fail('INVALID_MODEL', 'Fast mode must be a boolean.');
     if (value.fastMode && !supportsFastMode(model)) fail('INVALID_MODEL', 'Fast mode is unavailable for this model.');
@@ -68,6 +75,10 @@ export function normalizeModel(value) {
     model.thinkingLevel = value.thinkingLevel;
   }
   return model;
+}
+export function modelChoiceKey(model) {
+  return JSON.stringify([model.provider,model.modelId,model.baseUrl??'',model.config??null,
+    model.thinkingLevel??'',model.fastMode===true,model.accountSubject??'']);
 }
 export function apiKeyFrom(value) {
   const key = text(value?.apiKey, 'API Key', 16384).trim();
@@ -102,6 +113,7 @@ export function normalizeCredential(model, value, now = Date.now()) {
     payload?.['https://api.openai.com/auth']?.chatgpt_account_id !== value.accountId ||
     !Number.isSafeInteger(payload.exp) || payload.exp <= 0 || !Number.isSafeInteger(payload.exp * 1000))
     fail('INVALID_CREDENTIAL', 'Codex 登录账号或有效期不匹配，请重新登录');
+  if(model.accountSubject&&model.accountSubject!==oauthAccountSubject(value.accountId))fail('ACCOUNT_MISMATCH','This chat uses a different signed-in account. Select its account on this device.');
   const expiresAt=Math.min(value.expiresAt,payload.exp * 1000);
   if (expiresAt <= now) fail('CREDENTIAL_EXPIRED', 'Codex 登录已过期，请在手机刷新授权后重试');
   if (payload.nbf !== undefined && (!Number.isFinite(payload.nbf) || payload.nbf * 1000 > now + 30000))

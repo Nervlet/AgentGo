@@ -13,7 +13,7 @@ export const normalize = value => JSON.parse(JSON.stringify(value));
 
 export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
   savedAccounts=[account], checkResult={valid:true,modelAvailable:true}, cachedInstallation=false, bridgeExit, bridgeError,
-  capabilities=['sessions.resume'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation, featureRequest}={}) {
+  capabilities=['sessions.resume','session.model'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation, featureRequest}={}) {
   const records=new Map(), calls=[], views=[], timings=[], remembered=[], bootstrapContracts=[], channels=[], updateRequests=[];
   let releaseStage; const stageGate=pauseStage?new Promise(resolve=>{releaseStage=resolve;}):Promise.resolve();
   let invalidations=0, cacheRelease, bridgeOpens=0;
@@ -60,6 +60,7 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
         });}
         return {protocolVersion:3,apiVersion:1,version:'0.1.2',runtimeSha256:runtimeHash,capabilities};
       }
+      if(method==='session.model.set'){snapshot.model=normalize(params.model);snapshot.modelRevision=(snapshot.modelRevision??0)+1;return {snapshot:normalize(snapshot)};}
       if(method==='session.resume'){await snapshotGate;for(const event of resumeEvents)this.emit(event);if(closeDuringResume){this.channel.finish({exitCode:0,stderr:'',stdout:''});this.channel.listener({phase:'closed',message:'closed'});}return {snapshot:normalize(snapshot)};}
       if(method==='session.subscribe')return {snapshot:normalize(snapshot)};
       if(method==='run.lookup')return {accepted:lookupAccepted,runId:lookupAccepted?'old-run':undefined};

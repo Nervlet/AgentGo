@@ -17,9 +17,7 @@ export interface SyncedSession {
   directory: string;
   title: string;
   remoteHistory?: boolean;
-  selection?: SyncedModelChoice;
 }
-export interface SyncedModelChoice { provider: string; modelId: string; thinkingLevel: string; fastMode: boolean; }
 export interface SyncedOrder { hosts: string[]; projects: string[]; }
 export function syncItem(kind: SyncKind, id: string, label: string, payload: string): SyncItem {
   return { key: kind + '/' + id, kind, label, payload, deleted: false };
@@ -33,7 +31,7 @@ export function projectModel(account: AgentAccountInfo): string {
 }
 export function projectNetwork(config: NetworkProxyConfig): string {
   return config.subscriptionUrl || config.subscriptionContent ? JSON.stringify({ subscriptionUrl: config.subscriptionUrl,
-    subscriptionContent: config.subscriptionUrl ? '' : config.subscriptionContent, mode: config.mode }) : '';
+    subscriptionContent: config.subscriptionUrl ? '' : config.subscriptionContent }) : '';
 }
 function projectProject(project: ProjectProfile): string {
   return JSON.stringify({ id: project.id, name: project.name,

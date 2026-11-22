@@ -92,10 +92,10 @@ test('daemon accepts JSON-expanded subscription frames while enforcing the decod
   const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:3,apiVersion:1});
   const payload=content+'#'+ '\\'.repeat(512*1024-Buffer.byteLength(content)-1);
   assert.equal(Buffer.byteLength(payload),512*1024);
-  const params={pluginId:'network-proxy',config:{enabled:false,subscriptionContent:payload,subscriptionUrl:'https://subscription.invalid/'+ 'a'.repeat(1024)}};
+  const params={pluginId:'network-proxy',proxyRevision:0,config:{enabled:false,subscriptionContent:payload,subscriptionUrl:'https://subscription.invalid/'+ 'a'.repeat(1024)}};
   assert.ok(Buffer.byteLength(JSON.stringify({v:3,id:'1',method:'plugins.configure',params}))>1024*1024);
   const result=await client.call('plugins.configure',params);assert.equal(result.configured,true);assert.equal(result.nodes.length,2);
-  await assert.rejects(client.call('plugins.configure',{...params,config:{...params.config,subscriptionContent:payload+'x'}}),{code:'SUBSCRIPTION_TOO_LARGE'});
+  await assert.rejects(client.call('plugins.configure',{...params,proxyRevision:1,config:{...params.config,subscriptionContent:payload+'x'}}),{code:'SUBSCRIPTION_TOO_LARGE'});
 });
 
 test('optional proxy defaults off and does not inherit user shell proxy credentials',async t=>{
@@ -186,16 +186,16 @@ test('daemon RPC applies proxy before credential validation and workers; active 
   const daemon=await startDaemon({dataDir:path.join(directory,'daemon'),pluginOptions:{executable},check:async(_params,fetchImpl)=>{checked=await(await fetchImpl(`http://credential.invalid:${target.address().port}/models`)).text()==='credential-through-proxy';return {valid:checked};},runOptions:{sdkReady:()=>true,workerFactory:env=>{capturedEnv=env;child=new Child();return child;}}});t.after(()=>daemon.close());
   const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:3,apiVersion:1});
   assert.equal((await client.call('plugins.status',{pluginId:'network-proxy'})).enabled,false);
-  await client.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:true,subscriptionContent:content}});
+  await client.call('plugins.configure',{pluginId:'network-proxy',proxyRevision:0,config:{enabled:true,subscriptionContent:content}});
   assert.equal((await client.call('credentials.check',{})).valid,true);assert.equal(checked,true);
   await client.call('session.resume',{sessionId:'proxy-session',cwd:directory});
   const params={sessionId:'proxy-session',requestId:'request-one',prompt:'inspect',model:{provider:'deepseek',modelId:'deepseek-flash'},credential:{apiKey:'test-never-networked'}};
   const accepted=await client.call('run.start',params);assert.equal(capturedEnv.NODE_USE_ENV_PROXY,'1');
-  await assert.rejects(client.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:false}}),{code:'PLUGIN_BUSY'});
+  await assert.rejects(client.call('plugins.configure',{pluginId:'network-proxy',proxyRevision:1,config:{enabled:false}}),{code:'PLUGIN_BUSY'});
   const core=daemon.plugins.network.child;core.kill('SIGTERM');await new Promise(r=>core.once('exit',r));
   const duplicate=await client.call('run.start',params);assert.equal(duplicate.duplicate,true);assert.equal(duplicate.runId,accepted.runId);
   child.emit('message',{type:'end'});child.emit('exit',0);
-  assert.equal((await client.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:false}})).status,'disabled');
+  assert.equal((await client.call('plugins.configure',{pluginId:'network-proxy',proxyRevision:1,config:{enabled:false}})).status,'disabled');
 });
 
 test('installed Pi loads optional proxy tools alongside privacy and the direct coding tools',{timeout:15000},async t=>{
@@ -257,4 +257,26 @@ test('native subscription helper imports URI and Base64, persists normalized nod
  await service.close();
  const restored=new NetworkProxyService({directory,executable,subscriptionParser});t.after(()=>restored.close());
  await restored.load();assert.equal(restored.snapshot().nodes.length,2);assert.equal(restored.snapshot().selectedNode,'First\t');
+});
+
+test('two remote clients read one proxy revision and stale saves, updates and node selections cannot overwrite it',async t=>{
+ const {directory}=await fixture(t);
+ const daemon=await startDaemon({dataDir:path.join(directory,'shared-state')});t.after(()=>daemon.close());
+ const a=await rpc(daemon.paths.socket),b=await rpc(daemon.paths.socket);
+ t.after(()=>{a.socket.destroy();b.socket.destroy();});
+ for(const client of [a,b])await client.call('hello',{protocolVersion:3,apiVersion:1});
+ const initial=await b.call('plugins.status',{pluginId:'network-proxy'});
+ assert.equal(initial.enabled,false);assert.equal(initial.proxyRevision,0);
+ const saved=await a.call('plugins.configure',{pluginId:'network-proxy',proxyRevision:0,
+  config:{enabled:false,subscriptionContent:content}});
+ assert.equal(saved.proxyRevision,1);assert.equal(saved.hasSubscriptionContent,true);
+ const before=await b.call('plugins.status',{pluginId:'network-proxy'});assert.equal(before.proxyRevision,1);
+ const newer=await a.call('plugins.configure',{pluginId:'network-proxy',proxyRevision:1,config:{mode:'global'}});
+ assert.equal(newer.mode,'global');assert.equal(newer.enabled,false);assert.equal(newer.proxyRevision,2);
+ for(const [method,extra] of [['plugins.configure',{config:{mode:'rule'}}],['plugins.update',{}],['plugins.select',{node:'First'}]])
+  await assert.rejects(b.call(method,{pluginId:'network-proxy',proxyRevision:1,...extra}),{code:'REVISION_CONFLICT'});
+ const actual=await b.call('plugins.status',{pluginId:'network-proxy'});
+ assert.equal(actual.mode,'global');assert.equal(actual.proxyRevision,2);assert.equal(actual.configured,true);
+ assert.ok(!JSON.stringify(actual).includes('node-password'));
+ await assert.rejects(b.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:false}}),{code:'REVISION_CONFLICT'});
 });

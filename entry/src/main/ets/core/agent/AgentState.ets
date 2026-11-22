@@ -1,3 +1,4 @@
+import { validModelChoice } from './AgentModelChoice';
 import { localized } from '../../shared/i18n/Localization';
 import { AgentEvent, AgentSnapshot, AgentMessage, AgentContentBlock, AgentMessageStatus, AgentQueuedMessage, AgentUsage, AgentActivity, AgentImageInput, AgentToolDiff, AgentResource, AgentHistory, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
 import { AgentTurnChanges, AgentFileChange } from './AgentProtocol';
@@ -209,7 +210,8 @@ function snapshotHistory(snapshot: AgentSnapshot, messages: AgentMessage[], hist
   return { sessionId: snapshot.sessionId, cwd: snapshot.cwd, projectId: snapshot.projectId, title: snapshot.title,
     titleRevision: snapshot.titleRevision, status: snapshot.status, activeRunId: snapshot.activeRunId,
     latestSeq: snapshot.latestSeq, updatedAt: snapshot.updatedAt, lastError: snapshot.lastError,
-    queue: snapshot.queue, usage: snapshot.usage, activity: snapshot.activity, workspace: snapshot.workspace, messages, history };
+    queue: snapshot.queue, usage: snapshot.usage, activity: snapshot.activity, workspace: snapshot.workspace,
+    model: snapshot.model, modelRevision: snapshot.modelRevision, activeModel: snapshot.activeModel, messages, history };
 }
 
 /** Merge adjacent pages and native checkpoints without replacing already displayed history. */
@@ -311,10 +313,15 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
   const next: AgentSnapshot = { sessionId: previous.sessionId, cwd: previous.cwd, projectId: previous.projectId,
     title: previous.title, titleRevision: previous.titleRevision, status: previous.status, activeRunId: previous.activeRunId,
     latestSeq: event.seq, updatedAt: event.time, messages, history: previous.history, lastError: previous.lastError,
-    queue: previous.queue, usage: previous.usage, activity: previous.activity, workspace: previous.workspace };
+    queue: previous.queue, usage: previous.usage, activity: previous.activity, workspace: previous.workspace,
+    model: previous.model, modelRevision: previous.modelRevision, activeModel: previous.activeModel };
   if (previous.history?.after && (event.type.startsWith('message.') || event.type.startsWith('tool.'))) { next.messages = previous.messages; return next; }
   const data = event.data;
-  if (event.type === 'session.title') {
+  if (event.type === 'session.model') {
+    if (!data.model || !validModelChoice(data.model) || !Number.isSafeInteger(data.modelRevision) || data.modelRevision! < 0)
+      throw new Error(localized($r('app.string.agent_invalid_shared_model')));
+    next.model = data.model; next.modelRevision = data.modelRevision;
+  } else if (event.type === 'session.title') {
     if (typeof data.title !== 'string' || !data.title.trim() || data.title.length > 80 || !Number.isSafeInteger(data.titleRevision) || data.titleRevision! < 0) throw new Error(localized($r('app.string.agent_invalid_remote_title_253')));
     next.title = data.title; next.titleRevision = data.titleRevision;
   } else if (event.type === 'session.workspace') {
@@ -329,6 +336,10 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     if (!validAgentImages(data.images) || (data.operation !== 'compact' && typeof data.prompt !== 'string')) throw new Error(localized($r('app.string.agent_invalid_remote_task_content_sync_again_255')));
     if (data.replaceEntryId) { const index = messages.findIndex((message: AgentMessage) => message.piEntryId === data.replaceEntryId); if (index >= 0) messages.splice(index); }
     next.status = 'running'; next.activeRunId = event.runId; next.lastError = undefined;
+    if (data.model && validModelChoice(data.model)) {
+      next.activeModel = data.model;
+      if (!next.model) { next.model = data.model; next.modelRevision = (next.modelRevision ?? 0) + 1; }
+    }
     const id = 'user-' + event.runId;
     if (!previous.history?.after && !data.operation && !messages.some((item: AgentMessage) => item.id === id))
       messages.push({ id, role: 'user', text: data.prompt ?? '', runId: event.runId ?? '', createdAt: event.time, images: copyAgentImages(data.images) });
@@ -452,6 +463,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
   } else if (event.type !== 'session.created') {
     throw new Error(localized($r('app.string.agent_remote_event_type_is_no_longer_supported_sync_again_270')));
   }
+  if (!next.activeRunId) next.activeModel = undefined;
   return next;
 }
 

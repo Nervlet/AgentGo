@@ -3,6 +3,9 @@ import { plainEscape } from '../../../shared/model/AppKeyboard';
 import { WindowChrome, emptyWindowChrome } from '../../../shared/model/WindowChrome';
 import { WindowHeader } from '../../../shared/components/WindowHeader';
 import { AgentRuntime } from '../../../core/agent/AgentRuntime';
+import { AgentModel } from '../../../core/agent/AgentProtocol';
+import { AgentModelPreferences, DefaultModelPreference } from '../../../core/agent/AgentModelPreferences';
+import { accountForModel, modelForAccount, sameModelChoice } from '../../../core/agent/AgentModelChoice';
 import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { AgentActivity, AgentQueuedMessage, AgentUsage, AgentResource, AgentHistory, AgentDetail, AgentNavigation, AgentNavigationEntry } from '../../../core/agent/AgentProtocol';
@@ -33,7 +36,7 @@ import { RuntimeUpdateBanner } from './RuntimeUpdateBanner';
 import { IconButton } from '../../../shared/components/IconButton';
 import { StatusChip } from '../../../shared/components/StatusChip';
 import { haptic, HapticKind } from '../../../shared/model/Haptics';
-import { agentSupportsFastMode, agentProviderLabel, AgentAccountInfo, agentProviderModels, agentAccountModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
+import { agentSupportsFastMode, agentProviderLabel, AgentAccountInfo, AgentProvider, agentProviderModels, agentAccountModels, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel, agentThinkingLabel } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
 import { AgentConnectionPane } from './AgentConnectionPane';
 import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
@@ -80,6 +83,9 @@ export struct ConversationPane {
   @Watch('onTaskChanged')
   task: TaskSession;
   @Prop @Watch('syncBranchContext') host: HostProfile | undefined = undefined;
+  @StorageProp('defaultAgentModel') private defaultModelPreference: DefaultModelPreference = {};
+  @Prop selectedModel: AgentModel | undefined = undefined;
+  @Prop modelSelectionError: string = '';
   @Prop agentStatus: string = '';
   @Prop agentError: string = '';
   @Prop @Watch('onConnectionChanged') agentConnected: boolean = false;
@@ -1041,29 +1047,47 @@ export struct ConversationPane {
   private onExecutionStateChanged(): void {
     if (this.visibleTaskId === this.task.id) this.onTaskChanged();
   }
+  private activeFastMode(): boolean {
+    return this.selectedModel?.fastMode ?? (this.selectedAccountId ? this.selectedFastMode : this.defaultModelPreference.model?.fastMode === true);
+  }
+  private isDefaultModel(): boolean {
+    const account = this.activeAccount();
+    return !!account && sameModelChoice(this.defaultModelPreference.model,
+      modelForAccount(account, this.activeModelId(), this.activeThinkingLevel(), this.activeFastMode()));
+  }
   private activeAccount(): AgentAccountInfo | undefined {
-    return this.selectedAccountId ? this.accounts.find((account: AgentAccountInfo) => account.id === this.selectedAccountId) : this.accounts[0];
+    const choice = this.selectedModel ?? (!this.selectedAccountId ? AgentModelPreferences.resolve(this.accounts) : undefined);
+    return choice ? accountForModel(this.accounts, choice) : this.accounts.find((account: AgentAccountInfo) => account.id === this.selectedAccountId);
   }
   private activeAccountName(): string {
     const account = this.activeAccount();
-    return account ? agentProviderLabel(account.provider) : '';
+    return this.selectedModel ? agentProviderLabel(this.selectedModel.provider as AgentProvider) :
+      account ? agentProviderLabel(account.provider) : '';
   }
   private activeModelId(): string {
+    if (this.selectedModel) return this.selectedModel.modelId;
     const account = this.activeAccount();
-    return account ? agentSessionModelId(account, this.selectedModelId) : '';
+    return account ? (this.selectedAccountId ? agentSessionModelId(account, this.selectedModelId) :
+      AgentModelPreferences.resolve(this.accounts)?.modelId ?? '') : '';
   }
   private activeModelName(): string {
+    if (this.selectedModel) return agentProviderModels(this.selectedModel.provider as AgentProvider)
+      .find((model: AgentProviderModel) => model.id === this.selectedModel?.modelId)?.name ?? this.selectedModel.modelId;
     const account = this.activeAccount();
     if (!account) return '';
     return agentAccountModels(account).find((model: AgentProviderModel) => model.id === this.activeModelId())?.name ?? this.localized($r('app.string.chat_choose_another_model'));
   }
   private thinkingOptions(): string[] {
+    if (this.selectedModel) return agentThinkingLevels(this.selectedModel.provider as AgentProvider, this.selectedModel.modelId);
     const account = this.activeAccount();
     return account ? agentThinkingLevels(account.provider, this.activeModelId()) : [];
   }
   private activeThinkingLevel(): string {
+    if (this.selectedModel) return agentModelThinkingLevel(this.selectedModel.provider as AgentProvider,
+      this.selectedModel.modelId, this.selectedModel.thinkingLevel);
     const account = this.activeAccount();
-    return account ? agentModelThinkingLevel(account.provider, this.activeModelId(), this.selectedThinkingLevel) : 'off';
+    return account ? agentModelThinkingLevel(account.provider, this.activeModelId(),
+      this.selectedAccountId ? this.selectedThinkingLevel : this.defaultModelPreference.model?.thinkingLevel) : 'off';
   }
   private composerModelLabel(): string {
     const model = this.activeModelName();
@@ -1248,7 +1272,7 @@ export struct ConversationPane {
   @Builder private modelPicker() {
     ModelPickerCard({ accounts: this.accounts, accountId: this.activeAccount()?.id ?? '',
       modelId: this.activeModelId(), modelName: this.activeModelName(), thinkingLevel: this.activeThinkingLevel(),
-      levels: this.thinkingOptions(), fastMode: this.selectedFastMode,
+      levels: this.thinkingOptions(), fastMode: this.activeFastMode(),
       fastModeAvailable: agentSupportsFastMode(this.activeAccount()?.provider ?? '', this.activeModelId()), selectionEnabled: !this.running() && !this.agentBusy, availableHeight: this.viewportHeight,
       availableWidth: this.modelPickerWidth(), visible: this.modelPickerOpen,
       onSelectModel: (accountId: string, modelId: string) => this.onSelectModel(accountId, modelId),
@@ -1256,6 +1280,12 @@ export struct ConversationPane {
       onSelectFastMode: (enabled: boolean) => {
         const account = this.activeAccount();
         if (account && !this.running() && !this.agentBusy) this.onSelectModel(account.id, this.activeModelId(), this.activeThinkingLevel(), enabled);
+      },
+      errorMessage: this.modelSelectionError,
+      isDefault: this.isDefaultModel(),
+      onSetDefault: () => {
+        const account = this.activeAccount();
+        if (account) AgentModelPreferences.fromAccount(account, this.activeModelId(), this.activeThinkingLevel(), this.activeFastMode());
       },
       onAccounts: () => { this.modelPickerOpen = false; this.onAccounts(); },
       onClose: () => { this.modelPickerOpen = false; } })

@@ -21,7 +21,7 @@ function harness(hello = {}, rejectApi = false) {
           if (rejectApi) throw Object.assign(new Error('API mismatch'), { code: 'CLIENT_API_MISMATCH' });
         }
         return { protocolVersion: 3, apiVersion: 1, version: '0.1.25', runtimeSha256: digest,
-          capabilities: ['plugins.configure'], inspectionOnly: params.inspect === true, ...hello };
+          capabilities: ['plugins.configure','plugins.network-proxy.revisions'], inspectionOnly: params.inspect === true, ...hello };
       }
       return { ok: true };
     }

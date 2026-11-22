@@ -1,4 +1,5 @@
 import {normalizedDiff} from './tool-diff.mjs';
+import {normalizeModel} from './model.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { PiHistory, HISTORY_PAGE_BYTES } from './pi-history.mjs';
@@ -14,7 +15,7 @@ const sessionDirectories=s=>[s.cwd,s.workspace?.sourceCwd,s.retainedWorkspace?.s
 
 const finished = new Set(['run.completed','run.failed','run.stopped','run.interrupted']);
 const eventTypes = new Set([...finished, 'session.created', 'session.title', 'session.queue', 'session.workspace',
-  'session.usage', 'session.activity', 'session.history', 'run.started', 'message.user', 'message.context',
+  'session.usage', 'session.activity', 'session.history', 'session.model', 'run.started', 'message.user', 'message.context',
   'message.delta', 'message.completed', 'tool.started', 'tool.output', 'tool.completed']);
 export class EventStore extends EventEmitter {
   constructor(dataDir) {
@@ -96,6 +97,16 @@ export class EventStore extends EventEmitter {
     if(title!==current.title||revision!==(current.titleRevision??0))this.append(current.sessionId,null,'session.title',{title,titleRevision:revision});
     return {updated:true};
   }
+  setModel(params) {
+    const current=this.record(params.sessionId).snapshot;
+    if(current.activeRunId)fail('RUN_ACTIVE','The chat is running. Wait for it to finish before changing its model.');
+    const revision=current.modelRevision??0;
+    if(!Number.isSafeInteger(params.modelRevision)||params.modelRevision!==revision)
+      fail('MODEL_CONFLICT','The chat model changed on another device. Refresh and choose again.');
+    const model=normalizeModel(params.model);
+    this.append(current.sessionId,null,'session.model',{model,modelRevision:revision+1});
+    return {snapshot:this.snapshot(current.sessionId)};
+  }
   validateDeletion(params) {
     const sessionId = identifier(params.sessionId), record = this.sessions.get(sessionId);
     const expectedProject = text(params.projectId, '项目标识', 200), suppliedCwd = text(params.cwd, '目录', 4096);
@@ -152,7 +163,8 @@ export class EventStore extends EventEmitter {
   apply(record, event) {
     const s = record.snapshot, d = event.data;
     s.latestSeq = event.seq; s.updatedAt = event.time;
-    if(event.type==='session.title'){s.title=d.title;s.titleRevision=d.titleRevision;}
+    if(event.type==='session.model'){s.model=structuredClone(d.model);s.modelRevision=d.modelRevision;}
+    else if(event.type==='session.title'){s.title=d.title;s.titleRevision=d.titleRevision;}
     else if(event.type==='session.workspace'){
       s.workspace=structuredClone(d.workspace);
       if(d.workspaceMode){s.retainedWorkspace=structuredClone(d.retainedWorkspace);s.historyCwd=d.historyCwd;}
@@ -163,6 +175,8 @@ export class EventStore extends EventEmitter {
     else if (event.type === 'run.started') {
       if (d.replaceEntryId) { const index = s.messages.findIndex(message => message.piEntryId === d.replaceEntryId); if (index >= 0) s.messages = s.messages.slice(0, index); }
       s.status = 'running'; s.activeRunId = event.runId; delete s.lastError;
+      if(!s.model&&d.model){s.model=structuredClone(d.model);s.modelRevision=(s.modelRevision??0)+1;}
+      s.activeModel=structuredClone(d.model);
       if(s.workspace&&d.operation!=='compact')s.workspace={...s.workspace,state:'working',message:'正在修改独立工作区'};
       record.requests.set(d.requestId, {runId:event.runId,hash:d.payloadHash,...(d.operation?{kind:d.operation}:{})});
       s.activity={type:d.operation==='compact'?'compacting':'idle'};
@@ -243,7 +257,7 @@ export class EventStore extends EventEmitter {
         message.content=message.content.filter(value=>value.type!=='image'||value.toolCallId!==d.toolCallId).concat(images).slice(0,MAX_CONTENT_BLOCKS);
       }
     } else if (finished.has(event.type)) {
-      s.activeRunId = null;
+      s.activeRunId = null; delete s.activeModel;
       s.activity={...s.activity,type:'idle'};
       for(const item of s.queue??[])if(item.runId===event.runId&&item.status==='queued'){item.status=event.type==='run.completed'?'failed':'interrupted';item.error=event.type==='run.completed'?'任务已结束，消息未执行':'任务已中断，消息未确认执行，请核对后重试';}
       s.status = event.type === 'run.interrupted' || event.type === 'run.stopped' ? 'interrupted' : event.type === 'run.failed' ? 'failed' : 'idle';
@@ -270,14 +284,15 @@ export class EventStore extends EventEmitter {
     if (request && request.hash !== hash) fail('REQUEST_CONFLICT', '此请求标识已用于不同内容');
     return request;
   }
-  begin(sessionId, requestId, prompt, model, operation='prompt', images=[], replaceEntryId, recoverySeq) {
-    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation!=='prompt'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images,replaceEntryId,recoverySeq)}); return runId;
+  begin(sessionId, requestId, prompt, model, operation='prompt', images=[], replaceEntryId, recoverySeq, choice=model) {
+    const runId = randomUUID(); this.append(sessionId, runId, 'run.started', {requestId,prompt,model:choice,...(replaceEntryId?{replaceEntryId}:{}),...(images.length?{images}:{}),...(operation!=='prompt'?{operation}:{}),payloadHash:this.requestHash(prompt,model,operation,images,replaceEntryId,recoverySeq)}); return runId;
   }
   commitFork(stage,params,fork){
     const sessionId=identifier(params.sessionId);if(fs.existsSync(path.join(this.deletedRoot,sessionId)))fail('SESSION_DELETED','此会话已彻底删除');
     if(this.sessions.has(sessionId)||fs.existsSync(this.directory(sessionId)))fail('SESSION_CONFLICT','目标会话已存在');
     const record=this.emptyRecord(sessionId);
-    record.snapshot={...record.snapshot,cwd:params.cwd,projectId:params.projectId.slice(0,200),title:params.title.slice(0,200),fork};
+    record.snapshot={...record.snapshot,cwd:params.cwd,projectId:params.projectId.slice(0,200),title:params.title.slice(0,200),fork,
+       ...(params.model?{model:normalizeModel(params.model),modelRevision:1}:{})};
     privateDirectory(stage);fs.renameSync(stage,this.directory(sessionId));
     record.history=new PiHistory(this.directory(sessionId),params.cwd);this.sessions.set(sessionId,record);
     try{this.append(sessionId,null,'session.created',{cwd:params.cwd,projectId:record.snapshot.projectId,title:record.snapshot.title});}

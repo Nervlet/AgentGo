@@ -1,5 +1,5 @@
-export type SyncKind = 'credential' | 'host' | 'model' | 'project' | 'session' | 'order' | 'network';
-export const SYNC_KINDS: SyncKind[] = ['credential', 'host', 'model', 'project', 'session', 'order', 'network'];
+export type SyncKind = 'credential' | 'host' | 'model' | 'project' | 'session' | 'order' | 'network' | 'preference';
+export const SYNC_KINDS: SyncKind[] = ['credential', 'host', 'model', 'project', 'session', 'order', 'network', 'preference'];
 
 export interface SyncItem {
   key: string;

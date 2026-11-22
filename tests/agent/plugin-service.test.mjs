@@ -25,14 +25,14 @@ function serviceHarness(saved = {}) {
   return { service, runtime };
 }
 
-test('plugin discovery and public reads never return subscription secrets or connect to SSH', async () => {
+test('plugin discovery is offline and public reads fetch remote-owned state without exposing secrets', async () => {
   const h = serviceHarness({ 'ssh-1': enabled({ subscriptionUrl: secretUrl, subscriptionContent: secretContent, revision: 4 }) });
   const list = await h.service.list();
   assert.deepEqual(Array.from(list[0].targets, value => value.targetId), ['local', 'ssh-1']);
   const state = await h.service.get(plugin, 'ssh-1');
   assert.equal(state.revision, '4');
   assert.equal(state.config.hasSubscriptionUrl, true); assert.equal(state.config.hasSubscriptionContent, true);
-  assert.equal(state.status.state, 'idle'); assert.equal(h.runtime.remoteCalls.length, 0);
+  assert.equal(state.status.state, 'running'); assert.deepEqual(h.runtime.remoteCalls.map(c=>c.method), ['plugins.status']);
   assert.ok(!JSON.stringify([list, state]).includes('secret-'));
   assert.equal('subscriptionUrl' in state.config, false); assert.equal('subscriptionContent' in state.config, false);
 });

@@ -1,6 +1,70 @@
 {
   "string": [
     {
+      "name": "agent_shared_model_changed",
+      "value": "会话模型已在另一设备上修改，请刷新后重新选择。"
+    },
+    {
+      "name": "agent_shared_account_missing",
+      "value": "此会话使用另一登录账号，请在本机登录该账号或切换会话模型。"
+    },
+    {
+      "name": "settings_proxy_peer_changed",
+      "value": "代理配置已在另一设备上修改，请刷新后再保存。"
+    },
+    {
+      "name": "settings_proxy_read_first",
+      "value": "请刷新远端代理状态后再修改。"
+    },
+    {
+      "name": "agent_invalid_default_model",
+      "value": "默认模型设置无效。"
+    },
+    {
+      "name": "agent_invalid_shared_model",
+      "value": "远端模型设置无效，请刷新会话。"
+    },
+    {
+      "name": "agent_connect_before_model_change",
+      "value": "请连接会话后再切换模型。"
+    },
+    {
+      "name": "chat_default_model",
+      "value": "新会话默认模型"
+    },
+    {
+      "name": "chat_set_default_model",
+      "value": "设为新会话默认"
+    },
+    {
+      "name": "chat_default_model_failed",
+      "value": "未能保存默认模型，请重试。"
+    },
+    {
+      "name": "settings_proxy_cache_save_failed",
+      "value": "远端代理已更新，请刷新状态。"
+    },
+    {
+      "name": "settings_proxy_update_required",
+      "value": "请更新远端组件后修改代理。"
+    },
+    {
+      "name": "settings_proxy_unread",
+      "value": "未连接"
+    },
+    {
+      "name": "agent_oauth_rate_limited",
+      "value": "授权服务限流，请稍后重试。"
+    },
+    {
+      "name": "agent_oauth_service_unavailable",
+      "value": "授权服务暂不可用，请稍后重试。"
+    },
+    {
+      "name": "agent_oauth_reauthorization_required",
+      "value": "登录授权被拒绝，请重新登录。"
+    },
+    {
       "name": "agent_queue_not_settled",
       "value": "消息尚未结束，不能移除。"
     },

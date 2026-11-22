@@ -32,6 +32,8 @@ async function harness(initial=model.emptyWorkbench()){
  const manager={view:()=>({connected:h.busy,busy:false}),isEnabled:id=>h.enabled.has(id),syncSelection:()=>({accountId:''}),
   rememberSyncSession:id=>h.enabled.add(id),applySyncSelection:async(...args)=>{h.selections.push(args);return true;}};
  const {DeviceSyncData}=loadEts('entry/src/main/ets/core/sync/DeviceSyncData.ets',{
+  '../agent/AgentModelPreferences':{AgentModelPreferences:{get:()=>h.preference?structuredClone(h.preference):undefined,
+   save:choice=>{h.preference=choice?structuredClone(choice):undefined;}}},
   '../application/ApplicationWorkbench':application,
   '@kit.ArkTS':{util:{generateRandomUUID:()=>randomUUID()}},'../agent/AgentAccountRuntime':{AgentAccountRuntime:{store:()=>({list:async()=>h.accounts})}},
   '../agent/local/LocalAgentRuntime':{LocalAgentRuntime:{manager:()=>({view:()=>h.localView})}},
@@ -72,7 +74,7 @@ test('importing remote chat entries preserves the local selection and drafts and
  const captured=await h.data.capture();assert.ok(captured.items.some(i=>i.key==='session/'+task.id),'imported empty reading windows must not become deletion markers');
  assert.equal(captured.items.find(i=>i.key==='session/'+task.id).payload,items.find(i=>i.kind==='session').payload,
   'import and restart must not manufacture another session revision');
- assert.equal(h.selections.length,1);assert.equal(h.selections[0][1],'');
+ assert.equal(h.selections.length,0,'cloud session metadata must not replace remote model state');
 });
 
 test('incoming host changes are deferred while connected and cannot replace a newer local edit',async()=>{
@@ -189,4 +191,20 @@ test('authorized sensitive capture and import use the real vault while credentia
  assert.equal(withoutSecrets.complete.includes('credential'),false);assert.equal(withoutSecrets.complete.includes('network'),false);
  assert.equal(decryptions,count);assert.equal(await h.data.apply(projection.syncItem('credential',other.id,other.name,'',true)),false);
  assert.equal(records.length,2);
+});
+
+test('public default preferences sync while a remote conversation is connected, without changing session or OAuth ownership',async()=>{
+ const h=await harness();h.busy=true;
+ const choice={provider:'openai-codex',modelId:'gpt-5.4',baseUrl:'https://chatgpt.com/backend-api',
+  thinkingLevel:'high',fastMode:true,accountSubject:'a'.repeat(64)};
+ const item=projection.syncItem('preference','model','',JSON.stringify(choice));
+ assert.equal(await h.data.apply(item),true);assert.deepEqual(h.preference,choice);
+ const capture=await h.data.capture();assert.equal(capture.items.find(i=>i.key==='preference/model').payload,item.payload);
+ assert.equal(h.accounts.length,0,'importing a preference must not create a login');assert.equal(h.selections.length,0);
+ h.preference={...choice,thinkingLevel:'low'};
+ assert.equal(await h.data.apply({...item,payload:JSON.stringify({...choice,thinkingLevel:'off'})},{...item,heads:['base']}),false);
+ assert.equal(h.preference.thinkingLevel,'low');
+ const bad=projection.syncItem('preference','model','',JSON.stringify({...choice,refresh:'private-refresh'}));
+ const current={...item,payload:JSON.stringify(h.preference),heads:['current']};
+ await assert.rejects(h.data.apply(bad,current),/SYNC_INVALID/);assert.equal(h.preference.refresh,undefined);
 });

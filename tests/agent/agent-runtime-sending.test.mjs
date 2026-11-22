@@ -711,3 +711,50 @@ test('continuation refreshes the current revision and never resends a settled or
  await assert.rejects(offline.runtime.continueTask(task,host));
  assert.equal(offline.calls.filter(call=>call.method==='run.continue'||call.method==='run.start').length,0);offline.runtime.detachAll();
 });
+
+test('remote session model takes precedence over a stale device selection for both display and submission',async()=>{
+ const shared={provider:account.provider,modelId:'deepseek-v4-pro',baseUrl:account.baseUrl,thinkingLevel:'high',fastMode:false};
+ const h=harness({snapshotPatch:{model:shared,modelRevision:4}});
+ h.records.set(task.id,{taskId:task.id,accountId:account.id,modelId:'deepseek-flash',thinkingLevel:'off',enabled:true,afterSeq:0});
+ await h.runtime.connect(task,host);
+ assert.equal(h.runtime.view(task.id).modelId,'deepseek-v4-pro');assert.equal(h.runtime.view(task.id).thinkingLevel,'high');
+ await h.runtime.send(task,host);
+ const start=h.calls.find(c=>c.method==='run.start');assert.deepEqual(start.params.model,shared);assert.equal(start.params.modelRevision,4);
+});
+test('model selection conflicts refresh authoritative state instead of overwriting or replaying the change',async()=>{
+ const newer={provider:account.provider,modelId:'deepseek-v4-pro',baseUrl:account.baseUrl,thinkingLevel:'high',fastMode:false};
+ const h=harness({featureRequest:(method,_params,{snapshot})=>{
+  if(method==='session.model.set'){snapshot.model=newer;snapshot.modelRevision=7;snapshot.latestSeq=7;
+   throw new AgentRemoteError('MODEL_CONFLICT','Model changed');}
+ }});
+ await h.runtime.connect(task,host);
+ await assert.rejects(h.runtime.selectModel(task.id,account.id,'deepseek-flash'),e=>e.code==='MODEL_CONFLICT');
+ assert.equal(h.runtime.view(task.id).modelId,newer.modelId);
+ assert.equal(h.calls.filter(c=>c.method==='session.model.set').length,1);
+ assert.equal(h.calls.some(c=>c.method==='run.start'),false);
+});
+test('a late model selection reply after disconnect cannot change local or authoritative selection',async()=>{
+ let resolve,entered;const started=new Promise(r=>{entered=r;});
+ const h=harness({featureRequest:async(method)=>{if(method==='session.model.set'){entered();return new Promise(r=>{resolve=r;});}}});
+ await h.runtime.connect(task,host);const change=h.runtime.selectModel(task.id,account.id,'deepseek-v4-pro');
+ await started;h.runtime.disconnect(task.id);
+ resolve({snapshot:{...h.runtime.view(task.id).snapshot,model:{provider:account.provider,modelId:'deepseek-v4-pro'},modelRevision:1}});
+ await assert.rejects(change,/取消/);assert.notEqual(h.runtime.view(task.id).modelId,'deepseek-v4-pro');
+});
+
+test('a peer model change during account lookup cannot silently advance the expected write revision',async()=>{
+ const original={provider:account.provider,modelId:'deepseek-flash',baseUrl:account.baseUrl,thinkingLevel:'high',fastMode:false};
+ const h=harness({snapshotPatch:{model:original,modelRevision:3},featureRequest:(method,params)=>{
+  if(method==='session.model.set'){assert.equal(params.modelRevision,3);assert.equal(params.model.thinkingLevel,'high');
+   throw new AgentRemoteError('MODEL_CONFLICT','Model changed');}
+ }});
+ await h.runtime.connect(task,host);let resolve,entered;const began=new Promise(r=>{entered=r;});
+ h.accounts.list=()=>{entered();return new Promise(r=>{resolve=r;});};
+ const change=h.runtime.selectModel(task.id,account.id,'deepseek-v4-pro');await began;
+ const newer={...original,thinkingLevel:'low'};
+ h.emit({sessionId:task.id,runId:null,seq:1,type:'session.model',time:new Date().toISOString(),data:{model:newer,modelRevision:4}});
+ h.patchSnapshot({latestSeq:1,model:newer,modelRevision:4});resolve([account]);
+ await assert.rejects(change,e=>e.code==='MODEL_CONFLICT');
+ assert.equal(h.calls.filter(c=>c.method==='session.model.set').length,1);
+ assert.equal(h.runtime.view(task.id).thinkingLevel,'low');
+});

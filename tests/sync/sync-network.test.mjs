@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {harness,enabled,models} from '../helpers/network-proxy-harness.mjs';
-const shared=c=>JSON.stringify({subscriptionUrl:c.subscriptionUrl,subscriptionContent:c.subscriptionUrl?'':c.subscriptionContent,mode:c.mode});
+const shared=c=>JSON.stringify({subscriptionUrl:c.subscriptionUrl,subscriptionContent:c.subscriptionUrl?'':c.subscriptionContent});
 
 test('receiving a subscription preserves this device activation and current line, and downloads its own cache',async()=>{
  const initial=enabled({subscriptionUrl:'https://old.example/sub',subscriptionContent:'old cached config',selectedNode:'my-local-line'});
  const h=harness({local:initial});
  assert.equal(await h.runtime.applySynced('local',{subscriptionUrl:'https://new.example/sub',subscriptionContent:'',mode:'global'},shared(initial)),true);
  const saved=await h.runtime.load('local');assert.equal(saved.enabled,true);assert.equal(saved.selectedNode,'my-local-line');
- assert.equal(saved.subscriptionContent,'downloaded-yaml');assert.equal(saved.mode,'global');assert.equal(h.downloads,1);
+ assert.equal(saved.subscriptionContent,'downloaded-yaml');assert.equal(saved.mode,initial.mode);assert.equal(h.downloads,1);
  assert.equal(h.remoteCalls.length,0,'sync must never deploy or restart a remote service');
 });
 

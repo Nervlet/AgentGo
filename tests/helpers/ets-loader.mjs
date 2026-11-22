@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { KeyCode, KeyType } from './key-events.mjs';
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -35,7 +36,14 @@ export function runEts(code, globals = {}) {
   const models = globals.__testModels ?? new Map();
   const agentModel = name => {
     const key = name.split('/').at(-1);
-    if (!models.has(key)) models.set(key, loadEts('entry/src/main/ets/core/agent/' + key + '.ets', {}, {
+    const dependencies = key === 'AgentAccount' ? { './AgentProviderCatalog': agentModel('AgentProviderCatalog') } :
+      key === 'AgentModelChoice' ? { './AgentAccount': agentModel('AgentAccount'), '@kit.CryptoArchitectureKit': {
+        cryptoFramework: { createMd() { const hash = createHash('sha256'); return {
+          updateSync: ({ data }) => hash.update(data), digestSync: () => ({ data: hash.digest() }) }; } } } } :
+      key === 'AgentModelPreferences' ? { './AgentModelChoice': agentModel('AgentModelChoice'), './AgentAccount': agentModel('AgentAccount'),
+        '../storage/SettingsFile': { readSettingsFile: () => '', writeSettingsFile() {} } } : {};
+    if (!models.has(key)) models.set(key, loadEts('entry/src/main/ets/core/agent/' + key + '.ets', dependencies, {
+      AppStorage: globals.AppStorage ?? { setOrCreate() {} },
       __testLocaleState: state, __testModels: models,
       setTimeout: globals.setTimeout ?? unrefTimeout, clearTimeout: globals.clearTimeout ?? clearTimeout
     }));
@@ -53,7 +61,7 @@ export function runEts(code, globals = {}) {
     if (/(?:^|\/)FilePreview$/.test(name)) return loadEts('entry/src/main/ets/core/files/FilePreview.ets');
     if (/(?:^|\/)SettingsBackgroundWork$/.test(name)) return loadEts('entry/src/main/ets/features/settings/model/SettingsBackgroundWork.ets', {},
       { __testLocaleState: state, AppStorage: globals.AppStorage ?? settingsBackgroundResults, setTimeout: unrefTimeout, clearTimeout });
-    if (/(?:^|\/)(AgentHandshake|RemoteRuntimePolicy|RemoteAgentConnection)$/.test(name)) return agentModel(name);
+    if (/(?:^|\/)(AgentHandshake|RemoteRuntimePolicy|RemoteAgentConnection|AgentModelChoice|AgentModelPreferences|AgentRpcClient)$/.test(name)) return agentModel(name);
     if (/(?:^|\/)RemoteRuntimeUpdates$/.test(name)) {
       const key = 'RemoteRuntimeUpdates';
       if (!models.has(key)) {
@@ -75,7 +83,7 @@ export function loadEts(relative, dependencies = {}, globals = {}) {
   const source = readFileSync(new URL('../../' + relative, import.meta.url), 'utf8');
   const code = compileEts(source, relative.replace(/\.ets$/, '.ts'));
   const result = { exports: {} };
-  runEts(code, { ...globals, exports: result.exports, require(name) {
+  runEts(code, { ...globals, __nativeDependencies: { ...dependencies, ...globals.__nativeDependencies }, exports: result.exports, require(name) {
     if (!(name in dependencies) && (name === './AgentWorkspace' || name === '../agent/AgentWorkspace'))
       return loadEts('entry/src/main/ets/core/agent/AgentWorkspace.ets');
     if (!(name in dependencies)) throw new Error('Unexpected dependency: ' + name);

@@ -7,6 +7,7 @@ import { AGENT_API_VERSION, AgentHandshakeError, requireCompatibleAgent } from '
 import { remoteRuntimeNeedsUpdate } from './RemoteRuntimePolicy';
 
 export interface RemoteConnectionDriver {
+  readOnly?: boolean;
   attach: (installation: RemoteInstallation) => Promise<AgentResult>;
   request: (method: string, params: AgentParams) => Promise<AgentResult>;
   release: () => void;
@@ -54,6 +55,16 @@ async function updateStatus(driver: RemoteConnectionDriver, hello: AgentResult):
 export async function connectRemoteAgent(bootstrap: RemoteBootstrap, host: HostProfile,
   driver: RemoteConnectionDriver): Promise<RemoteInstallation> {
   assertActive(driver);
+  if (driver.readOnly) {
+    const existing = await bootstrap.discover(host); assertActive(driver);
+    if (existing) {
+      try {
+        const hello = await driver.attach(existing); assertActive(driver); remoteRuntimeNeedsUpdate(hello, existing);
+        requireCompatibleAgent(hello); return existing;
+      } catch (error) { driver.release(); if (!driver.missing(error as Error)) throw error as Error; }
+    }
+    throw new AgentRemoteError('REMOTE_NOT_RUNNING', 'The remote Agent is not connected.');
+  }
   let installation = await bootstrap.cached(host);
   let staged = installation !== undefined;
   let discovered = !staged;

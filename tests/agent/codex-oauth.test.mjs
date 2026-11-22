@@ -92,3 +92,17 @@ test('device-code UI distinguishes HTTP refusal from safe native transport error
   const network = harness([() => { throw new oauth.OAuthTransportError('无法连接 Codex 登录服务（网络错误 2300060）'); }]);
   assert.match((await network.client.begin()).message, /2300060/);
 });
+
+test('refresh separates token rejection, throttling and service failures without exposing bodies or clearing login',async()=>{
+ const old={access:token('org-fixture'),refresh:'private-refresh',expiresAt:10,accountId:'org-fixture'};
+ for(const status of [400,401,429,503]){
+  const h=harness([reply(status,{error:'PRIVATE_UPSTREAM_BODY',refresh_token:old.refresh})]);
+  await assert.rejects(h.client.refresh(old),error=>error instanceof oauth.OAuthAuthorizationError&&
+   error.status===status&&!error.message.includes('PRIVATE')&&!error.message.includes('private-refresh'));
+  assert.equal(old.refresh,'private-refresh');assert.equal(h.committed.length,0);
+ }
+ const transportError=new oauth.OAuthTransportError('Network request failed');
+ const h=harness([()=>{throw transportError;}]);
+ await assert.rejects(h.client.refresh(old),error=>error===transportError);
+ assert.equal(old.refresh,'private-refresh');
+});

@@ -1,3 +1,5 @@
+import { AgentModelPreferences } from './AgentModelPreferences';
+import { accountForModel, modelForAccount, validModelChoice } from './AgentModelChoice';
 import { remoteErrorMessage, remoteAuthoredMessage } from './RemoteAgentMessages';
 import { agentSupportsFastMode } from './AgentAccount';
 import { localized } from '../../shared/i18n/Localization';
@@ -27,12 +29,13 @@ import { RemoteRuntimeUpdates, RuntimeUpdateProgress, RuntimeUpdateView } from '
 import { AgentRpcClient, AgentRemoteError } from './AgentRpcClient';
 import { AGENT_API_VERSION, AgentHandshakeError, requireCompatibleAgent } from './AgentHandshake';
 import { connectRemoteAgent } from './RemoteAgentConnection';
-import { AgentSessionCache, AgentLocalSession, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
+import { AgentSessionCache, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
 export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string; fastMode?: boolean;
   /** Host/transport/setup failure only; run failures belong to their transcript turn. */
   connectionError?: string;
   snapshot?: AgentSnapshot; acceptedEditEntryId?: string; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[]; capabilities: string[];
+  model?: AgentModel;
   queue: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity; forkDraft?: string;
   /** Public lifecycle flags; never infer these from translated status/error strings. */
   synchronizing?: boolean; connectionBusy?: boolean; pendingOperation?: boolean; paused?: boolean;
@@ -164,9 +167,13 @@ export class AgentRuntime {
   }
   view(taskId: string): AgentView {
     const session = this.session(taskId);
-    return { taskId, connected: session.connected, busy: session.busy || session.sending, status: session.statusResource ? localized(session.statusResource) : session.status,
+    const model = (session.snapshot?.activeRunId ? session.snapshot?.activeModel : undefined) ?? session.snapshot?.model;
+    return { taskId, model, connected: session.connected, busy: session.busy || session.sending,
+      status: session.statusResource ? localized(session.statusResource) : session.status,
       error: this.errorMessage(session) || remoteErrorMessage(session.snapshot?.lastError?.code ?? '', session.snapshot?.lastError?.message ?? ''), connectionError: this.errorMessage(session),
-      accountId: session.accountId, modelId: session.modelId, thinkingLevel: session.thinkingLevel, fastMode: session.fastMode, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
+      accountId: session.accountId, modelId: model?.modelId ?? session.modelId,
+      thinkingLevel: model ? agentModelThinkingLevel(model.provider as AgentProvider, model.modelId, model.thinkingLevel) : session.thinkingLevel,
+      fastMode: model ? model.fastMode === true : session.fastMode, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
       synchronizing: !!session.resuming || session.restoring || session.synchronizing || session.stateUncertain,
       connectionBusy: !!session.resuming || session.restoring || session.synchronizing || (!session.connected && session.busy),
@@ -202,28 +209,9 @@ export class AgentRuntime {
     const view = this.view(session.taskId); session.acceptedPrompt = ''; session.acceptedEditEntryId = undefined; this.listeners.forEach((listener: AgentViewListener) => listener(view));
   }
   isEnabled(taskId: string): boolean { try { return this.cache.get(taskId).enabled; } catch (_) { return false; } }
-  syncSelection(taskId: string): AgentLocalSession {
-    const saved = this.cache.get(taskId);
-    return { taskId, accountId: saved.accountId, modelId: saved.modelId,
-      thinkingLevel: saved.thinkingLevel, fastMode: saved.fastMode, enabled: saved.enabled };
-  }
   rememberSyncSession(taskId: string): void {
     const record = this.cache.get(taskId);
     if (!record.enabled) { record.enabled = true; this.cache.put(record); }
-  }
-  async applySyncSelection(taskId: string, accountId: string, modelId: string,
-    thinkingLevel?: string, fastMode?: boolean): Promise<boolean> {
-    const session = this.session(taskId);
-    const saved = this.cache.get(taskId);
-    if (session.busy || session.sending || session.snapshot?.activeRunId || saved.pending || saved.control || saved.fork) return false;
-    if (accountId && modelId) await this.selectModel(taskId, accountId, modelId, thinkingLevel, fastMode);
-    else {
-      saved.accountId = ''; saved.modelId = undefined; saved.thinkingLevel = undefined; saved.fastMode = undefined;
-      this.cache.put(saved);
-      session.accountId = ''; session.modelId = ''; session.thinkingLevel = ''; session.fastMode = false;
-      this.publish(session);
-    }
-    return true;
   }
   cancelTitle(taskId: string): void {
     const session = this.sessions.get(taskId);
@@ -240,41 +228,65 @@ export class AgentRuntime {
     if (!session?.connected || !session.rpc || !session.capabilities.includes('session.title')) throw new Error(localized($r('app.string.agent_connect_a_remote_agent_that_supports_automatic_naming_first_136')));
     if (session.busy || session.sending || session.snapshot?.activeRunId || sessionDeletionPending(task.id)) throw new Error(localized($r('app.string.agent_wait_for_the_current_response_before_generating_a_title_137')));
     const generation = session.generation; const rpc = session.rpc;
-    const account = (await AgentAccountRuntime.store().list()).find((item: AgentAccountInfo) => item.id === session.accountId);
+    const accounts = await AgentAccountRuntime.store().list();
+    const choice = session.snapshot?.model;
+    const account = choice ? accountForModel(accounts, choice) : accounts.find((item: AgentAccountInfo) => item.id === session.accountId);
     if (!account) throw new Error(localized($r('app.string.agent_select_a_model_service_first_138')));
     let credential: AgentCredential | undefined;
     try {
       credential = await this.connectionCredential(session, account);
       if (session.generation !== generation || session.rpc !== rpc || session.snapshot?.activeRunId) return null;
       const result = await rpc.request('session.title.generate', { sessionId: task.id,
-        model: { provider: account.provider, modelId: agentSessionModelId(account, session.modelId), baseUrl: account.baseUrl, config: account.config }, credential }, 25000);
+        model: choice ?? modelForAccount(account, agentSessionModelId(account, session.modelId)), credential }, 25000);
       return session.generation === generation && session.rpc === rpc ? result.title ?? null : null;
     } finally { if (credential) credential.apiKey = ''; }
   }
   async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): Promise<void> {
     const session = this.session(taskId);
     if (session.busy || session.sending || session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_a_task_is_running_wait_for_it_to_finish_139')));
+    const generation = session.generation;
+    const rpc = session.rpc;
+    const modelRevision = session.snapshot?.modelRevision ?? 0;
+    const preferred = session.snapshot?.model;
     session.busy = true; this.publish(session);
     try {
       const account = (await AgentAccountRuntime.store().list()).find((item: AgentAccountInfo) => item.id === accountId);
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       if (!account) throw new Error(localized($r('app.string.agent_this_provider_configuration_was_removed_configure_it_again_or_140')));
       if (!validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_this_model_provider_is_not_supported_yet_select_a_141')));
       if (!agentAccountModels(account).some((item) => item.id === modelId)) throw new Error(localized($r('app.string.agent_this_provider_does_not_support_the_selected_model_select_142')));
       if (thinkingLevel !== undefined && !agentThinkingLevels(account.provider, modelId).includes(thinkingLevel))
         throw new Error(localized($r('app.string.agent_this_model_does_not_support_the_selected_reasoning_level_143')));
-      const level = agentModelThinkingLevel(account.provider, modelId, thinkingLevel ?? session.thinkingLevel);
-      const fast = agentSupportsFastMode(account.provider, modelId) && (fastMode ?? session.fastMode);
+      const level = agentModelThinkingLevel(account.provider, modelId, thinkingLevel ?? preferred?.thinkingLevel ?? session.thinkingLevel);
+      const fast = agentSupportsFastMode(account.provider, modelId) && (fastMode ?? preferred?.fastMode ?? session.fastMode);
       const record = this.cache.get(taskId);
       if (record.control) throw new Error(localized($r('app.string.agent_confirm_or_cancel_pending_operations_before_switching_models_144')));
       if (record.pending) {
         if (!session.connected || !session.rpc) throw new Error(localized($r('app.string.agent_reconnect_to_check_whether_the_last_message_was_accepted_145')));
         const result = await session.rpc.request('run.lookup', { sessionId: taskId, requestId: record.pending.requestId });
+        if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
         if (result.accepted === true) { session.acceptedEditEntryId = record.pending.replaceEntryId; session.acceptedPrompt = record.pending.preserveDraft ? '' : record.pending.prompt; }
         else if (result.accepted !== false) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_the_last_send_146')));
         record.pending = undefined; this.cache.put(record);
         if (result.accepted === true) await this.synchronize(session);
       }
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      if (record.enabled && !session.connected) throw new Error(localized($r('app.string.agent_connect_before_model_change')));
       if (session.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_a_message_is_running_remotely_wait_for_it_to_147')));
+      if (session.connected && session.rpc) {
+        this.requireCapability(session, 'session.model');
+        try {
+          const result = await session.rpc.request('session.model.set', { sessionId: taskId,
+            modelRevision, model: modelForAccount(account, modelId, level, fast) });
+          if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+          if (!result.snapshot) throw new Error(localized($r('app.string.agent_invalid_shared_model')));
+          this.acceptSnapshot(session, result.snapshot);
+        } catch (error) {
+          if ((error as AgentRemoteError).code === 'MODEL_CONFLICT' && session.generation === generation && session.rpc === rpc)
+            await this.synchronize(session).catch(() => {});
+          throw error as Error;
+        }
+      } else if (session.snapshot) throw new Error(localized($r('app.string.agent_connect_before_model_change')));
       const updated = this.cache.get(taskId);
       updated.accountId = accountId; updated.modelId = modelId; updated.thinkingLevel = level; updated.fastMode = fast; this.cache.put(updated);
       session.accountId = accountId; session.modelId = modelId; session.thinkingLevel = level; session.fastMode = fast;
@@ -570,6 +582,8 @@ export class AgentRuntime {
       (snapshot.titleRevision !== undefined && (!Number.isSafeInteger(snapshot.titleRevision) || snapshot.titleRevision < 0)) ||
       !['idle', 'running', 'failed', 'interrupted'].includes(snapshot.status) ||
       !Number.isSafeInteger(snapshot.latestSeq) || snapshot.latestSeq < 0 || typeof snapshot.updatedAt !== 'string' ||
+      !validModelChoice(snapshot.model) || !validModelChoice(snapshot.activeModel) ||
+      (snapshot.modelRevision !== undefined && (!Number.isSafeInteger(snapshot.modelRevision) || snapshot.modelRevision < 0)) ||
       !Array.isArray(snapshot.messages) || !validAgentQueue(snapshot.queue) || !validAgentUsage(snapshot.usage) ||
       !validAgentWorkspace(snapshot.workspace) || !validAgentActivity(snapshot.activity) || !validAgentHistory(snapshot.history)) return false;
     const active = snapshot.status === 'running';
@@ -830,14 +844,15 @@ export class AgentRuntime {
       const accounts = await AgentAccountRuntime.store().list();
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
         throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-      const selectedId = local.pending?.accountId || session.accountId || accounts.find((item: AgentAccountInfo) => validAgentProvider(item.provider))?.id || '';
-      const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);
+      const shared = session.snapshot?.model;
+      const initial = !session.accountId ? AgentModelPreferences.resolve(accounts) : undefined;
+      const choice = shared ?? initial;
+      const account = local.pending ? accounts.find((item: AgentAccountInfo) => item.id === local.pending?.accountId) :
+        choice ? accountForModel(accounts, choice) : accounts.find((item: AgentAccountInfo) => item.id === session.accountId);
       if (!account) throw new Error(localized($r('app.string.agent_configure_a_model_provider_in_settings_first_194')));
       if (!validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_this_model_provider_is_not_supported_yet_select_another_195')));
-      const configuredModel: AgentModel = { provider: account.provider,
-        modelId: agentSessionModelId(account, session.modelId), baseUrl: account.baseUrl, config: account.config,
-        thinkingLevel: agentModelThinkingLevel(account.provider, agentSessionModelId(account, session.modelId), session.thinkingLevel),
-        fastMode: session.fastMode && agentSupportsFastMode(account.provider, agentSessionModelId(account, session.modelId)) };
+      const configuredModel: AgentModel = choice ?? modelForAccount(account,
+        agentSessionModelId(account, session.modelId), session.thinkingLevel, session.fastMode);
       const model: AgentModel = local.pending?.model ?? configuredModel;
       if (!local.pending && !agentAccountModels(account).some((item) => item.id === model.modelId))
         throw new Error(localized($r('app.string.agent_the_selected_model_is_not_in_the_supported_catalog_196')));
@@ -860,13 +875,15 @@ export class AgentRuntime {
       if (!session.connected || !session.rpc) throw new Error(localized($r('app.string.agent_disconnected_reconnect_before_sending_again_199')));
       onSubmit?.(); requestSent = true;
       const result = await session.rpc.request('run.start', { sessionId: task.id, requestId: pending.requestId,
-        replaceEntryId: pending.replaceEntryId, prompt: pending.prompt, images: pending.images, model: pending.model, credential });
+        replaceEntryId: pending.replaceEntryId, prompt: pending.prompt, images: pending.images, model: pending.model, credential,
+        modelRevision: session.snapshot?.modelRevision });
       if (!result.accepted) throw new Error(localized($r('app.string.agent_the_remote_agent_has_not_accepted_the_message_200')));
       local.pending = undefined; this.cache.put(local);
       session.acceptedEditEntryId = pending.replaceEntryId; session.acceptedPrompt = pending.preserveDraft ? '' : pending.prompt;
     } catch (error) {
       const rejected = requestSent && error instanceof AgentRemoteError &&
-        ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'CREDENTIAL_EXPIRED', 'SDK_MISSING', 'SESSION_NOT_FOUND',
+        ['MODEL_CONFLICT', 'ACCOUNT_MISMATCH', 'INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL',
+          'CREDENTIAL_EXPIRED', 'SDK_MISSING', 'SESSION_NOT_FOUND',
           'EDIT_CONFLICT', 'RUN_ACTIVE', 'CAPACITY_EXCEEDED', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
       if ((pendingCreated && !requestSent) || rejected) {
         // Only definite non-delivery can release the outbox. Transport uncertainty retains its stable ID.
@@ -877,6 +894,8 @@ export class AgentRuntime {
           }
         } catch (_) {}
       }
+      if ((error as AgentRemoteError).code === 'MODEL_CONFLICT' && session.generation === operationGeneration && session.connected)
+        await this.synchronize(session).catch(() => {});
       const message = (error as Error).message;
       if (session.generation === operationGeneration && foregroundEpoch === this.foregroundEpoch && !session.backgroundPaused)
         this.setError(session, error as Error);
@@ -923,7 +942,7 @@ export class AgentRuntime {
     if (record.control?.requestId === requestId) { record.control = undefined; this.cache.put(record); }
   }
   private rejectedControl(error: Error): boolean {
-    return error instanceof AgentRemoteError && ['INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'CREDENTIAL_EXPIRED', 'SDK_MISSING',
+    return error instanceof AgentRemoteError && ['MODEL_CONFLICT', 'ACCOUNT_MISMATCH', 'INVALID_ARGUMENT', 'INVALID_MODEL', 'INVALID_CREDENTIAL', 'CREDENTIAL_EXPIRED', 'SDK_MISSING',
       'SESSION_NOT_FOUND', 'RUN_ACTIVE', 'RUN_NOT_ACTIVE', 'RUN_NOT_FOUND', 'RUN_MISMATCH', 'CAPACITY_EXCEEDED',
       'QUEUE_FULL', 'QUEUE_LIMIT', 'RUN_CONFLICT', 'RECOVERY_CONFLICT', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
   }
@@ -1051,15 +1070,13 @@ export class AgentRuntime {
           throw new Error(localized($r('app.string.agent_no_interrupted_task_is_available_to_continue_189')));
       }
       const accounts = await AgentAccountRuntime.store().list();
-      const selectedId = session.accountId || accounts.find((item: AgentAccountInfo) => validAgentProvider(item.provider))?.id || '';
-      const account = accounts.find((item: AgentAccountInfo) => item.id === selectedId);
+      const choice = session.snapshot?.model ?? (!session.accountId ? AgentModelPreferences.resolve(accounts) : undefined);
+      const account = choice ? accountForModel(accounts, choice) : accounts.find((item: AgentAccountInfo) => item.id === session.accountId);
       if (!account || !validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_configure_a_model_provider_first_221')));
-      const modelId = agentSessionModelId(account, session.modelId);
+      const modelId = choice?.modelId ?? agentSessionModelId(account, session.modelId);
       if (!agentAccountModels(account).some((item) => item.id === modelId))
         throw new Error(localized($r('app.string.agent_the_selected_model_is_unavailable_select_another_model_222')));
-      const model: AgentModel = { provider: account.provider, modelId, baseUrl: account.baseUrl, config: account.config,
-        thinkingLevel: agentModelThinkingLevel(account.provider, modelId, session.thinkingLevel),
-        fastMode: session.fastMode && agentSupportsFastMode(account.provider, modelId) };
+      const model: AgentModel = choice ?? modelForAccount(account, modelId, session.thinkingLevel, session.fastMode);
       credential = await this.connectionCredential(session, account);
       if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       created = !record.control;
@@ -1067,7 +1084,7 @@ export class AgentRuntime {
         kind, target: session.target, prompt: '', recoverySeq: recovery ? session.snapshot?.latestSeq : undefined };
       requestId = pending.requestId; record.control = pending; this.cache.put(record);
       sent = true;
-      const result = await rpc.request(recovery ? 'run.' + kind : kind === 'compact' ? 'session.compact' : 'workspace.' + kind, { sessionId: taskId, requestId, model, credential, recoverySeq: pending.recoverySeq });
+      const result = await rpc.request(recovery ? 'run.' + kind : kind === 'compact' ? 'session.compact' : 'workspace.' + kind, { sessionId: taskId, requestId, model, credential, recoverySeq: pending.recoverySeq, modelRevision: session.snapshot?.modelRevision });
       if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       if (result.accepted !== true) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_whether_the_operation_223')));
       this.clearControl(taskId, requestId); await this.synchronize(session);

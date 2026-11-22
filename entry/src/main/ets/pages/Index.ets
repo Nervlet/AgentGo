@@ -31,6 +31,8 @@ import { HostEditorState } from '../features/settings/model/HostEditorState';
 import { SettingsEditorState } from '../features/settings/model/SettingsEditorState';
 import { TerminalPreferences, defaultTerminalPreferences } from '../core/settings/TerminalPreferences';
 import { AgentRuntime, AgentView } from '../core/agent/AgentRuntime';
+import { AgentRemoteError } from '../core/agent/AgentRpcClient';
+import { remoteErrorMessage } from '../core/agent/RemoteAgentMessages';
 import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
 import { AgentAccountInfo, AgentAccountValidation, validAgentProvider } from '../core/agent/AgentAccount';
 import { AgentImageInput, AgentQueuedMessage, AgentResource } from '../core/agent/AgentProtocol';
@@ -1571,9 +1573,19 @@ struct Index {
       });
   }
 
+  @State private modelSelectionError: Error | undefined = undefined;
+  private modelSelectionTaskId: string = '';
+  private modelSelectionMessage(): string {
+    if (this.modelSelectionTaskId !== this.agentView.taskId || !this.modelSelectionError) return '';
+    const error = this.modelSelectionError as AgentRemoteError;
+    return remoteErrorMessage(error.code ?? '', error.originalMessage ?? error.message);
+  }
   private selectAgentModel(id: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): void {
     if (!this.task()) return;
-    ApplicationRuntime.service().selectSessionModel(this.task().id, id, modelId, thinkingLevel, fastMode).catch((error: Error) => this.toast(error.message));
+    this.modelSelectionError = undefined; this.modelSelectionTaskId = this.task().id;
+    const taskId = this.task().id;
+    ApplicationRuntime.service().selectSessionModel(taskId, id, modelId, thinkingLevel, fastMode)
+      .catch((error: Error) => { if (this.task()?.id === taskId) this.modelSelectionError = error; });
   }
   private async stopAgent(): Promise<void> {
     try { await ApplicationRuntime.service().stopSession(this.task().id); }
@@ -2048,7 +2060,7 @@ struct Index {
             recoveryBlocked: this.agentView.snapshot?.lastError?.code === 'RECOVERY_CONFLICT',
             onEdit: (messageId: string) => { this.forkAgent(messageId, true); }, onContinue: () => this.continueAgent(),
             onCompact: () => { this.compactAgent(); }, onFork: (messageId: string) => { this.forkAgent(messageId); },
-            accounts: this.conversationAccounts(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel, selectedFastMode: this.agentView.fastMode ?? false,
+            accounts: this.conversationAccounts(), selectedModel: this.agentView.model, modelSelectionError: this.modelSelectionMessage(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel, selectedFastMode: this.agentView.fastMode ?? false,
             executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
             paneVisible: this.conversationVisible(),
             onReplySeen: (taskId: string, replyId: string) => this.acknowledgeReply(taskId, replyId),

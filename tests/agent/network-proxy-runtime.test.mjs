@@ -19,10 +19,10 @@ test('failed persisted save restores old live config; failed queue operation doe
 });
 test('local and SSH configurations remain independent and subscriptions are cached for offline restart',async()=>{
  const h=harness();await h.runtime.save('ssh-1',enabled({subscriptionUrl:'https://sub.example/token',subscriptionContent:''}));
- assert.equal(h.downloads,1);assert.equal(h.calls.filter(c=>c[0]==='apply').length,0);assert.equal(h.remoteCalls[0].params.config.subscriptionContent,'downloaded-yaml');
+ assert.equal(h.downloads,1);assert.equal(h.calls.filter(c=>c[0]==='apply').length,0);assert.equal(h.remoteCalls.find(c=>c.method==='plugins.configure').params.config.subscriptionContent,'downloaded-yaml');
  assert.equal((await h.runtime.load('local')).enabled,false);assert.equal((await h.runtime.load('ssh-1')).enabled,true);
  await h.runtime.save('ssh-1',enabled({subscriptionUrl:'https://sub.example/token',subscriptionContent:'',mode:'global'}));assert.equal(h.downloads,1);
- await h.runtime.update('ssh-1');assert.equal(h.downloads,2);
+ await h.runtime.update('ssh-1');assert.equal(h.downloads,1);assert.equal(h.remoteCalls.at(-1).method,'plugins.update');
 });
 test('node switches respect the local model lease and roll back when persistence fails',async()=>{
  const h=harness({local:enabled()});const lease=await h.runtime.acquireLocal();
@@ -126,4 +126,29 @@ test('direct refresh preserves the running configuration on download failure and
  assert.equal(h.downloadRequests[1].proxy.url,'http://127.0.0.1:12345');
  await assert.rejects(h.runtime.updateView('local',undefined,'invalid'),e=>e.code==='INVALID_ARGUMENT');
  h.runtime.dispose();
+});
+
+test('a stale disabled App cache reads the enabled remote owner and sends only explicit changes',async()=>{
+ const h=harness();h.remoteConfig=enabled({mode:'global',revision:8,subscriptionContent:'remote-only-secret'});
+ const read=await h.runtime.view('ssh-1');assert.equal(read.config.enabled,true);assert.equal(read.config.mode,'global');
+ assert.equal(read.revision,8);assert.equal(h.remoteCalls.filter(c=>c.method!=='plugins.status').length,0);
+ const result=await h.runtime.configurePatch('ssh-1',{mode:'rule'},8);
+ assert.equal(result.config.enabled,true);assert.equal(result.revision,9);
+ const request=h.remoteCalls.find(c=>c.method==='plugins.configure').params;
+ assert.deepEqual(JSON.parse(JSON.stringify(request.config)),{mode:'rule'});assert.equal(request.proxyRevision,8);
+ assert.ok(!JSON.stringify(result).includes('remote-only-secret'));
+});
+test('remote acknowledgement survives a device cache write failure, without a rollback or blind resend',async()=>{
+ const h=harness();await h.runtime.view('ssh-1');h.writeError=true;
+ await assert.rejects(h.runtime.configurePatch('ssh-1',{mode:'global'},0),/远端代理已更新/);
+ assert.equal(h.remoteConfig.mode,'global');assert.equal(h.remoteConfig.revision,1);
+ assert.equal(h.remoteCalls.filter(c=>c.method==='plugins.configure').length,1);
+ const actual=await h.runtime.view('ssh-1',true);assert.equal(actual.config.mode,'global');assert.equal(actual.revision,1);
+});
+test('a peer revision conflict refreshes public state but never reapplies the stale patch',async()=>{
+ const h=harness();await h.runtime.view('ssh-1');
+ h.remoteConfig=enabled({revision:3,mode:'global',subscriptionContent:'new-owner-config'});
+ await assert.rejects(h.runtime.configurePatch('ssh-1',{mode:'rule'},0),e=>e.code==='REVISION_CONFLICT');
+ assert.equal(h.remoteCalls.filter(c=>c.method==='plugins.configure').length,1);
+ assert.equal(h.remoteConfig.mode,'global');assert.equal(h.remoteConfig.revision,3);
 });

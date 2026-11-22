@@ -25,6 +25,14 @@ export class OAuthCancellation {
   check(): void { if (this.cancelled) throw new Error(localized($r('app.string.agent_sign_in_canceled_41'))); }
 }
 export class OAuthTransportError extends Error {}
+export class OAuthAuthorizationError extends Error {
+  status: number;
+  constructor(status: number) {
+    super(localized(status === 429 ? $r('app.string.agent_oauth_rate_limited') : status >= 500 ?
+      $r('app.string.agent_oauth_service_unavailable') : $r('app.string.agent_oauth_reauthorization_required')));
+    this.status = status;
+  }
+}
 export interface OAuthResponse { status: number; body: string; }
 export interface OAuthTransport { post(url: string, body: string, form: boolean, cancellation: OAuthCancellation): Promise<OAuthResponse>; }
 export interface OAuthTimer { wait(milliseconds: number, cancellation: OAuthCancellation): Promise<void>; }
@@ -146,7 +154,7 @@ export class CodexOAuth {
   private async exchange(fields: Record<string, string>, cancellation: OAuthCancellation): Promise<OAuthCredential> {
     const response = await this.transport.post(CODEX_TOKEN_URL, formBody(fields), true, cancellation);
     cancellation.check();
-    if (response.status !== 200) throw new Error(localized($r('app.string.agent_codex_authorization_expired_or_could_not_be_refreshed_sign_474')));
+    if (response.status !== 200) throw new OAuthAuthorizationError(response.status);
     try {
       const value = JSON.parse(response.body) as TokenResponse;
       if (!protocolString(value.access_token, 16384) || !protocolString(value.refresh_token, 16384) ||
@@ -169,6 +177,9 @@ export class CodexOAuth {
       const next = await this.exchange(fields, new OAuthCancellation());
       if (next.accountId !== value.accountId) { clearOAuthCredential(next); throw new Error('account changed'); }
       return next;
-    } catch (_) { throw new Error(localized($r('app.string.agent_could_not_refresh_codex_authorization_check_the_network_or_476'))); }
+    } catch (error) {
+      if (error instanceof OAuthAuthorizationError || error instanceof OAuthTransportError) throw error as Error;
+      throw new Error(localized($r('app.string.agent_could_not_refresh_codex_authorization_check_the_network_or_476')));
+    }
   }
 }

@@ -46,7 +46,7 @@ export class NetworkProxyService {
   async load() {
     if (this.loaded) return;
     await fs.mkdir(this.directory, { recursive: true, mode: 0o700 }); await fs.chmod(this.directory, 0o700);
-    try { const saved = JSON.parse(await fs.readFile(path.join(this.directory, 'settings.json'), 'utf8')); this.config = normalizeConfig(saved); const timestamp = typeof saved.updatedAt === 'string' ? Date.parse(saved.updatedAt) : saved.updatedAt; if (Number.isFinite(timestamp)) this.config.updatedAt = timestamp; this.nodes = this.config.subscriptionContent ? subscriptionNodes(this.config.subscriptionContent) : []; }
+    try { const saved = JSON.parse(await fs.readFile(path.join(this.directory, 'settings.json'), 'utf8')); this.config = normalizeConfig(saved); this.config.revision=Number.isSafeInteger(saved.revision)?saved.revision:0; const timestamp = typeof saved.updatedAt === 'string' ? Date.parse(saved.updatedAt) : saved.updatedAt; if (Number.isFinite(timestamp)) this.config.updatedAt = timestamp; this.nodes = this.config.subscriptionContent ? subscriptionNodes(this.config.subscriptionContent) : []; }
     catch (error) { if (error.code !== 'ENOENT') { this.config = { enabled: true, mode: 'rule' }; this.loadError = true; this.message = '代理配置无法读取，请重新保存'; } }
     this.state = this.loadError ? 'error' : this.config.enabled ? 'stopped' : 'disabled'; this.loaded = true;
   }
@@ -54,13 +54,14 @@ export class NetworkProxyService {
   async status() { await this.load(); return this.snapshot(); }
   snapshot() {
     return { id: ID, enabled: this.config.enabled, mode: this.config.mode, status: this.state,
+      proxyRevision:this.config.revision??0,hasSubscriptionUrl:!!this.config.subscriptionUrl,hasSubscriptionContent:!!this.config.subscriptionContent,
       coreAvailable: this.available(), configured: this.nodes.length > 0, version: this.coreVersion || '',
       selectedNode: this.config.selectedNode || this.nodes[0]?.name || '',
       nodes: this.nodes.map(node => ({ name: node.name, type: node.type })),
       ...(this.config.updatedAt ? { updatedAt: this.config.updatedAt } : {}), ...(this.message ? { message: this.message } : {}) };
   }
-  configure(input) { return this.serialize(async () => {
-    await this.load(); this.assertIdle();
+  configure(input,expectedRevision) { return this.serialize(async () => {
+    await this.load(); this.assertRevision(expectedRevision); this.assertIdle();
     const next = normalizeConfig(input, this.config);
     if (input.subscriptionUrl !== undefined && input.subscriptionUrl !== this.config.subscriptionUrl && input.subscriptionContent === undefined) next.subscriptionContent = '';
     if (!next.subscriptionContent && next.subscriptionUrl && next.enabled) next.subscriptionContent = await this.download(next.subscriptionUrl);
@@ -72,7 +73,7 @@ export class NetworkProxyService {
       next.selectedNode = nodes[0]?.name || '';
     }
     if (!next.selectedNode) next.selectedNode = nodes[0]?.name || '';
-    next.updatedAt = Date.now();
+    next.updatedAt = Date.now(); next.revision=(this.config.revision??0)+1;
     // Prepare a new core on separate ports first. Failure leaves the working core
     // and persisted subscription untouched. No running task is interrupted.
     let replacement;
@@ -84,16 +85,19 @@ export class NetworkProxyService {
     if (previous) await this.disposeCore(previous);
     return this.snapshot();
   }); }
+  assertRevision(expected) {
+    if(expected!==undefined&&(!Number.isSafeInteger(expected)||expected!==(this.config.revision??0)))reject('REVISION_CONFLICT','The proxy configuration changed on another device. Refresh before saving.');
+  }
   assertIdle() { if (this.isBusy()) reject('PLUGIN_BUSY', '请等待远端运行任务结束后再修改代理配置'); }
-  update() { return this.serialize(async () => {
-    await this.load(); this.assertIdle();
+  update(expectedRevision) { return this.serialize(async () => {
+    await this.load(); this.assertRevision(expectedRevision); this.assertIdle();
     if (!this.config.subscriptionUrl) reject('SUBSCRIPTION_URL_REQUIRED', '文件订阅请重新导入；在线更新需要订阅地址');
     const content = await this.download(this.config.subscriptionUrl);
     return this.replaceSubscription(content);
   }); }
   async replaceSubscription(content) {
     content = await normalizeSubscription(content, { executable: this.subscriptionParser });
-    const nodes = subscriptionNodes(content); const next = { ...this.config, subscriptionContent: content, updatedAt: Date.now() };
+    const nodes = subscriptionNodes(content); const next = { ...this.config, subscriptionContent: content, updatedAt: Date.now(), revision:(this.config.revision??0)+1 };
     if (!nodes.some(node=>node.name===next.selectedNode)) next.selectedNode = nodes[0].name;
     const replacement = next.enabled ? await this.launch(next, nodes) : undefined;
     try { this.assertIdle(); await atomic(path.join(this.directory, 'settings.json'), JSON.stringify(next)); }
@@ -147,13 +151,13 @@ export class NetworkProxyService {
     const body = await response.text(); if (body.length > 1024 * 1024) reject('PROXY_CONTROL_FAILED', '代理返回数据过大');
     return body ? JSON.parse(body) : {};
   }
-  select(node) { return this.serialize(async () => {
-    await this.load(); if (typeof node !== 'string' || !this.nodes.some(item=>item.name===node)) reject('NODE_NOT_FOUND', '线路不存在');
+  select(node,expectedRevision) { return this.serialize(async () => {
+    await this.load(); this.assertRevision(expectedRevision); if (typeof node !== 'string' || !this.nodes.some(item=>item.name===node)) reject('NODE_NOT_FOUND', '线路不存在');
     await this.prepareOwned();
     if (!this.config.enabled || !this.child) reject('PROXY_NOT_READY', '请先启用代理');
     const previous = this.config.selectedNode;
     await this.api('/proxies/AgentGo', { method: 'PUT', body: JSON.stringify({ name: node }) });
-    try { const next = { ...this.config, selectedNode: node }; await atomic(path.join(this.directory, 'settings.json'), JSON.stringify(next)); this.config = next; }
+    try { const next = { ...this.config, selectedNode: node, revision:(this.config.revision??0)+1 }; await atomic(path.join(this.directory, 'settings.json'), JSON.stringify(next)); this.config = next; }
     catch(error) { await this.api('/proxies/AgentGo', { method: 'PUT', body: JSON.stringify({ name: previous }) }).catch(()=>{}); throw error; }
     return this.snapshot();
   }); }

@@ -6,6 +6,17 @@ import { localized } from '../../shared/i18n/Localization';
  */
 export function remoteAuthoredMessage(message: string): string {
   switch (message) {
+    case "The chat model changed on another device. Refresh and choose again.":
+      return localized($r('app.string.agent_shared_model_changed'));
+    case "This chat uses a different signed-in account. Select its account on this device.":
+      return localized($r('app.string.agent_shared_account_missing'));
+    case "The proxy configuration changed on another device. Refresh before saving.":
+      return localized($r('app.string.settings_proxy_peer_changed'));
+    case "Read the remote proxy state before changing it.": return localized($r('app.string.settings_proxy_read_first'));
+    case "The remote Agent is not connected.": return localized($r('app.string.settings_proxy_unread'));
+    case "Invalid model account identity.": return localized($r('app.string.agent_invalid_shared_model'));
+    case "The chat is running. Wait for it to finish before changing its model.":
+      return localized($r('app.string.agent_a_task_is_running_wait_for_it_to_finish_139'));
     case "消息尚未结束，不能移除": // remote protocol literal
       return localized($r('app.string.agent_queue_not_settled'));
     case "Plugins support macOS ARM64 and Linux x64 / ARM64 (glibc).": return localized($r('app.string.remote_plugin_supported_platforms'));
@@ -627,7 +638,8 @@ export function remoteErrorMessage(code: string, message: string): string {
     "CONTROL_MIGRATION_REQUIRED", "STATE_WRITE_FAILED", "CONTEXT_LIMIT", "CREDENTIAL_EXPIRED", "DIRECTORY_NOT_FOUND", "EDIT_CONFLICT", "FORK_HISTORY_INVALID",
     "FORK_MESSAGE_UNAVAILABLE", "FORK_SOURCE_UNAVAILABLE", "FORK_TARGET_EXISTS", "FORK_UNAVAILABLE", "FRAME_TOO_LARGE",
     "HANDSHAKE_REQUIRED", "HISTORY_CHANGED", "HISTORY_INVALID", "IMAGE_MODEL_UNSUPPORTED", "IMAGE_PREVIEW_FAILED",
-    "INVALID_ARGUMENT", "INVALID_CREDENTIAL", "INVALID_CURSOR", "INVALID_DIRECTORY", "INVALID_EVENT",
+    "MODEL_CONFLICT", "ACCOUNT_MISMATCH", "REMOTE_NOT_RUNNING", "INVALID_ARGUMENT", "INVALID_CREDENTIAL",
+    "INVALID_CURSOR", "INVALID_DIRECTORY", "INVALID_EVENT",
     "INVALID_IMAGES", "INVALID_JSON", "INVALID_MCP_CONFIG", "INVALID_MCP_NAME", "INVALID_MCP_TOKEN",
     "INVALID_MCP_URL", "INVALID_MODEL", "JOB_CONFLICT", "JOB_FORBIDDEN", "JOB_NOT_FOUND",
     "MCP_AUTH_BOUND", "MCP_CONFIG_PATH", "MCP_ENV_BOUND", "MCP_LIMIT", "MCP_NAME_CONFLICT",

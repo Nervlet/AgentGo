@@ -8,10 +8,11 @@ export class NetworkProxyError extends Error {
 export function reject(code, message) { throw new NetworkProxyError(code, message); }
 export function normalizeConfig(input, previous = {}) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) reject('INVALID_ARGUMENT', '代理配置无效');
-  if (typeof input.enabled !== 'boolean') reject('INVALID_ARGUMENT', '请选择是否启用代理');
+  const enabled=input.enabled??previous.enabled??false;
+  if (typeof enabled !== 'boolean') reject('INVALID_ARGUMENT', '请选择是否启用代理');
   const mode = input.mode ?? previous.mode ?? 'rule';
   if (!['rule', 'global'].includes(mode)) reject('INVALID_ARGUMENT', '代理模式无效');
-  const result = { ...previous, enabled: input.enabled, mode };
+  const result = { ...previous, enabled, mode };
   for (const key of ['subscriptionUrl', 'subscriptionContent', 'selectedNode']) {
     if (input[key] !== undefined) {
       if (typeof input[key] !== 'string' || input[key].includes('\0')) reject('INVALID_ARGUMENT', '代理配置字段无效');

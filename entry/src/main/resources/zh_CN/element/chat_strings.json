@@ -489,8 +489,8 @@
       "value": "当前机器与项目还没有可用资源"
     },
     {
-      "name": "chat_supports_project_pi_skills_and_pi_prompts_and_pi_s_personal_resou",
-      "value": "支持项目 .pi/skills 与 .pi/prompts，以及 Pi 的个人资源目录。"
+      "name": "chat_project_resource_locations",
+      "value": "支持 .pi/skills、.agents/skills、.pi/prompts 及个人资源目录。"
     },
     {
       "name": "chat_refresh_resources",

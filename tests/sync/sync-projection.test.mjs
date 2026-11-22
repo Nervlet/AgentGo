@@ -23,10 +23,10 @@ test('cloud projection omits global chats, local drafts, transcripts, terminal s
  assert.ok(!('workspace' in session));assert.ok(!('status' in session));assert.equal(items.some(v=>v.key==='session/g'),false);
 });
 
-test('network projection includes secrets and mode but excludes downloaded caches, activation and current line',()=>{
+test('network projection contains subscriptions only, excluding route mode, activation and current line',()=>{
  const withUrl=JSON.parse(projection.projectNetwork({enabled:true,selectedNode:'LOCAL_LINE',subscriptionUrl:'https://example/s?token=SECRET',
  subscriptionContent:'DO_NOT_SYNC_DOWNLOADED_CACHE',mode:'rule',revision:99}));
- assert.deepEqual(withUrl,{subscriptionUrl:'https://example/s?token=SECRET',subscriptionContent:'',mode:'rule'});
+ assert.deepEqual(withUrl,{subscriptionUrl:'https://example/s?token=SECRET',subscriptionContent:''});
  const offline=JSON.parse(projection.projectNetwork({enabled:false,selectedNode:'LOCAL_LINE',subscriptionUrl:'',subscriptionContent:'proxies: [SECRET]',mode:'global'}));
  assert.equal(offline.subscriptionContent,'proxies: [SECRET]');assert.ok(!('enabled' in offline));assert.ok(!('selectedNode' in offline));
 });

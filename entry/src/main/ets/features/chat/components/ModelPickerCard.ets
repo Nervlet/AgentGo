@@ -1,3 +1,5 @@
+import { FormAction } from '../../../shared/components/FormAction';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { localized } from '../../../shared/i18n/Localization';
 import { AgentAccountInfo, agentThinkingLabel } from '../../../core/agent/AgentAccount';
 import { AgentProviderModel } from '../../../core/agent/AgentProviderCatalog';
@@ -28,6 +30,10 @@ export struct ModelPickerCard {
   @Prop fastModeAvailable: boolean = false;
   @Prop levels: string[] = [];
   @Prop selectionEnabled: boolean = true;
+  @Prop isDefault: boolean = false;
+  @Prop errorMessage: string = '';
+  onSetDefault: () => void = () => {};
+  @State private defaultError: boolean = false;
   @Prop availableHeight: number = 600;
   @Prop availableWidth: number = 360;
   @Prop @Watch('onVisibleChanged') visible: boolean = false;
@@ -222,6 +228,12 @@ export struct ModelPickerCard {
         this.modelsList()
         this.effortControls()
         this.fastModeControls()
+        if (this.errorMessage) FormFeedback({ message: this.errorMessage, error: true })
+        if (this.defaultError) FormFeedback({ message: this.localized($r('app.string.chat_default_model_failed')), error: true })
+        FormAction({ actionId: 'model-picker-default', quiet: true, icon: this.isDefault ? 'check' : '',
+          label: this.localized(this.isDefault ? $r('app.string.chat_default_model') : $r('app.string.chat_set_default_model')),
+          available: !!this.accountId && !!this.modelId && !this.isDefault,
+          onAction: () => { this.defaultError = false; try { this.onSetDefault(); } catch (_) { this.defaultError = true; } } })
         this.serviceLink()
       }.width('100%').padding(8)
     }.id('model-picker-card').width('100%').constraintSize({ maxHeight: this.panelMaxHeight() })

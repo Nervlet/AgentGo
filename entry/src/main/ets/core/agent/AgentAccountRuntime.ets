@@ -1,3 +1,4 @@
+import { AgentModelPreferences } from './AgentModelPreferences';
 import { localized } from '../../shared/i18n/Localization';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
@@ -16,7 +17,7 @@ export class AgentAccountRuntime {
   private static oauth?: CodexOAuth;
   static configure(context: common.UIAbilityContext): void {
     if (AgentAccountRuntime.instance) return;
-    CredentialRuntime.configure(context);
+    CredentialRuntime.configure(context); AgentModelPreferences.configure(context);
     const store = new AgentAccountStore(new DeviceAgentAccountStorage(context),
       CredentialRuntime.vault(), (): string => util.generateRandomUUID(true));
     NetworkProxyRuntime.configure(context);

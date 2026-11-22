@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { rcp } from '@kit.RemoteCommunicationKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { CredentialRuntime } from '../credentials/CredentialRuntime';
+import { AgentRemoteError } from '../agent/AgentRpcClient';
 import { AgentResult } from '../agent/AgentProtocol';
 import { SubscriptionDownloadMode, NetworkProxyConfig, NetworkProxyStatus, NetworkProxyNode, NetworkProxyPatch, NetworkProxySnapshot,
   NetworkProxyOperationError, copyNetworkProxyConfig, copyNetworkProxyStatus, publicNetworkProxyConfig,
@@ -68,7 +69,7 @@ export class NetworkProxyRuntime {
     const current = NetworkProxyRuntime.current();
     return current.serial(target, async (): Promise<NetworkProxySnapshot> => {
       await current.loadConfig(target);
-      if (refresh) await current.readStatus(target);
+      if (refresh || target !== 'local' && !current.statuses.has(target)) await current.readStatus(target);
       return current.snapshot(target);
     });
   }
@@ -85,11 +86,11 @@ export class NetworkProxyRuntime {
       const old = await current.loadConfig(target);
       guard();
       const actual = old.subscriptionUrl || old.subscriptionContent ? JSON.stringify({ subscriptionUrl: old.subscriptionUrl,
-        subscriptionContent: old.subscriptionUrl ? '' : old.subscriptionContent, mode: old.mode }) : '';
+        subscriptionContent: old.subscriptionUrl ? '' : old.subscriptionContent }) : '';
       if (actual !== expected || target === 'local' && current.localLeases > 0) return false;
       if (!shared.subscriptionUrl && !shared.subscriptionContent && old.enabled) return false;
       const next = validateNetworkProxyConfig({ enabled: old.enabled, selectedNode: old.selectedNode,
-        subscriptionUrl: shared.subscriptionUrl, subscriptionContent: shared.subscriptionContent, mode: shared.mode });
+        subscriptionUrl: shared.subscriptionUrl, subscriptionContent: shared.subscriptionContent, mode: old.mode });
       // Retain a downloaded subscription when only mode changes; caches are not cloud data.
       if (next.subscriptionUrl && next.subscriptionUrl === old.subscriptionUrl) next.subscriptionContent = old.subscriptionContent;
       if (target === 'local' && next.enabled && next.subscriptionUrl && !next.subscriptionContent) {
@@ -101,7 +102,7 @@ export class NetworkProxyRuntime {
       if (next.subscriptionContent) next.subscriptionContent = await current.native.normalize(next.subscriptionContent);
       guard();
       if (current.closed || target === 'local' && current.localLeases > 0) return false;
-      next.revision = (old.revision ?? 0) + 1;
+      next.revision = target === 'local' ? (old.revision ?? 0) + 1 : old.revision;
       await current.store.save(target, next);
       current.configs.set(target, next);
       if (target === 'local') current.localReady = false;
@@ -123,6 +124,7 @@ export class NetworkProxyRuntime {
     // Capture only recognized optional fields before entering the asynchronous queue.
     const captured = JSON.parse(JSON.stringify(patch)) as NetworkProxyPatch;
     return current.serial(target, async (): Promise<NetworkProxySnapshot> => {
+      if (target !== 'local') return current.applyRemotePatch(target, captured, expectedRevision, downloadMode);
       const previous = await current.loadConfig(target); current.assertRevision(previous, expectedRevision);
       let local: NetworkProxyConfig | undefined;
       if (captured.reuseLocalSubscription === true) {
@@ -140,6 +142,11 @@ export class NetworkProxyRuntime {
   static updateView(target: string, expectedRevision?: number, downloadMode: SubscriptionDownloadMode = 'current'): Promise<NetworkProxySnapshot> {
     const current = NetworkProxyRuntime.current();
     return current.serial(target, async (): Promise<NetworkProxySnapshot> => {
+      if (target !== 'local') {
+        await current.ensureRemoteStatus(target); const saved = await current.loadConfig(target); current.assertRevision(saved, expectedRevision);
+        const result = await current.remote.request(current.host(target), 'plugins.update', { pluginId: 'network-proxy', proxyRevision: saved.revision });
+        current.publish(target, current.remoteStatus(result)); return current.snapshot(target);
+      }
       const config = await current.loadConfig(target);
       current.assertRevision(config, expectedRevision);
       if (!config.enabled || !config.subscriptionUrl) throw new Error(localized($r('app.string.settings_core_save_and_enable_the_subscription_link_first_97')));
@@ -152,6 +159,7 @@ export class NetworkProxyRuntime {
   static selectNodeView(target: string, node: string, expectedRevision?: number): Promise<NetworkProxySnapshot> {
     const current = NetworkProxyRuntime.current();
     return current.serial(target, async (): Promise<NetworkProxySnapshot> => {
+      if (target !== 'local') await current.ensureRemoteStatus(target);
       current.assertRevision(await current.loadConfig(target), expectedRevision);
       await current.select(target, node); return current.snapshot(target);
     });
@@ -206,7 +214,7 @@ export class NetworkProxyRuntime {
       try { return await operation(); }
       catch (error) {
         const message = (error as Error).message.replace(/(?:https?|ss|vmess|vless|trojan):\/\/[^\s]+/gi, localized($r('app.string.settings_core_address_hidden_100'))).slice(0, 300);
-        const code = error instanceof NetworkProxyOperationError ? error.code : 'OPERATION_FAILED';
+        const code = error instanceof NetworkProxyOperationError || error instanceof AgentRemoteError ? error.code : 'OPERATION_FAILED';
         if (code !== 'REVISION_CONFLICT' && code !== 'LOCAL_PROXY_BUSY') {
           const before = this.statuses.get(target) ?? new NetworkProxyStatus();
           this.publish(target, { state: 'error', message, node: before.node, version: before.version, updatedAt: before.updatedAt, nodes: before.nodes });
@@ -220,6 +228,11 @@ export class NetworkProxyRuntime {
     return result;
   }
   private publish(target: string, value: NetworkProxyStatus): NetworkProxyStatus {
+    if (target !== 'local' && value.enabled !== undefined) {
+      const config = this.configs.get(target) ?? new NetworkProxyConfig();
+      config.enabled = value.enabled === true; config.mode = value.mode ?? 'rule';
+      config.selectedNode = value.node; config.revision = value.proxyRevision ?? 0; this.configs.set(target, config);
+    }
     this.statuses.set(target, copyNetworkProxyStatus(value));
     if (!this.closed) {
       this.listeners.forEach((listener: ProxyListener): void => { try { listener(target, copyNetworkProxyStatus(value)); } catch (_) {} });
@@ -231,7 +244,13 @@ export class NetworkProxyRuntime {
     const config = this.configs.get(target) ?? new NetworkProxyConfig();
     let status = this.statuses.get(target);
     if (!status) { status = new NetworkProxyStatus(); if (config.enabled) status.state = 'idle'; }
-    return { targetId: target, revision: config.revision ?? 0, config: publicNetworkProxyConfig(config), status: copyNetworkProxyStatus(status) };
+    const visible = publicNetworkProxyConfig(config);
+    if (target !== 'local') {
+      visible.hasSubscriptionUrl = status.hasSubscriptionUrl ?? false;
+      visible.hasSubscriptionContent = status.hasSubscriptionContent ?? false;
+      if (status.enabled === undefined) status.state = 'unknown';
+    }
+    return { targetId: target, revision: config.revision ?? 0, config: visible, status: copyNetworkProxyStatus(status) };
   }
   private assertRevision(config: NetworkProxyConfig, expected?: number): void {
     if (expected !== undefined && (!Number.isSafeInteger(expected) || expected < 0))
@@ -250,18 +269,72 @@ export class NetworkProxyRuntime {
     return copyNetworkProxyConfig(config);
   }
   private remoteStatus(result: AgentResult): NetworkProxyStatus {
-    return { state: result.status === 'ready' ? 'running' : result.status ?? 'stopped', message: result.message ?? '',
+    return { enabled: result.enabled, mode: result.mode === 'global' ? 'global' : 'rule', proxyRevision: result.proxyRevision,
+      hasSubscriptionUrl: result.hasSubscriptionUrl, hasSubscriptionContent: result.hasSubscriptionContent,
+      state: result.status === 'ready' ? 'running' : result.status ?? 'stopped', message: result.message ?? '',
       node: result.selectedNode ?? '', version: result.version ?? '', updatedAt: result.updatedAt ?? 0,
       nodes: (result.nodes ?? []).map((node): NetworkProxyNode => ({ name: node.name, type: node.type, delay: node.delay ?? -1 })) };
   }
-  private async readStatus(target: string): Promise<NetworkProxyStatus> {
+  private async readStatus(target: string, startIfNeeded: boolean = false): Promise<NetworkProxyStatus> {
     const config = await this.loadConfig(target);
     // Browsing an optional plugin must not deploy hundreds of MB to an unused host.
-    if (!config.enabled) return this.publish(target, new NetworkProxyStatus());
+    if (target === 'local' && !config.enabled) return this.publish(target, new NetworkProxyStatus());
     if (target === 'local') {
       await this.ensureLocal(); return this.publish(target, await this.native.status());
     }
-    return this.publish(target, this.remoteStatus(await this.remote.request(this.host(target), 'plugins.status', { pluginId: 'network-proxy' })));
+    try {
+      return this.publish(target, this.remoteStatus(await this.remote.request(this.host(target),
+        'plugins.status', { pluginId: 'network-proxy' }, startIfNeeded)));
+    } catch (error) {
+      if ((error as AgentRemoteError).code !== 'REMOTE_NOT_RUNNING') throw error as Error;
+      const unknown = new NetworkProxyStatus(); unknown.state = 'unknown'; unknown.message = localized($r('app.string.settings_proxy_unread'));
+      return this.publish(target, unknown);
+    }
+  }
+  private async ensureRemoteStatus(target: string): Promise<void> {
+    if (this.statuses.get(target)?.proxyRevision === undefined) await this.readStatus(target, true);
+    if (this.statuses.get(target)?.proxyRevision === undefined)
+      throw new Error(localized($r('app.string.settings_proxy_update_required')));
+  }
+  private async applyRemotePatch(target: string, patch: NetworkProxyPatch, expected?: number,
+    downloadMode: SubscriptionDownloadMode = 'current'): Promise<NetworkProxySnapshot> {
+    const oldCache = await this.loadConfig(target);
+    const source = patch.reuseLocalSubscription ? await this.serial('local', async (): Promise<NetworkProxyConfig> => this.loadConfig('local')) : undefined;
+    mergeNetworkProxyPatch(oldCache, patch, source, false);
+    await this.ensureRemoteStatus(target);
+    const old = await this.loadConfig(target); this.assertRevision(old, expected);
+    const next: NetworkProxyPatch = { enabled: patch.enabled, mode: patch.mode, selectedNode: patch.selectedNode,
+      subscriptionUrl: patch.subscriptionUrl, subscriptionContent: patch.subscriptionContent };
+    if (patch.reuseLocalSubscription) {
+      next.subscriptionUrl = source?.subscriptionUrl; next.subscriptionContent = source?.subscriptionContent;
+      next.selectedNode = patch.selectedNode ?? source?.selectedNode;
+    }
+    if (next.subscriptionContent && next.subscriptionUrl === undefined) next.subscriptionUrl = '';
+    if (next.subscriptionUrl && !next.subscriptionContent) {
+      if (next.subscriptionUrl === old.subscriptionUrl && old.subscriptionContent) next.subscriptionContent = old.subscriptionContent;
+      else {
+      const lease = downloadMode === 'direct' ? undefined : await NetworkProxyRuntime.acquireLocal();
+      try { next.subscriptionContent = await fetchProxySubscription(next.subscriptionUrl, lease?.proxy ?? 'no-proxy'); }
+      finally { lease?.release(); }
+      }
+    }
+    if (next.subscriptionContent) next.subscriptionContent = await this.native.normalize(next.subscriptionContent);
+    let result: AgentResult;
+    try {
+      result = await this.remote.request(this.host(target), 'plugins.configure', {
+        pluginId: 'network-proxy', config: next, proxyRevision: old.revision });
+    } catch (error) {
+      if ((error as AgentRemoteError).code === 'REVISION_CONFLICT') await this.readStatus(target).catch(() => {});
+      throw error as Error;
+    }
+    this.publish(target, this.remoteStatus(result));
+    const cache = await this.loadConfig(target);
+    if (next.subscriptionUrl !== undefined) cache.subscriptionUrl = next.subscriptionUrl;
+    if (next.subscriptionContent !== undefined) cache.subscriptionContent = next.subscriptionContent;
+    this.configs.set(target, cache);
+    try { await this.store.save(target, cache); }
+    catch (_) { throw new Error(localized($r('app.string.settings_proxy_cache_save_failed'))); }
+    return this.snapshot(target);
   }
   private assertLocalIdle(target: string): void {
     if (target === 'local' && this.localLeases > 0) throw new NetworkProxyOperationError('LOCAL_PROXY_BUSY', localized($r('app.string.settings_network_proxy_busy')));
@@ -302,16 +375,14 @@ export class NetworkProxyRuntime {
     if (next.subscriptionContent) next.subscriptionContent = await this.native.normalize(next.subscriptionContent);
     if (this.closed) throw new Error(localized($r('app.string.settings_core_network_service_closed_99')));
     this.assertLocalIdle(target);
-    let status = target === 'local' ? await this.native.apply(next) : this.remoteStatus(await this.remote.request(this.host(target),
-      'plugins.configure', { pluginId: 'network-proxy', config: next }));
+    const status = await this.native.apply(next);
     if (next.enabled && status.state !== 'running') throw new Error(status.message || localized($r('app.string.settings_core_network_acceleration_could_not_start_107')));
     if (status.node) next.selectedNode = status.node;
     next.revision = (old.revision ?? 0) + 1;
     try { await this.store.save(target, next); }
     catch (_) {
       try {
-        if (target === 'local') await this.native.apply(old);
-        else await this.remote.request(this.host(target), 'plugins.configure', { pluginId: 'network-proxy', config: old });
+        await this.native.apply(old);
       } catch (_) { this.localReady = false; throw new Error(localized($r('app.string.settings_core_could_not_save_configuration_or_fully_restore_the_previous_c_108'))); }
       throw new Error(localized($r('app.string.settings_core_could_not_save_configuration_previous_network_acceleration_c_109')));
     }
@@ -327,13 +398,14 @@ export class NetworkProxyRuntime {
     const previous = target === 'local' ? (await this.native.status()).node :
       (await this.remote.request(this.host(target), 'plugins.status', { pluginId: 'network-proxy' })).selectedNode ?? '';
     const status = target === 'local' ? await this.native.select(name) : this.remoteStatus(await this.remote.request(this.host(target),
-      'plugins.select', { pluginId: 'network-proxy', node: name }));
-    const next = copyNetworkProxyConfig(old); next.selectedNode = name; next.revision = (old.revision ?? 0) + 1;
+      'plugins.select', { pluginId: 'network-proxy', node: name, proxyRevision: old.revision }));
+    const next = copyNetworkProxyConfig(old); next.selectedNode = name;
+    next.revision = target === 'local' ? (old.revision ?? 0) + 1 : status.proxyRevision;
     try { await this.store.save(target, next); }
     catch (_) {
-      if (previous) {
-        if (target === 'local') await this.native.select(previous);
-        else await this.remote.request(this.host(target), 'plugins.select', { pluginId: 'network-proxy', node: previous });
+      if (target === 'local' && previous) await this.native.select(previous);
+      else if (target !== 'local') {
+        this.publish(target, status); throw new Error(localized($r('app.string.settings_proxy_cache_save_failed')));
       }
       throw new Error(localized($r('app.string.settings_core_could_not_save_connection_selection_try_again_114')));
     }

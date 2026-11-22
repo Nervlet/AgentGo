@@ -1,6 +1,6 @@
 import { DeviceMcpServer, DeviceMcpDraft, DeviceMcpSecrets } from '../mcp/DeviceMcpModels';
 import { ApplicationJobOutput } from '../application/ApplicationJobModels';
-import { NetworkProxyConfig } from '../network/NetworkProxyModels';
+import { NetworkProxyPatch } from '../network/NetworkProxyModels';
 import { CuratedPluginConfig, CuratedPluginState, CuratedToolDefinition, CuratedToolJob } from '../plugins/CuratedPluginModels';
 export interface AgentImageInput { path: string; mimeType: string; }
 export interface AgentWorkspace {
@@ -21,10 +21,13 @@ export interface AgentModelConfig {
   region?: string; azureDeployment?: string; azureApiVersion?: string;
   cloudflareAccountId?: string; cloudflareGatewayId?: string;
 }
-export interface AgentModel { provider: string; modelId: string; baseUrl?: string; thinkingLevel?: string; fastMode?: boolean; config?: AgentModelConfig; }
+export interface AgentModel {
+  provider: string; modelId: string; accountSubject?: string; baseUrl?: string;
+  thinkingLevel?: string; fastMode?: boolean; config?: AgentModelConfig;
+}
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
-  recoverySeq?: number;
+  recoverySeq?: number; modelRevision?: number; proxyRevision?: number;
   workspaceMode?: 'worktree' | 'current'; autoMerge?: boolean; ignoreText?: string; files?: string[];
   turnId?: string; path?: string;
   mcpDraft?: DeviceMcpDraft; mcpServerId?: string;
@@ -36,7 +39,7 @@ export interface AgentParams {
   requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
   sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
-  pluginId?: string; config?: NetworkProxyConfig; node?: string;
+  pluginId?: string; config?: NetworkProxyPatch; node?: string;
   curatedConfig?: CuratedPluginConfig; toolName?: string; argumentsJson?: string; leaseActive?: boolean;
 }
 export interface AgentError { code: string; message: string; }
@@ -79,6 +82,7 @@ export interface AgentNavigation {
 export interface AgentDetail { detailRef: string; field: string; text: string; nextOffset: number; hasMore: boolean; diff?: AgentToolDiff; mimeType?: string; }
 export interface AgentSnapshot {
   workspace?: AgentWorkspace;
+  model?: AgentModel; modelRevision?: number; activeModel?: AgentModel;
   sessionId: string; cwd: string; projectId: string; title: string; titleRevision?: number; status: string;
   activeRunId: string | null; latestSeq: number; updatedAt: string;
   history?: AgentHistory; messages: AgentMessage[]; lastError?: AgentError; queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
@@ -92,6 +96,7 @@ export interface AgentSessionSummary { sessionId: string; title: string; activeR
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
+  proxyRevision?: number; mode?: string; hasSubscriptionUrl?: boolean; hasSubscriptionContent?: boolean;
   runtimeUpdate?: AgentRuntimeUpdateStatus; sessions?: AgentSessionSummary[];
   workspaceInfo?: AgentWorkspaceInfo; gitPreview?: AgentGitPreview;
   changes?: AgentTurnChanges;
@@ -111,7 +116,7 @@ export interface AgentResult {
 export interface AgentEventData {
   workspace?: AgentWorkspace; cwd?: string; workspaceMode?: 'worktree' | 'current';
   replaceEntryId?: string;
-  title?: string; titleRevision?: number; messages?: AgentMessage[]; history?: AgentHistory;
+  title?: string; titleRevision?: number; messages?: AgentMessage[]; history?: AgentHistory; modelRevision?: number;
   messageId?: string; delta?: string; text?: string; requestId?: string; prompt?: string; model?: AgentModel;
   contentIndex?: number; contentType?: 'text' | 'thinking'; content?: AgentContentBlock[];
   status?: AgentMessageStatus; error?: string;

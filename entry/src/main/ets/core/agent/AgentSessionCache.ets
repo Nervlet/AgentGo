@@ -105,6 +105,7 @@ export class AgentSessionCache {
     let pending: PendingAgentRun | undefined;
     if (record.pending) pending = { replaceEntryId: record.pending.replaceEntryId, preserveDraft: record.pending.preserveDraft, requestId: record.pending.requestId, prompt: record.pending.prompt, target: record.pending.target,
       accountId: record.pending.accountId, images: this.copyImages(record.pending.images), model: { provider: record.pending.model.provider,
+        accountSubject: record.pending.model.accountSubject,
         modelId: record.pending.model.modelId, thinkingLevel: record.pending.model.thinkingLevel, fastMode: record.pending.model.fastMode, baseUrl: record.pending.model.baseUrl,
         config: normalizeAgentProviderConfig(record.pending.model.provider as AgentProvider, record.pending.model.config) } };
     const control: PendingAgentControl | undefined = record.control ? { requestId: record.control.requestId, kind: record.control.kind,
