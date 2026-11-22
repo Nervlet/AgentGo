@@ -27,7 +27,7 @@ function harness(nextEvent,{eventAfterResume=true}={}){
   close(){this.listener({phase:'closed',message:'closed',fingerprint:'',previousFingerprint:'',keyType:'',generation:1});}
   async send(line){
    const request=JSON.parse(line);let result;
-   if(request.method==='hello')result={protocolVersion:3,version:'0.1.2',runtimeSha256:'a'.repeat(64),sdkReady:true,capabilities:['sessions.resume']};
+   if(request.method==='hello')result={protocolVersion:3,apiVersion:1,version:'0.1.2',runtimeSha256:'a'.repeat(64),sdkReady:true,capabilities:['sessions.resume']};
    else if(request.method==='session.resume')result={snapshot:running()};
    else if(request.method==='session.subscribe')result={snapshot:running(),replayed:0};
    else throw Error('Unexpected RPC method: '+request.method);
@@ -38,7 +38,7 @@ function harness(nextEvent,{eventAfterResume=true}={}){
    queueMicrotask(()=>this.onData(packet));
   }
  }
- class Bootstrap{async cached(){return undefined;}remember(){}async prepare(){return {version:'0.1.2',sha256:'a'.repeat(64),command:'fixture-bridge'};}}
+ class Bootstrap{async cached(){return undefined;}async discover(){return undefined;}remember(){}async prepare(){return {version:'0.1.2',sha256:'a'.repeat(64),command:'fixture-bridge'};}}
  const {AgentRuntime}=loadEts('entry/src/main/ets/core/agent/AgentRuntime.ets',{
  '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
  '../network/NetworkProxyRemote':{NetworkProxyRemote:class{}},

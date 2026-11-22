@@ -79,7 +79,7 @@ test('installation script locks publication and cleans only attempt-owned tempor
   const script=remoteInstallScript(dest,archive,stage,target.sha256,'0.1.0');
   const parsed=spawnSync('/bin/sh',['-n'],{input:script,encoding:'utf8'});assert.equal(parsed.status,0,parsed.stderr);
   assert.match(script,/install-lock/);assert.match(script,/trap .* EXIT/);assert.match(script,/exit 75/);
-  assert.ok(script.indexOf('actualVersion=')<script.indexOf("/.ready"));assert.ok(script.indexOf('actualVersion=')<script.indexOf('if ! mv '));
+  assert.ok(script.indexOf('actualVersion=')<script.indexOf(' > '+remoteShellQuote(stage+'/.ready')));assert.ok(script.indexOf('actualVersion=')<script.indexOf('if ! mv '));
   assert.ok(!script.includes('rm -rf '+remoteShellQuote(dest)+';'));assert.ok(script.includes('if ! mv '+remoteShellQuote(stage)+' '+remoteShellQuote(dest)));
 });
 test('missing runtime or invalid manifest fails before opening an SSH channel',async()=>{
@@ -173,7 +173,7 @@ test('current release invalidates older runtime caches and returns the new hello
  for (const legacyVersion of ['0.1.5','0.1.6','0.1.8','0.1.24','0.1.25','0.1.32','0.1.34']) {
   const cache=cacheHarness(cachedRecord({version:legacyVersion}));
   const h=harness([{stdout:probe},{stdout:target.sha256}],{cache,manifest:{...manifest,version:REMOTE_VERSION}});
-  assert.equal(REMOTE_VERSION,'0.1.36');
+  assert.equal(REMOTE_VERSION,'0.1.39');
   assert.equal(await h.bootstrap.cached(host),undefined);
   assert.equal(h.calls.length,0);
   const prepared=await h.bootstrap.prepare(host);
@@ -343,6 +343,61 @@ test('probe rejects old macOS, old kernels, musl, old glibc and missing archive 
  for(const libc of ['musl','unknown','glibc 2.17'])
   assert.throws(()=>parseRemoteProbe(linux(libc)),{message:zh('agent_unsupported_linux_libc',libc)});
  assert.throws(()=>parseRemoteProbe(linux('glibc 2.36','xz sha256sum')),{message:zh('agent_remote_missing_tools','xz, sha256sum')});
+});
+test('discovery selects a verified installed bridge without opening or transferring any bundled archive', async () => {
+ const listing='AGENTGO_DISCOVERY_V1\n0.0.9-darwin-arm64-'+ 'b'.repeat(12)+'\n'+'b'.repeat(64)+'\n';
+ const h=harness([{stdout:probe},{stdout:listing}]);const result=await h.bootstrap.discover(host);
+ assert.equal(result.probeOnly,true);assert.equal(result.version,manifest.version);assert.equal(result.startCommand,undefined);
+ assert.match(result.command,/ -e /);assert.match(result.command,/0\.0\.9-darwin-arm64/);
+ assert.equal(result.cacheRecord,undefined);assert.equal(h.rawOpens.length,0);assert.equal(h.calls.length,2);
+});
+test('discovery orders releases numerically and can start an installed newer release without staging the older App payload', async () => {
+ const listing='AGENTGO_DISCOVERY_V1\n0.1.9-darwin-arm64-'+ 'b'.repeat(12)+'\n'+'b'.repeat(64)+
+  '\n0.1.10-darwin-arm64-'+ 'c'.repeat(12)+'\n'+'c'.repeat(64)+'\n';
+ const h=harness([{stdout:probe},{stdout:listing}]);const result=await h.bootstrap.discover(host);
+ assert.match(result.command,/0\.1\.10-darwin-arm64/);assert.match(result.startCommand,/cli\.mjs/);
+ assert.equal(h.rawOpens.length,0);assert.equal(h.calls.length,2);
+});
+test('missing installer tools do not block reuse, but preparation still validates them using the same probe', async () => {
+ const missing=probe.replace('\n-\n-\n','\n-\nxz shasum\n');
+ const h=harness([{stdout:missing},{stdout:'AGENTGO_DISCOVERY_V1'}]);
+ assert.equal(await h.bootstrap.discover(host),undefined);
+ await assert.rejects(h.bootstrap.prepare(host),{message:zh('agent_remote_missing_tools','xz, shasum')});
+ assert.equal(h.calls.length,2);assert.equal(h.rawOpens.length,0);
+});
+test('discovery shell treats paths as data, ignores symlinked directories and never runs installed CLI code', async () => {
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'agentgo-discovery-'));
+ try {
+  const base=path.join(root,"cache' $(printf wrong)"),directory=remoteVersionDirectory(base,manifest.version,target);
+  await fs.mkdir(path.join(directory,'bin'),{recursive:true});await fs.mkdir(path.join(directory,'packages/remote/src'),{recursive:true});
+  await fs.writeFile(path.join(directory,'bin/node'),'#!/bin/sh\nexit 66\n',{mode:0o700});
+  await fs.writeFile(path.join(directory,'packages/remote/src/cli.mjs'),'throw new Error("Legacy SDK must not be loaded")');
+  await fs.writeFile(path.join(directory,'.ready'),target.sha256);
+  await fs.symlink(directory,path.join(base,'versions','9.0.0-darwin-arm64-'+ 'b'.repeat(12)),'dir');
+  const result=spawnSync('/bin/sh',['-c',api.remoteDiscoveryScript(base,target.platform)],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);assert.equal(api.parseRemoteDiscovery(result.stdout,target.platform).version,manifest.version);
+  assert.equal(spawnSync('/bin/sh',['-n'],{input:api.remoteExistingBridgeCommand(directory,base,target.sha256),encoding:'utf8'}).status,0);
+ } finally {await fs.rm(root,{recursive:true,force:true});}
+});
+test('read-only Node transport against a missing service never creates daemon data or starts a runtime', async () => {
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'agentgo-probe-only-'));
+ try {
+  const result=spawnSync(process.execPath,['-e',api.EXISTING_REMOTE_BRIDGE,path.join(root,'absent-data')],{encoding:'utf8'});
+  assert.equal(result.status,api.REMOTE_SERVICE_MISSING_EXIT_CODE,result.stderr);
+  assert.equal(result.stderr.trim(),api.REMOTE_SERVICE_MISSING_SENTINEL);assert.deepEqual(await fs.readdir(root),[]);
+ } finally {await fs.rm(root,{recursive:true,force:true});}
+});
+test('concurrent publication waits for the other install lock instead of failing or uploading a second time', async () => {
+ const h=harness([{stdout:probe},{},{},{},{exitCode:75,stderr:'other installer'},{}],{timers:true});
+ const pending=h.bootstrap.prepare(host);for(let i=0;i<150;i++)await Promise.resolve();
+ assert.equal(h.calls.length,5);h.timers.at(-1)();const result=await pending;
+ assert.equal(result.version,manifest.version);assert.equal(h.calls.length,6);assert.equal(h.rawOpens.length,1);
+ assert.equal(h.calls.filter(call=>call.upload).length,1);
+});
+test('cancellation while waiting for another installer cannot publish or remove its lock', async () => {
+ let cancelled=false;const h=harness([{stdout:probe},{},{},{},{exitCode:75}],{timers:true,cancelled:()=>cancelled});
+ const pending=h.bootstrap.prepare(host);for(let i=0;i<150;i++)await Promise.resolve();
+ cancelled=true;h.timers.at(-1)();await assert.rejects(pending,/暂停/);assert.equal(h.calls.length,5);
 });
 test('probe script reports Rosetta shells as Apple silicon and lists missing Linux tools',async()=>{
  const base=await fs.mkdtemp(path.join(os.tmpdir(),'agentgo-probe-'));

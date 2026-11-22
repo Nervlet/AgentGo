@@ -11,8 +11,12 @@ test('missing context and invalid counters never imply zero usage', () => {
 test('queue preserves unresolved and failed messages, hides consumed or cancelled ones', () => {
   const statuses=['sending','unknown','queued','delivered','cancelled','failed','interrupted'];
   assert.deepEqual(Array.from(model.visibleQueue(statuses.map(status=>({status}))),item=>item.status), ['sending','unknown','queued','failed','interrupted']);
-  assert.match(model.queueStatusLabel({status:'unknown'}), /确认/);
-  assert.match(model.queueStatusLabel({status:'interrupted'}), /待核对/);
+  assert.equal(model.queueStatusLabel({status:'unknown'}), '未确认');
+  assert.equal(model.queueStatusLabel({status:'interrupted'}), '已中断');
+  assert.equal(model.queueStatusLabel({status:'queued',mode:'followUp'}), '稍后执行');
+  assert.equal(model.queueStatusLabel({status:'queued',mode:'steer'}), '补充指导');
+  assert.match(model.queueSummary([{status:'interrupted'}]), /未完成 1/);
+  assert.match(model.queueSummary([{status:'failed'},{status:'interrupted'}]), /未完成 2/);
 });
 
 test('context ring clamps its drawing without hiding an over-limit reading', () => {
@@ -40,5 +44,6 @@ test('unknown delivery can be confirmed and cancelled but never directly restore
     const item = { status };
     assert.equal(model.queueCanCancel(item), ['queued', 'unknown'].includes(status));
     assert.equal(model.queueCanRestore(item), ['failed', 'interrupted'].includes(status));
+    assert.equal(model.queueCanDismiss(item), ['failed', 'interrupted'].includes(status));
   }
 });

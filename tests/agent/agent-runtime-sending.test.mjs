@@ -417,6 +417,37 @@ test('queued cancellation uses the entry run ID and refreshes server-authoritati
  await assert.rejects(h.runtime.cancelQueued(task.id,entry.requestId),/已处理/);
 });
 
+for(const status of ['failed','interrupted']) test('dismiss '+status+' from the old run while a newer run keeps executing',async()=>{
+ const entry={...featureQueue(),runId:'old-run',status};
+ const h=harness({capabilities:[...featureCaps,'runs.queue.dismiss'],snapshotPatch:{...activeFeatureSnapshot,queue:[entry]},featureRequest:async(method,params,{snapshot})=>{
+  if(method==='run.queueDismiss'){
+   assert.equal(params.runId,'old-run');assert.equal(params.requestId,entry.requestId);
+   snapshot.queue=[];return {removed:true,requestId:entry.requestId};
+  }
+ }});
+ await h.runtime.connect(task,host);await h.runtime.dismissQueued(task.id,entry.requestId);
+ const view=h.runtime.view(task.id);assert.equal(view.snapshot.activeRunId,activeFeatureSnapshot.activeRunId);
+ assert.equal(view.queue.length,0);assert.equal(h.keyReads(),0);
+ assert.equal(h.calls.some(call=>['run.stop','run.enqueue','run.start','run.queueCancel'].includes(call.method)),false);
+});
+test('dismissal rejects live entries and unsupported runtimes without changing the outbox',async()=>{
+ for(const status of ['queued','delivered','cancelled']){
+  const h=harness({capabilities:[...featureCaps,'runs.queue.dismiss'],snapshotPatch:{...activeFeatureSnapshot,queue:[{...featureQueue(),status}]}});
+  await h.runtime.connect(task,host);await assert.rejects(h.runtime.dismissQueued(task.id,featureQueue().requestId));
+  assert.equal(h.calls.some(call=>call.method==='run.queueDismiss'),false);
+ }
+ const h=harness({capabilities:featureCaps,snapshotPatch:{...activeFeatureSnapshot,queue:[{...featureQueue(),status:'interrupted'}]}});
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.dismissQueued(task.id,featureQueue().requestId),/不支持/);
+ assert.equal(h.calls.some(call=>call.method==='run.queueDismiss'),false);
+});
+test('lost dismissal acknowledgement does not hide the record or replay queued work',async()=>{
+ const entry={...featureQueue(),status:'interrupted'};
+ const h=harness({capabilities:[...featureCaps,'runs.queue.dismiss'],snapshotPatch:{...activeFeatureSnapshot,queue:[entry]},
+  featureRequest:async method=>{if(method==='run.queueDismiss')throw Error('lost ACK');}});
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.dismissQueued(task.id,entry.requestId),/ACK/);
+ assert.equal(h.runtime.view(task.id).queue[0].requestId,entry.requestId);
+ assert.equal(h.calls.filter(call=>call.method==='run.queueDismiss').length,1);assert.equal(h.runtime.view(task.id).busy,false);
+});
 test('feature controls are gated by capabilities, current run, and their original machine',async()=>{
  const old=harness();await old.runtime.connect(task,host);
  await assert.rejects(old.runtime.enqueue(task,host,'steer'),/不支持/);

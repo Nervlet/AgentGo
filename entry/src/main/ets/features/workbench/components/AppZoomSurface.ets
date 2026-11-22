@@ -19,6 +19,7 @@ export struct AppZoomSurface {
   @BuilderParam content: () => void;
   onViewportChanged: (width: number, height: number) => void = (_width: number, _height: number): void => {};
   @Prop @Watch('onEnabledChanged') scalingEnabled: boolean = true;
+  @StorageProp('imagePreviewActive') @Watch('onEnabledChanged') private imagePreviewActive: boolean = false;
   @StorageProp('workbenchForeground') @Watch('onForegroundChanged') private foreground: boolean = true;
   @StorageProp('appZoomPercent') @Watch('onZoomChanged') private zoomPercent: number = 100;
   @StorageProp('appZoomAvailable') private available: boolean = false;
@@ -60,7 +61,7 @@ export struct AppZoomSurface {
     });
   }
   private onForegroundChanged(): void { if (!this.foreground) this.finishPinch(); }
-  private onEnabledChanged(): void { if (!this.scalingEnabled) this.finishPinch(); }
+  private onEnabledChanged(): void { if (!this.scalingEnabled || this.imagePreviewActive) this.finishPinch(); }
   private onZoomChanged(): void {
     // An external zoom change wins over a pending gesture. Our own previews keep it alive.
     if (this.applying || this.zoomPercent === this.previewPercent) return;
@@ -79,7 +80,7 @@ export struct AppZoomSurface {
   }
 
   private handleKey(event: KeyEvent): boolean {
-    if (!this.active || !this.scalingEnabled || !this.foreground || !this.available) return false;
+    if (!this.active || !this.scalingEnabled || this.imagePreviewActive || !this.foreground || !this.available) return false;
     const action = this.zoomKeyAction(event);
     if (!action) return false;
     if (event.type === KeyType.Down) this.zoomFromKeyboard(action);
@@ -87,7 +88,7 @@ export struct AppZoomSurface {
   }
 
   private zoomFromKeyboard(action: string): void {
-    if (!this.active || !this.scalingEnabled || !this.foreground || !this.available) return;
+    if (!this.active || !this.scalingEnabled || this.imagePreviewActive || !this.foreground || !this.available) return;
     this.finishPinch();
     const current = AppZoomRuntime.percent();
     this.previewPercent = action === 'reset' ? 100 :
@@ -97,7 +98,7 @@ export struct AppZoomSurface {
 
   private handleTouch(event: TouchEvent): void {
     if (event.type === TouchType.Cancel) { this.finishPinch(); this.touch.reset(); return; }
-    if (!this.active || !this.scalingEnabled || !this.foreground || !this.available) { this.finishPinch(); return; }
+    if (!this.active || !this.scalingEnabled || this.imagePreviewActive || !this.foreground || !this.available) { this.finishPinch(); return; }
     if (event.type === TouchType.Down && event.touches.every((point: TouchObject): boolean =>
       event.changedTouches.some((changed: TouchObject): boolean => changed.id === point.id))) {
       this.gestureDensity = this.getUIContext().vp2px(1);

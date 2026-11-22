@@ -89,7 +89,7 @@ test('nested subscription fields cannot load files, executable plugins or altern
 
 test('daemon accepts JSON-expanded subscription frames while enforcing the decoded 512 KiB limit',async t=>{
   const {directory}=await fixture(t);const daemon=await startDaemon({dataDir:path.join(directory,'large-frame')});t.after(()=>daemon.close());
-  const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:3});
+  const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:3,apiVersion:1});
   const payload=content+'#'+ '\\'.repeat(512*1024-Buffer.byteLength(content)-1);
   assert.equal(Buffer.byteLength(payload),512*1024);
   const params={pluginId:'network-proxy',config:{enabled:false,subscriptionContent:payload,subscriptionUrl:'https://subscription.invalid/'+ 'a'.repeat(1024)}};
@@ -184,7 +184,7 @@ test('daemon RPC applies proxy before credential validation and workers; active 
   class Child extends EventEmitter{send(){}kill(){this.emit('exit',0);}}
   const target=http.createServer((_req,res)=>res.end('credential-through-proxy'));await new Promise(r=>target.listen(0,'127.0.0.1',r));t.after(()=>new Promise(r=>target.close(r)));
   const daemon=await startDaemon({dataDir:path.join(directory,'daemon'),pluginOptions:{executable},check:async(_params,fetchImpl)=>{checked=await(await fetchImpl(`http://credential.invalid:${target.address().port}/models`)).text()==='credential-through-proxy';return {valid:checked};},runOptions:{sdkReady:()=>true,workerFactory:env=>{capturedEnv=env;child=new Child();return child;}}});t.after(()=>daemon.close());
-  const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:3});
+  const client=await rpc(daemon.paths.socket);t.after(()=>client.socket.destroy());await client.call('hello',{protocolVersion:3,apiVersion:1});
   assert.equal((await client.call('plugins.status',{pluginId:'network-proxy'})).enabled,false);
   await client.call('plugins.configure',{pluginId:'network-proxy',config:{enabled:true,subscriptionContent:content}});
   assert.equal((await client.call('credentials.check',{})).valid,true);assert.equal(checked,true);

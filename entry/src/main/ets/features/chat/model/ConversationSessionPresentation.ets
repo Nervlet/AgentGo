@@ -39,6 +39,7 @@ export function visibleQueue(queue: AgentQueuedMessage[]): AgentQueuedMessage[] 
 export function queueSummary(queue: AgentQueuedMessage[]): string {
   const rows = visibleQueue(queue);
   if (!rows.length) return localized($r('app.string.chat_no_queued_messages'));
+  if (rows.every((item: AgentQueuedMessage) => queueCanDismiss(item))) return localized($r('app.string.chat_queue_review_count'), rows.length);
   const unsettled = rows.some((item: AgentQueuedMessage) => item.status !== 'queued');
   const label = unsettled ? localized($r('app.string.chat_pending')) : rows.every((item: AgentQueuedMessage) => item.mode === 'followUp') ? localized($r('app.string.chat_queue')) :
     rows.every((item: AgentQueuedMessage) => item.mode === 'steer') ? localized($r('app.string.chat_steer')) : localized($r('app.string.chat_queued'));
@@ -49,13 +50,16 @@ export function queuePreview(queue: AgentQueuedMessage[]): string {
 }
 export function queueStatusLabel(item: AgentQueuedMessage): string {
   if (item.status === 'sending') return localized($r('app.string.chat_submitting'));
-  if (item.status === 'unknown') return localized($r('app.string.chat_waiting_to_reconnect_and_confirm'));
+  if (item.status === 'unknown') return localized($r('app.string.chat_queue_unconfirmed'));
   if (item.status === 'failed') return localized($r('app.string.chat_not_sent'));
-  if (item.status === 'interrupted') return localized($r('app.string.chat_task_interrupted_check_results'));
-  return item.mode === 'steer' ? localized($r('app.string.chat_steering_waiting_for_this_response')) : localized($r('app.string.chat_queued_waiting_for_the_current_task'));
+  if (item.status === 'interrupted') return localized($r('app.string.chat_queue_interrupted'));
+  return item.mode === 'steer' ? localized($r('app.string.chat_queue_guidance')) : localized($r('app.string.chat_queue_follow_up'));
 }
 export function queueCanCancel(item: AgentQueuedMessage): boolean {
   return item.status === 'queued' || item.status === 'unknown';
+}
+export function queueCanDismiss(item: AgentQueuedMessage): boolean {
+  return item.status === 'failed' || item.status === 'interrupted';
 }
 export function queueCanRestore(item: AgentQueuedMessage): boolean {
   return item.status === 'failed' || item.status === 'interrupted';

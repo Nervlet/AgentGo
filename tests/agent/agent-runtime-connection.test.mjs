@@ -16,39 +16,115 @@ test('model failures stay in the snapshot while transport errors appear separate
   assert.equal(h.runtime.view(task.id).error, 'HTTP 503'); assert.equal(h.runtime.view(task.id).connectionError, '');
 });
 
-test('same-version daemon with a different archive digest is replaced before attaching or remembering it', async () => {
-  let hellos = 0;
-  const h = harness({ cachedInstallation: true, featureRequest(method) {
-    if (method === 'hello') return { protocolVersion: 3, version: '0.1.2', runtimeSha256: ++hellos === 1 ? 'b'.repeat(64) : runtimeHash, capabilities: ['sessions.resume'] };
-  } });
-  await h.runtime.connect(task, host);
-  assert.equal(hellos, 2); assert.equal(h.bridgeOpens(), 2);
-  const methods = h.calls.map(call => call.method);
-  assert.equal(methods.filter(method => method === 'server.shutdownIfIdle').length, 1);
-  assert.ok(methods.indexOf('server.shutdownIfIdle') < methods.indexOf('session.resume'));
-  assert.equal(h.remembered.length, 1); assert.equal(h.remembered[0].installation.sha256, runtimeHash);
+test('an idle peer handover reconnects once and restores history without replaying a model request', async () => {
+  const h = harness({ cachedInstallation: true }); const configured = { ...host, credentialId: 'saved' };
+  await h.runtime.connect(task, configured); const before = normalize(h.runtime.view(task.id).snapshot);
+  h.closed('Runtime handover'); assert.deepEqual(normalize(h.runtime.view(task.id).snapshot), before);
+  await new Promise(resolve => setTimeout(resolve, 650));
   assert.equal(h.runtime.view(task.id).connected, true);
+  assert.equal(h.calls.filter(call => call.method === 'session.resume').length, 2);
+  assert.equal(h.calls.some(call => call.method === 'run.start' || call.method === 'server.shutdownIfIdle'), false);
+  assert.equal(h.prepareCount(), 0);
 });
 
-test('a busy daemon with the wrong digest is left running and never recorded as the current build', async () => {
-  const h = harness({ featureRequest(method) {
-    if (method === 'hello') return { protocolVersion: 3, version: '0.1.2', runtimeSha256: 'b'.repeat(64), capabilities: ['sessions.resume'] };
-    if (method === 'server.shutdownIfIdle') throw new AgentRemoteError('UPGRADE_BUSY', '远端有运行中的任务，空闲后再更新');
+test('scheduled peer reconnect cannot override explicit disconnect or an App background transition', async () => {
+  for (const cancel of [h => h.runtime.disconnect(task.id), h => h.foreground(false)]) {
+    const h = harness({ cachedInstallation: true }); await h.runtime.connect(task, { ...host, credentialId: 'saved' });
+    h.closed('Runtime handover'); cancel(h); await new Promise(resolve => setTimeout(resolve, 650));
+    assert.equal(h.runtime.view(task.id).connected, false);
+    assert.equal(h.calls.filter(call => call.method === 'hello').length, 1);
+  }
+});
+
+test('identical and compatible newer daemons are reused without uploading or downgrading them', async () => {
+  for (const version of ['0.1.2', '0.1.99']) {
+    const h = harness({ cachedInstallation: true, featureRequest(method, params) {
+      if (method === 'hello') {
+        assert.equal(params.apiVersion, 1);
+        return { protocolVersion: 3, apiVersion: 1, version, runtimeSha256: version === '0.1.2' ? runtimeHash : 'b'.repeat(64), capabilities: ['sessions.resume'] };
+      }
+    } });
+    await h.runtime.connect(task, host);
+    assert.equal(h.bridgeOpens(), 1);
+    assert.deepEqual(h.calls.map(call => call.method), ['hello', 'session.resume']);
+    assert.equal(h.remembered.length, 1); assert.equal(h.remembered[0].installation.sha256, runtimeHash);
+    assert.equal(h.runtime.view(task.id).connected, true);
+  }
+});
+
+test('an older compatible runtime restores the active run and its stop control without waiting for the background update', async () => {
+  const h = harness({ cachedInstallation: true, snapshotPatch: { status: 'running', activeRunId: 'live-run' },
+    capabilities: ['sessions.resume', 'runs.stop'], featureRequest(method) {
+      if (method === 'hello') return { protocolVersion: 3, apiVersion: 1, version: '0.1.1', runtimeSha256: 'b'.repeat(64),
+        capabilities: ['sessions.resume', 'runs.stop'], pid: 42 };
+    } });
+  await h.runtime.connect(task, { ...host, credentialId: 'saved' });
+  assert.equal(h.runtime.view(task.id).connected, true); assert.equal(h.runtime.view(task.id).busy, false);
+  assert.equal(h.runtime.view(task.id).remoteSetup, false); assert.equal(h.runtime.view(task.id).snapshot.activeRunId, 'live-run');
+  assert.equal(h.updateRequests.length, 1); assert.equal(h.prepareCount(), 0);
+  await h.runtime.stop(task.id);
+  assert.equal(h.calls.filter(call => call.method === 'run.stop').length, 1);
+  assert.equal(h.calls.some(call => call.method === 'server.shutdownIfIdle' || call.method === 'run.start'), false);
+});
+
+test('unknown or incompatible application APIs fail before session mutation and never ask the existing service to stop', async () => {
+  for (const apiVersion of [undefined, 0, 2, '1']) {
+    const h = harness({ featureRequest(method) {
+      if (method === 'hello') return { protocolVersion: 3, apiVersion, version: '0.1.2', runtimeSha256: runtimeHash, capabilities: ['sessions.resume'] };
+    } });
+    await assert.rejects(h.runtime.connect(task, host), error => error.message === zh('agent_remote_api_incompatible'));
+    assert.equal(h.bridgeOpens(), 1); assert.equal(h.remembered.length, 0);
+    assert.deepEqual(h.calls.map(call => call.method), ['hello']);
+    assert.equal(h.runtime.view(task.id).connected, false);
+  }
+});
+
+test('an API mismatch allows metadata inspection but never session access, upload or downgrade', async () => {
+  const h = harness({ cachedInstallation: true, featureRequest(method, params) {
+    if (method !== 'hello') throw Error('Unexpected data operation');
+    if (!params.inspect) throw new AgentRemoteError('CLIENT_API_MISMATCH', 'API mismatch');
+    return { protocolVersion: 3, apiVersion: 2, inspectionOnly: true, version: '0.2.0', runtimeSha256: 'b'.repeat(64),
+      capabilities: ['sessions.resume', 'maintenance.idle'], pid: 100 };
   } });
-  await assert.rejects(h.runtime.connect(task, host), /空闲后再更新/);
+  await assert.rejects(h.runtime.connect(task, host), error => error.message === zh('agent_remote_api_incompatible'));
+  assert.deepEqual(h.calls.map(call => call.method), ['hello', 'hello']);
+  assert.equal(h.calls[1].params.inspect, true); assert.equal(h.prepareCount(), 0); assert.equal(h.remembered.length, 0);
+});
+
+test('cached compatibility errors are resolved again after a language change', async () => {
+  const locale = { language: 'zh-CN' };
+  const h = harness({ locale, cachedInstallation: true, featureRequest(method) {
+    if (method === 'hello') return { protocolVersion: 3, version: '0.1.2', runtimeSha256: runtimeHash, capabilities: ['sessions.resume'] };
+  } });
+  await assert.rejects(h.runtime.connect(task, host));
+  assert.equal(h.runtime.view(task.id).connectionError, zh('agent_remote_api_incompatible'));
+  locale.language = 'en-US';
+  assert.match(h.runtime.view(task.id).connectionError, /incompatible with the running remote Agent API/);
+  assert.equal(h.calls.some(call => call.method === 'server.shutdownIfIdle'), false);
+});
+
+test('a daemon without archive identity is rejected without a restart loop', async () => {
+  const h = harness({ featureRequest(method) {
+    if (method === 'hello') return { protocolVersion: 3, apiVersion: 1, version: '0.1.2', capabilities: ['sessions.resume'] };
+  } });
+  await assert.rejects(h.runtime.connect(task, host), error => error.message === zh('agent_remote_identity_invalid'));
   assert.equal(h.bridgeOpens(), 1); assert.equal(h.remembered.length, 0);
-  assert.equal(h.calls.some(call => call.method === 'session.resume' || call.method === 'run.stop'), false);
-  assert.equal(h.runtime.view(task.id).connected, false);
+  assert.deepEqual(h.calls.map(call => call.method), ['hello']);
 });
 
-test('a daemon without archive identity cannot pass verification or cause an unbounded restart loop', async () => {
+test('a changed API on a foreground probe cannot stop the service or replay a retained conversation', async () => {
+  let hellos = 0;
   const h = harness({ featureRequest(method) {
-    if (method === 'hello') return { protocolVersion: 3, version: '0.1.2', capabilities: ['sessions.resume'] };
+    if (method === 'hello') return { protocolVersion: 3, apiVersion: ++hellos === 1 ? 1 : 2,
+      version: '0.1.2', runtimeSha256: runtimeHash, capabilities: ['sessions.resume'] };
   } });
-  await assert.rejects(h.runtime.connect(task, host), /升级未完成/);
-  assert.equal(h.bridgeOpens(), 2); assert.equal(h.remembered.length, 0);
-  assert.equal(h.calls.filter(call => call.method === 'server.shutdownIfIdle').length, 1);
-  assert.equal(h.calls.some(call => call.method === 'session.resume'), false);
+  const configured = { ...host, credentialId: 'saved' };
+  await h.runtime.connect(task, configured);
+  const before = normalize(h.runtime.view(task.id).snapshot);
+  await assert.rejects(h.runtime.ensureConnected(task, configured, true), error => error.message === zh('agent_remote_api_incompatible'));
+  assert.deepEqual(normalize(h.runtime.view(task.id).snapshot), before);
+  assert.equal(h.calls.filter(call => call.method === 'session.resume').length, 1);
+  assert.equal(h.calls.some(call => call.method === 'server.shutdownIfIdle' || call.method === 'run.start'), false);
 });
 
 test('event gaps expose uncertainty immediately and clear it only after a current authoritative snapshot', async () => {

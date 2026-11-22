@@ -4,6 +4,7 @@
 
 - Keep changes focused. Reuse existing modules and shared components; do not redesign unrelated screens or restore rejected designs.
 - This project is pre-release. Implement current formats directly; add legacy compatibility or migration code only when explicitly requested.
+- Runtime releases use numeric X.Y.Z independently of App releases and are immutable per platform. For remote source, dependencies or bundled-plugin changes, bump the remote package/lock, daemon VERSION and runtime builder VERSION together. UI-only changes reuse Runtime archives; never publish changed bytes under the same Runtime version.
 - Write all application-authored model prompts, system instructions, tool descriptions, and parameter guidance in English. Keep user-facing UI localized and preserve user-provided content and the user's requested response language.
 - Use [README.md](README.md) for setup and build commands, and [packages/remote/protocol.md](packages/remote/protocol.md) for the remote protocol.
 - For local Dev device iterations, default to `node scripts/deploy-dev.mjs --target <explicit HDC target>`; it uses hot reload for compatible UI edits and falls back to a full baseline. Use `--full` for cold-start/install verification and `--stop` when ending the device work. Keep CI and stable release packaging on the full build pipeline.

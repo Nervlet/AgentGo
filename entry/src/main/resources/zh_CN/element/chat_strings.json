@@ -1,6 +1,62 @@
 {
   "string": [
     {
+      "name": "chat_queue_title",
+      "value": "消息队列"
+    },
+    {
+      "name": "chat_queue_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "chat_queue_remove",
+      "value": "移除"
+    },
+    {
+      "name": "chat_queue_cancel",
+      "value": "取消发送"
+    },
+    {
+      "name": "chat_queue_interrupted",
+      "value": "已中断"
+    },
+    {
+      "name": "chat_queue_unconfirmed",
+      "value": "未确认"
+    },
+    {
+      "name": "chat_queue_guidance",
+      "value": "补充指导"
+    },
+    {
+      "name": "chat_queue_follow_up",
+      "value": "稍后执行"
+    },
+    {
+      "name": "chat_queue_review_count",
+      "value": "未完成 %1$d 条"
+    },
+    {
+      "name": "chat_load_earlier_messages",
+      "value": "加载更早消息"
+    },
+    {
+      "name": "chat_load_later_messages",
+      "value": "加载后续消息"
+    },
+    {
+      "name": "chat_remove_queue_record",
+      "value": "移除第 %1$d 条待处理记录"
+    },
+    {
+      "name": "chat_queue_dismiss_failed",
+      "value": "未能移除，请重试。"
+    },
+    {
+      "name": "chat_queue_dismiss_waiting_update",
+      "value": "远端组件更新完成后可移除这些记录，当前任务不受影响。"
+    },
+    {
       "name": "chat_selected",
       "value": "，已选中"
     },
@@ -1915,6 +1971,22 @@
     {
       "name": "chat_ai_generated_copy",
       "value": "以下内容由 AI 生成\n\n%1$s"
+    },
+    {
+      "name": "image_viewer_zoom_in",
+      "value": "放大图片"
+    },
+    {
+      "name": "image_viewer_zoom_out",
+      "value": "缩小图片"
+    },
+    {
+      "name": "image_viewer_fit",
+      "value": "适应窗口"
+    },
+    {
+      "name": "image_viewer_zoom_percent",
+      "value": "%1$d%%"
     }
   ]
 }

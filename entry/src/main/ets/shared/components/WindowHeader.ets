@@ -7,6 +7,8 @@ export struct WindowHeader {
   @StorageProp('workbenchWindowChrome') @Watch('refreshInset') private chrome: WindowChrome = emptyWindowChrome();
   @BuilderParam content: () => void;
   @Prop contentAlign: FlexAlign = FlexAlign.Start;
+  // Floating action bars must not consume hits in the empty space above a sibling toolbar.
+  @Prop hitTestMode: HitTestMode = HitTestMode.Default;
   @Prop separatorWidth: number = 0;
   @Prop separatorColor: ResourceColor = $r('app.color.divider_color');
   @Prop fillColor: ResourceColor = Color.Transparent;
@@ -31,6 +33,7 @@ export struct WindowHeader {
   build() {
     if (this.chrome.enabled) {
       Row() { this.content() }.width('100%').padding({ right: this.inset })
+        .hitTestBehavior(this.hitTestMode)
         .constraintSize({ minHeight: this.minimumHeight })
         .justifyContent(this.contentAlign)
         .backgroundColor(this.fillColor)
@@ -38,6 +41,7 @@ export struct WindowHeader {
         .onAreaChange((_previous: Area, current: Area): void => this.measure(current))
     } else if (this.separatorWidth > 0) {
       Row() { this.content() }.width('100%').backgroundColor(this.fillColor)
+        .hitTestBehavior(this.hitTestMode)
         .border({ width: { bottom: this.separatorWidth }, color: this.separatorColor })
     } else {
       this.content()

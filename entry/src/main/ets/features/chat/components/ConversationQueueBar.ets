@@ -2,9 +2,11 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { AgentQueuedMessage } from '../../../core/agent/AgentProtocol';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { FormAction } from '../../../shared/components/FormAction';
 import { IconButton } from '../../../shared/components/IconButton';
-import { queueCanCancel, queueCanRestore, queuePreview, queueStatusLabel, queueSummary, sessionPanelNarrow,
+import { StatusChip } from '../../../shared/components/StatusChip';
+import { queueCanCancel, queueCanDismiss, queueCanRestore, queuePreview, queueStatusLabel, queueSummary, sessionPanelNarrow,
   sessionPanelScrollHeight, sessionPanelWidth, visibleQueue } from '../model/ConversationSessionPresentation';
 
 @Component
@@ -14,134 +16,138 @@ export struct ConversationQueueBar {
     this.appLanguageRevision;
     return localized(resource, ...args);
   }
-
   private statusLabel(item: AgentQueuedMessage): string { this.appLanguageRevision; return queueStatusLabel(item); }
-
   private summaryLabel(): string { this.appLanguageRevision; return queueSummary(this.queue); }
 
   @Prop taskId: string = '';
-  @Prop queue: AgentQueuedMessage[] = [];
+  @Prop @Watch('queueChanged') queue: AgentQueuedMessage[] = [];
   @Prop connected: boolean = false;
+  @Prop dismissSupported: boolean = false;
   @Prop busy: boolean = false;
   @Prop availableWidth: number = 340;
   @Prop availableHeight: number = 600;
   @StorageProp('appAccentColor') private accent: string = '#4B78E6';
   @StorageProp('appAccentBackground') private accentBackground: string = '#EAF0FF';
   @State private opened: boolean = false;
+  @State private dismissingId: string = '';
+  @State private dismissErrorId: string = '';
+  private focusAfterClose: boolean = false;
   private queueScroller: Scroller = new Scroller();
   onCancel: (requestId: string) => void = () => {};
+  onDismiss: (requestId: string) => Promise<void> = async () => {};
   onSteer: (requestId: string) => void = () => {};
   onRestore: (entry: AgentQueuedMessage) => void = () => {};
+  onFocusComposer: () => void = () => {};
 
   private rows(): AgentQueuedMessage[] { return visibleQueue(this.queue); }
   private steerable(): AgentQueuedMessage | undefined {
     return this.rows().find((item: AgentQueuedMessage) => item.status === 'queued' && item.mode === 'followUp');
   }
   private narrow(): boolean { return sessionPanelNarrow(this.availableWidth); }
-  private cancelEnabled(): boolean { return this.connected && !this.busy; }
+  private cancelEnabled(): boolean { return this.connected && !this.busy && !this.dismissingId; }
+  private queueChanged(): void {
+    if (this.rows().length === 0) this.opened = false;
+    if (!this.rows().some((item: AgentQueuedMessage) => item.requestId === this.dismissErrorId)) this.dismissErrorId = '';
+  }
+  private async dismissEntry(requestId: string): Promise<void> {
+    if (!this.dismissSupported || !this.cancelEnabled()) return;
+    this.dismissingId = requestId; this.dismissErrorId = '';
+    try { await this.onDismiss(requestId); }
+    catch (_) { this.dismissErrorId = requestId; }
+    finally { this.dismissingId = ''; }
+  }
+  private editEntry(item: AgentQueuedMessage): void {
+    this.onRestore(item);
+    this.focusAfterClose = true;
+    this.opened = false;
+  }
+  private sheetClosed(): void {
+    if (this.focusAfterClose) { this.focusAfterClose = false; this.onFocusComposer(); }
+  }
+
   @Builder private queueItem(item: AgentQueuedMessage, index: number) {
-    Column({ space: 6 }) {
-      Row({ space: 6 }) {
-        WorkbenchIcon({ name: item.mode === 'steer' ? 'return' : 'history', iconSize: 13, color: this.accent })
-        Text(String(index + 1) + '. ' + this.statusLabel(item)).fontSize(ComponentMetrics.typeCaption).fontColor(this.accent).layoutWeight(1)
-      }.width('100%')
-      Row({ space: 4 }) {
-        Text(item.prompt).fontSize(13).lineHeight(20).maxLines(6).textOverflow({ overflow: TextOverflow.Ellipsis })
-          .fontColor($r('app.color.text_primary')).layoutWeight(1).copyOption(CopyOptions.InApp)
-        if (item.status === 'queued') {
-          IconButton({ buttonId: 'queue-cancel-' + item.requestId, icon: 'close', available: this.cancelEnabled(),
-            label: this.localized($r('app.string.chat_cancel_queue_item'), index + 1),
-            onAction: () => this.onCancel(item.requestId) })
-        }
-      }.width('100%').alignItems(VerticalAlign.Top)
-      if (item.status === 'unknown') {
-        Text($r('app.string.chat_after_reconnecting_confirm_whether_the_message_was_received_befor')).fontSize(ComponentMetrics.typeCaption).lineHeight(17)
-          .fontColor($r('app.color.text_secondary')).width('100%')
-      }
-      if (item.status === 'interrupted') {
-        Text($r('app.string.chat_some_actions_may_have_run_check_the_results_before_sending_again')).fontSize(ComponentMetrics.typeCaption).lineHeight(17)
-          .fontColor($r('app.color.text_secondary')).width('100%')
-      }
-      if (item.error) {
-        Text(item.error).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.error_color')).width('100%')
-      }
-      if ((queueCanCancel(item) && item.status === 'unknown') || queueCanRestore(item)) {
+    Column({ space: ComponentMetrics.spaceSm }) {
+      Text(item.prompt).id('queue-message-' + item.requestId)
+        .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
+        .fontColor($r('app.color.text_primary')).width('100%').copyOption(CopyOptions.InApp)
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+        StatusChip({ label: this.statusLabel(item), tone: item.status === 'failed' ? 'error' : 'neutral' })
         Row({ space: ComponentMetrics.spaceLg }) {
-          Blank()
-          if (item.status === 'unknown') {
-            FormAction({ label: this.localized($r('app.string.chat_confirm_cancellation')), quiet: true,
+          if (queueCanCancel(item)) {
+            FormAction({ actionId: 'queue-cancel-' + item.requestId,
+              label: this.localized($r('app.string.chat_queue_cancel')), quiet: true,
+              accessibilityLabel: this.localized($r('app.string.chat_cancel_queue_item'), index + 1),
               available: this.cancelEnabled(), onAction: () => this.onCancel(item.requestId) })
           }
-          if (queueCanRestore(item)) {
-            FormAction({ label: item.status === 'interrupted' ? this.localized($r('app.string.chat_copy_to_composer')) : this.localized($r('app.string.chat_move_to_composer')),
-              quiet: true, onAction: () => { this.onRestore(item); this.opened = false; } })
+          if (queueCanDismiss(item)) {
+            FormAction({ actionId: 'queue-dismiss-' + item.requestId, label: this.localized($r('app.string.chat_queue_remove')), quiet: true,
+              accessibilityLabel: this.localized($r('app.string.chat_remove_queue_record'), index + 1),
+              available: this.dismissSupported && this.cancelEnabled(), busy: this.dismissingId === item.requestId,
+              onAction: () => { this.dismissEntry(item.requestId); } })
           }
-        }.width('100%')
+          if (queueCanRestore(item)) {
+            FormAction({ actionId: 'queue-edit-' + item.requestId, label: this.localized($r('app.string.chat_queue_edit')), icon: 'edit',
+              available: !this.busy && !this.dismissingId, onAction: () => this.editEntry(item) })
+          }
+        }
+      }.width('100%')
+      if (this.dismissErrorId === item.requestId) {
+        FormFeedback({ message: this.localized($r('app.string.chat_queue_dismiss_failed')), error: true })
       }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 13, bottom: 12 })
+    }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: ComponentMetrics.spaceLg, bottom: ComponentMetrics.spaceLg })
   }
   @Builder private details() {
     Column() {
-      if (this.narrow()) {
-        Row().width(30).height(3).borderRadius(2).backgroundColor($r('app.color.divider_color')).margin({ top: 9, bottom: 2 })
-      }
-      Row() {
-        Text($r('app.string.chat_queued_messages')).fontSize(16).fontWeight(FontWeight.Medium).layoutWeight(1).fontColor($r('app.color.text_primary'))
-        if (this.rows().length > 0) {
-          Text(String(this.rows().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).margin({ right: 4 })
-        }
-        IconButton({ icon: 'close', label: this.localized($r('app.string.chat_close_queued_messages')),
+      Row({ space: ComponentMetrics.spaceSm }) {
+        Text($r('app.string.chat_queue_title')).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary'))
+        Text(String(this.rows().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+        Blank()
+        IconButton({ buttonId: 'queue-sheet-close', icon: 'close', label: this.localized($r('app.string.chat_close_queued_messages')),
           onAction: () => { this.opened = false; } })
-      }.width('100%').margin({ top: this.narrow() ? 0 : 4 })
-      Text($r('app.string.chat_steering_messages_run_after_this_response_queued_messages_wait_un'))
-        .fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted')).width('100%').margin({ bottom: 3 })
+      }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       Scroll(this.queueScroller) {
         Column() {
-          if (this.rows().length === 0) {
-            Text($r('app.string.chat_no_queued_messages')).fontSize(13).fontColor($r('app.color.text_secondary')).width('100%')
-              .padding({ top: 26, bottom: 26 }).textAlign(TextAlign.Center)
-          }
           ForEach(this.rows(), (item: AgentQueuedMessage, index: number) => {
             this.queueItem(item, index)
             if (index < this.rows().length - 1) Divider().color($r('app.color.divider_color'))
-          }, (item: AgentQueuedMessage) => item.requestId + ':' + item.status + ':' + (item.error ?? ''))
+          }, (item: AgentQueuedMessage) => item.requestId + ':' + item.status)
         }.width('100%').alignItems(HorizontalAlign.Start)
-      }.width('100%').constraintSize({ maxHeight: sessionPanelScrollHeight(this.availableHeight, 180) }).scrollBar(BarState.Auto)
-    }.width('100%').padding({ left: 20, right: 16, bottom: 16 }).backgroundColor($r('app.color.panel_background'))
+      }.width('100%').constraintSize({ maxHeight: sessionPanelScrollHeight(this.availableHeight, 100) }).scrollBar(BarState.Auto)
+    }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceSm })
+      .backgroundColor($r('app.color.panel_background'))
   }
   build() {
     Column() {
       if (this.rows().length > 0) {
         Row({ space: 0 }) {
           Button({ type: ButtonType.Normal, stateEffect: false }) {
-            Row({ space: 7 }) {
-              WorkbenchIcon({ name: 'history', iconSize: 15, color: this.accent })
+            Row({ space: ComponentMetrics.spaceSm }) {
+              WorkbenchIcon({ name: 'history', iconSize: ComponentMetrics.iconInline, color: this.accent })
               Text(this.summaryLabel()).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor(this.accent).maxLines(1)
               Text(queuePreview(this.queue)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-              WorkbenchIcon({ name: 'chevron-right', iconSize: 14, color: this.accent })
+              WorkbenchIcon({ name: 'chevron-right', iconSize: ComponentMetrics.iconInline, color: this.accent })
             }.width('100%')
-          }.id('conversation-queue').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 10, right: 8 })
-            .backgroundColor(Color.Transparent)
+          }.id('conversation-queue').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
+            .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceSm }).backgroundColor(Color.Transparent)
             .accessibilityText(this.localized($r('app.string.chat_queue_accessibility'), this.summaryLabel(), queuePreview(this.queue)))
             .onClick(() => this.opened = true)
           if (this.steerable()) {
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Text(this.localized($r('app.string.chat_steer'))).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor(this.accent)
-            }.id('conversation-queue-steer').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 8, right: 10 })
-              .backgroundColor(Color.Transparent).enabled(this.connected).borderRadius(ComponentMetrics.controlRadius)
-              .accessibilityText(this.localized($r('app.string.chat_steer')))
-              .onClick(() => { const item = this.steerable(); if (item) this.onSteer(item.requestId); })
+            FormAction({ actionId: 'conversation-queue-steer', label: this.localized($r('app.string.chat_steer')), quiet: true,
+              available: this.connected && !this.busy, onAction: () => { const item = this.steerable(); if (item) this.onSteer(item.requestId); } })
+              .margin({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceMd })
           }
         }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).backgroundColor(this.accentBackground)
-          .borderRadius({ topLeft: 11, topRight: 11, bottomLeft: 4, bottomRight: 4 })
+          .borderRadius(ComponentMetrics.controlRadius)
       }
     }.width('100%')
       .bindSheet(this.opened, this.details, {
         preferType: this.narrow() ? SheetType.BOTTOM : SheetType.POPUP,
         width: sessionPanelWidth(this.availableWidth), height: SheetSize.FIT_CONTENT,
-        showClose: false, dragBar: false, backgroundColor: $r('app.color.panel_background'),
+        showClose: false, dragBar: this.narrow(), backgroundColor: $r('app.color.panel_background'),
         enableOutsideInteractive: false, maskColor: '#30000000',
+        onDisappear: () => this.sheetClosed(),
         onWillDismiss: (action: DismissSheetAction) => { this.opened = false; action.dismiss(); }
       })
   }

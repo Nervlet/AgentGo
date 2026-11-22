@@ -63,6 +63,19 @@ test('real workbench routing keeps new-chat context, ignores repeats and does no
   assert.equal(press(h.index, K.KEYCODE_N, ['Ctrl']), false);
 });
 
+test('an image modal keeps workbench shortcuts from navigating or touching session drafts and SSH', () => {
+  const h = harness(); h.open(fixture());
+  h.index.task().draft = 'Keep this draft';
+  const selected = h.index.selectedTaskId;
+  const before = JSON.stringify(h.index.snapshot());
+  h.index.imagePreviewActive = true;
+  for (const [code, modifiers] of [[K.KEYCODE_N, ['Ctrl']], [K.KEYCODE_COMMA, ['Ctrl']], [K.KEYCODE_ESCAPE, []]]) {
+    assert.equal(press(h.index, code, modifiers), false);
+  }
+  assert.equal(h.index.selectedTaskId, selected); assert.equal(JSON.stringify(h.index.snapshot()), before);
+  assert.equal(h.calls.closes.length, 0); assert.equal(h.calls.disconnects.length, 0); assert.equal(h.calls.agentSends.length, 0);
+});
+
 test('Escape closes quick switch without sending input or changing the selected session', () => {
   const h = harness(); h.open(fixture());
   const selected = h.index.selectedTaskId;

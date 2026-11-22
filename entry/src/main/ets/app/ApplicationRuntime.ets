@@ -18,6 +18,7 @@ import { attachmentTarget } from '../core/workspace/TaskAttachment';
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { DeviceMcpRuntime } from '../core/mcp/DeviceMcpRuntime';
 import { McpService } from '../core/mcp/McpService';
+import { RemoteRuntimeUpdates } from '../core/agent/RemoteRuntimeUpdates';
 import { PortForwardRuntime } from '../core/forwarding/PortForwardRuntime';
 import { SshRuntime } from '../core/ssh/SshRuntime';
 import { WorkspaceRuntime, WorkspaceHandle } from '../features/workspace/service/WorkspaceRuntime';
@@ -114,6 +115,7 @@ export class ApplicationRuntime {
   private static wasReady: boolean = false;
   static foreground(active: boolean): void {
     CloudSyncRuntime.foreground(active);
+    RemoteRuntimeUpdates.foreground(active);
     if (!active) SettingsDrafts.flush();
     ApplicationRuntime.foregroundActive=active;
     ApplicationRuntime.execution?.foreground(active);
@@ -154,6 +156,7 @@ export class ApplicationRuntime {
     ApplicationRuntime.unsubscribeTargets = state.subscribe((value: PersistedWorkbench): void => {
       PluginService.setHosts(value.hosts); DeviceMcpRuntime.setHosts(value.hosts);
       PortForwardRuntime.manager().setHosts(value.hosts);
+      RemoteRuntimeUpdates.setHosts(value.hosts);
       if(state.isReady()&&!ApplicationRuntime.wasReady){ApplicationRuntime.wasReady=true;ApplicationRuntime.applyExecution();}
       if(state.isReady())LocalAgentRuntime.manager().restoreTasks(value.tasks);
     });
@@ -267,7 +270,7 @@ export class ApplicationRuntime {
     SettingsDrafts.flush();
     ApplicationConfiguration.dispose();
     FeedbackRuntime.dispose();
-    PortForwardRuntime.dispose();
+    PortForwardRuntime.dispose(); RemoteRuntimeUpdates.dispose();
     ApplicationRuntime.wasReady=false;
     ApplicationRuntime.execution?.dispose();ApplicationRuntime.execution=undefined;CredentialRuntime.backgroundExecution(false);
     if(ApplicationRuntime.jobListener)AgentRuntime.manager().unsubscribe(ApplicationRuntime.jobListener);ApplicationRuntime.jobListener=undefined;

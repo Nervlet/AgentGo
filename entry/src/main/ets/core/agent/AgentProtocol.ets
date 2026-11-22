@@ -30,7 +30,8 @@ export interface AgentParams {
   mcpDraft?: DeviceMcpDraft; mcpServerId?: string;
   replaceEntryId?: string;
   jobId?: string; command?: string; timeoutSeconds?: number; offset?: number; limit?: number;
-  protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
+  inspect?: boolean; maintenance?: boolean; expectedPid?: number; targetVersion?: string;
+  apiVersion?: number; protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
   before?: string; after?: string; around?: string; revision?: string; detailRef?: string; field?: string;
   requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
@@ -82,9 +83,16 @@ export interface AgentSnapshot {
   activeRunId: string | null; latestSeq: number; updatedAt: string;
   history?: AgentHistory; messages: AgentMessage[]; lastError?: AgentError; queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
 }
+export interface AgentRuntimeUpdateStatus {
+  targetVersion?: string;
+  blockedSessions: AgentSessionSummary[];
+  commandJobs: number; pluginBusy: boolean; admissions: number;
+}
+export interface AgentSessionSummary { sessionId: string; title: string; activeRunId?: string | null; status?: string; }
 export interface AgentPlugin { id: string; name: string; version: string; description: string; enabled: boolean; }
 export interface AgentProxyNode { name: string; type: string; delay?: number; }
 export interface AgentResult {
+  runtimeUpdate?: AgentRuntimeUpdateStatus; sessions?: AgentSessionSummary[];
   workspaceInfo?: AgentWorkspaceInfo; gitPreview?: AgentGitPreview;
   changes?: AgentTurnChanges;
   mcpServers?: DeviceMcpServer[]; mcpServer?: DeviceMcpServer; mcpSecrets?: DeviceMcpSecrets; removed?: boolean;
@@ -92,7 +100,9 @@ export interface AgentResult {
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;
   title?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
-  protocolVersion?: number; version?: string; runtimeSha256?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
+  pid?: number; inspectionOnly?: boolean;
+  apiVersion?: number; protocolVersion?: number; version?: string; runtimeSha256?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
+  stopping?: boolean;
   accepted?: boolean; duplicate?: boolean; runId?: string; valid?: boolean; checkedAt?: string;
   modelAvailable?: boolean; plugins?: AgentPlugin[]; requestId?: string; requested?: boolean; kind?: string; status?: string; draft?: string;
   enabled?: boolean; coreAvailable?: boolean; configured?: boolean; selectedNode?: string;

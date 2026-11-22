@@ -1,6 +1,14 @@
 {
   "string": [
     {
+      "name": "agent_queue_not_settled",
+      "value": "消息尚未结束，不能移除。"
+    },
+    {
+      "name": "agent_queue_removal_not_confirmed",
+      "value": "远端未能确认记录是否已移除，请重连后查看状态。"
+    },
+    {
       "name": "remote_plugin_supported_platforms",
       "value": "网页访问和浏览器操作支持 macOS ARM64 和 Linux x64 / ARM64（glibc）。"
     },
@@ -1751,6 +1759,94 @@
     {
       "name": "agent_provider_qwen_token_plan_individual_cn_key_hint",
       "value": "使用北京地域 Token Plan 个人版专用 API Key；请确认套餐包含所选模型。"
+    },
+    {
+      "name": "agent_remote_api_incompatible",
+      "value": "此 App 与正在运行的远端 Agent 接口不兼容，现有任务未被停止。请更新 App，或检查无法自动更新的远端安装。"
+    },
+    {
+      "name": "agent_remote_identity_invalid",
+      "value": "远端 Agent 的运行包标识缺失或无效。已有连接和任务未被停止，请检查远端安装后重连。"
+    },
+    {
+      "name": "agent_remote_maintenance_required",
+      "value": "切换 Runtime 需要维护意图和当前进程标识，未停止任何任务。"
+    },
+    {
+      "name": "agent_remote_build_conflict",
+      "value": "同一 Runtime 版本对应不同内容，已保留现有后台。请使用携带更高 Runtime 版本的 App。"
+    },
+    {
+      "name": "agent_runtime_update_prepare",
+      "value": "正在准备远端 Runtime 更新…"
+    },
+    {
+      "name": "agent_runtime_update_wait",
+      "value": "等待远端任务结束后自动更新…"
+    },
+    {
+      "name": "agent_runtime_update_switch",
+      "value": "正在更新远端 Runtime…"
+    },
+    {
+      "name": "agent_runtime_update_unconfirmed",
+      "value": "无法确认远端更新结果，未主动中断任务。请重连核对当前后台后再试。"
+    },
+    {
+      "name": "agent_runtime_not_newer",
+      "value": "远端 Runtime 已是相同或更高版本，请重连；不会降级后台。"
+    },
+    {
+      "name": "agent_runtime_legacy_update_pending",
+      "value": "旧后台接口不兼容，更新已转到后台等待。请在旧客户端结束或停止原任务后重连。"
+    },
+    {
+      "name": "agent_runtime_maintenance_unavailable",
+      "value": "此后台不支持安全的空闲维护，已有任务未被停止，请检查远端安装。"
+    },
+    {
+      "name": "agent_runtime_background_preparing",
+      "value": "正在后台准备 Runtime 更新，会话可继续使用。"
+    },
+    {
+      "name": "agent_runtime_background_waiting",
+      "value": "Runtime 更新待完成，现有任务仍可查看和停止。"
+    },
+    {
+      "name": "agent_runtime_background_switching",
+      "value": "正在切换 Runtime 并重连，不会重放任务。"
+    },
+    {
+      "name": "agent_runtime_background_paused",
+      "value": "返回前台后将继续 Runtime 更新。"
+    },
+    {
+      "name": "agent_runtime_background_error",
+      "value": "Runtime 更新失败，已有任务未被停止。"
+    },
+    {
+      "name": "agent_runtime_waiting_chats",
+      "value": "等待会话结束：%1$s"
+    },
+    {
+      "name": "agent_runtime_waiting_commands",
+      "value": "等待 %1$d 个后台命令任务结束。"
+    },
+    {
+      "name": "agent_runtime_waiting_other_work",
+      "value": "等待其他远端工作结束。"
+    },
+    {
+      "name": "agent_runtime_retry_update",
+      "value": "重试更新"
+    },
+    {
+      "name": "agent_runtime_new_tasks_wait",
+      "value": "Runtime 更新正在等待已有任务结束。仍可停止当前任务，请在更新完成后重连再发起新任务。"
+    },
+    {
+      "name": "agent_runtime_background_legacy",
+      "value": "旧后台接口不兼容，更新在后台等待，请在旧客户端查看或停止原任务。"
     }
   ]
 }

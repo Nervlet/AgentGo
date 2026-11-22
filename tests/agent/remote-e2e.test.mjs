@@ -8,6 +8,7 @@ import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {runtimePaths} from '../../packages/remote/src/paths.mjs';
 import {VERSION} from '../../packages/remote/src/daemon.mjs';
+import {loadEts} from '../helpers/ets-loader.mjs';
 const cli=process.env.NERVLET_E2E_CLI || fileURLToPath(new URL('../../packages/remote/src/cli.mjs',import.meta.url));
 const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const fakeKey='nervlet-e2e-synthetic-key-only';
@@ -60,15 +61,15 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  t.after(async()=>{
   releaseWrite();releaseRest();
-  try{const cleanup=bridge(dataDir);clients.push(cleanup);await cleanup.call('hello',{protocolVersion:3});
+  try{const cleanup=bridge(dataDir);clients.push(cleanup);const maintenanceHello=await cleanup.call('hello',{protocolVersion:3,apiVersion:1});
    const state=await cleanup.call('session.read',{sessionId:'e2e-task'});
    if(state.activeRunId){await cleanup.call('run.stop',{sessionId:'e2e-task',runId:state.activeRunId});await until(()=>cleanup.call('session.read',{sessionId:'e2e-task'}),s=>!s.activeRunId,'cleanup');}
-   await cleanup.call('server.shutdownIfIdle');
+   await cleanup.call('server.shutdownIfIdle',{maintenance:true,expectedPid:maintenanceHello.pid});
   }catch{if(daemonPid)try{process.kill(daemonPid,'SIGTERM');}catch{}}
   for(const client of clients)client.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
   await delay(150);await fs.rm(root,{recursive:true,force:true});
  });
- const first=bridge(dataDir);clients.push(first);const hello=await first.call('hello',{protocolVersion:3});daemonPid=hello.pid;assert.equal(hello.sdkReady,true);
+ const first=bridge(dataDir);clients.push(first);const hello=await first.call('hello',{protocolVersion:3,apiVersion:1});daemonPid=hello.pid;assert.equal(hello.sdkReady,true);
  assert.ok(hello.capabilities.includes('sessions.resume'));assert.equal(hello.capabilities.includes('approvals'),false);
  await first.call('session.resume',{sessionId:'e2e-task',cwd:project,projectId:'test-project',title:'Controlled E2E'});
  assert.deepEqual(first.events,[]);
@@ -81,7 +82,7 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  releaseWrite();
  await until(async()=>({exists:await fs.access(path.join(project,'direct.txt')).then(()=>true,()=>false),requests}),s=>s.exists&&s.requests===2,'direct write while phone is disconnected');
  assert.equal(await fs.readFile(path.join(project,'direct.txt'),'utf8'),'direct execution\n');
- const second=bridge(dataDir);clients.push(second);const after=await second.call('hello',{protocolVersion:3});assert.equal(after.pid,daemonPid);
+ const second=bridge(dataDir);clients.push(second);const after=await second.call('hello',{protocolVersion:3,apiVersion:1});assert.equal(after.pid,daemonPid);
  const resumed=await second.call('session.resume',{sessionId:'e2e-task',cwd:project});
  assert.equal(resumed.snapshot.status,'running');assert.equal(resumed.snapshot.activeRunId,accepted.runId);assert.deepEqual(second.events,[]);
  assert.equal(requests,2,'resume does not restart model generation or tool execution');
@@ -119,7 +120,7 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  await inspect(dataDir);
 });
 
-test('a different release using the current protocol is replaced through the idle shutdown gate without losing sessions',{timeout:20000},async t=>{
+test('different release bridges coexist until explicit idle maintenance, which preserves sessions',{timeout:20000},async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'nervlet-upgrade-e2e-'));
  const dataDir=path.join(root,'data'),oldSrc=path.join(root,'old-release','packages','remote','src');
  // A separate CLI/daemon fixture advertises the previous release version. It
@@ -134,25 +135,100 @@ test('a different release using the current protocol is replaced through the idl
  const daemonFile=path.join(oldSrc,'daemon.mjs');const daemonSource=await fs.readFile(daemonFile,'utf8');
  assert.ok(daemonSource.includes("export const VERSION = '"+VERSION+"';"));
  await fs.writeFile(daemonFile,daemonSource.replace("export const VERSION = '"+VERSION+"';","export const VERSION = '0.1.1';"));
+ await fs.writeFile(path.join(root,'old-release','.ready'),'b'.repeat(64));
  const paths=runtimePaths(dataDir),clients=[],pids=new Set();
  t.after(async()=>{
-  try{const cleanup=bridge(dataDir);clients.push(cleanup);const hello=await cleanup.call('hello',{protocolVersion:3});pids.add(hello.pid);await cleanup.call('server.shutdownIfIdle');
+  try{const cleanup=bridge(dataDir);clients.push(cleanup);const hello=await cleanup.call('hello',{protocolVersion:3,apiVersion:1});pids.add(hello.pid);await cleanup.call('server.shutdownIfIdle',{maintenance:true,expectedPid:hello.pid});
    await until(async()=>({locked:await fs.access(paths.lock).then(()=>true,()=>false)}),state=>!state.locked,'upgrade cleanup');
   }catch{for(const pid of pids)try{process.kill(pid,'SIGTERM');}catch{}}
   for(const client of clients)client.close();await delay(100);await fs.rm(root,{recursive:true,force:true});
  });
  const old=bridge(dataDir,path.join(oldSrc,'cli.mjs'));clients.push(old);
- const before=await old.call('hello',{protocolVersion:3});pids.add(before.pid);assert.equal(before.version,'0.1.1');
+ const before=await old.call('hello',{protocolVersion:3,apiVersion:1});pids.add(before.pid);assert.equal(before.version,'0.1.1');
  await old.call('session.resume',{sessionId:'preserved',cwd:root,title:'Retained through upgrade'});
  // Installing a new release alone does not replace the existing daemon.
  const attached=bridge(dataDir);clients.push(attached);
- const stale=await attached.call('hello',{protocolVersion:3});assert.equal(stale.pid,before.pid);assert.equal(stale.version,'0.1.1');assert.notEqual(stale.version,VERSION);
- assert.ok(stale.capabilities.includes('upgrade.idle'));
- assert.equal((await attached.call('server.shutdownIfIdle')).stopping,true);
+ const stale=await attached.call('hello',{protocolVersion:3,apiVersion:1});assert.equal(stale.pid,before.pid);assert.equal(stale.version,'0.1.1');assert.notEqual(stale.version,VERSION);
+ assert.equal(stale.apiVersion,1);assert.ok(stale.capabilities.includes('maintenance.idle'));
+ const {connectRemoteAgent}=loadEts('entry/src/main/ets/core/agent/RemoteAgentConnection.ets',{}, {setTimeout,clearTimeout});
+ let deferred=0;
+ await connectRemoteAgent({async cached(){return {version:VERSION,sha256:'a'.repeat(64),command:'verified-new-bridge'};},
+  async prepare(){throw Error('Foreground must not prepare an update');}}, {}, {
+   attach:()=>attached.call('hello',{protocolVersion:3,apiVersion:1}),request:(method,params)=>attached.call(method,params),
+   release(){throw Error('Foreground must keep its data channel');},active:()=>true,missing:()=>false,
+   progress(){throw Error('Foreground must not wait for maintenance');},deferUpdate(compatible){assert.equal(compatible,true);deferred++;}
+  });
+ assert.equal(deferred,1);
+ assert.equal((await attached.call('session.resume',{sessionId:'preserved',cwd:root})).snapshot.title,'Retained through upgrade');
+ await assert.rejects(attached.call('server.shutdownIfIdle'),{code:'MAINTENANCE_REQUIRED'});
+ assert.equal((await old.call('session.read',{sessionId:'preserved'})).title,'Retained through upgrade');
+ assert.equal((await old.call('hello',{protocolVersion:3,apiVersion:1})).pid,before.pid);
+ assert.equal((await attached.call('server.shutdownIfIdle',{maintenance:true,expectedPid:stale.pid})).stopping,true);
  await until(async()=>({locked:await fs.access(paths.lock).then(()=>true,()=>false)}),state=>!state.locked,'idle release');
  const updated=bridge(dataDir);clients.push(updated);
- const after=await updated.call('hello',{protocolVersion:3});pids.add(after.pid);assert.equal(after.version,VERSION);assert.notEqual(after.pid,before.pid);
+ const after=await updated.call('hello',{protocolVersion:3,apiVersion:1});pids.add(after.pid);assert.equal(after.version,VERSION);assert.notEqual(after.pid,before.pid);
  const restored=await updated.call('session.read',{sessionId:'preserved'});assert.equal(restored.title,'Retained through upgrade');assert.equal(restored.status,'idle');
+});
+
+test('automatic App handover waits for a real command, upgrades an unknown legacy API and preserves its data', {timeout:45000}, async t => {
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'agentgo-auto-upgrade-e2e-'));
+ const dataDir=path.join(root,'data'),release=path.join(root,'release'),evidence=path.join(root,'completed');
+ const source=fileURLToPath(new URL('../../packages/remote/src',import.meta.url));
+ const clients=[],pids=new Set();let disposed=false,prepared=0,active,oldCli,newCli,signalWait;
+ const waiting=new Promise(resolve=>{signalWait=resolve;});
+ for(const [name,version,digest] of [['old-release','0.1.1','b'],['new-release',VERSION,'a']]) {
+  const directory=path.join(root,name),remote=path.join(directory,'packages/remote');
+  await fs.mkdir(remote,{recursive:true});await fs.cp(source,path.join(remote,'src'),{recursive:true});
+  await fs.copyFile(fileURLToPath(new URL('../../packages/remote/package.json',import.meta.url)),path.join(remote,'package.json'));
+  await fs.symlink(fileURLToPath(new URL('../../packages/remote/node_modules',import.meta.url)),path.join(remote,'node_modules'),'dir');
+  await fs.cp(fileURLToPath(new URL('../../plugins',import.meta.url)),path.join(directory,'plugins'),{recursive:true,
+   filter:value=>!value.split(path.sep).some(part=>['.venv','__pycache__'].includes(part))&&!/\/packages\/(web-access|browser-use)\/node_modules(?:\/|$)/.test(value)});
+  await fs.writeFile(path.join(directory,'.ready'),digest.repeat(64));
+  const cliPath=path.join(remote,'src/cli.mjs');
+  if(name==='old-release') {
+   // Synthetic legacy metadata; no old session-format translation is used by the App policy.
+   const daemonFile=path.join(remote,'src/daemon.mjs'),text=await fs.readFile(daemonFile,'utf8');
+   await fs.writeFile(daemonFile,text.replace("export const VERSION = '"+VERSION+"';","export const VERSION = '"+version+"';")
+    .replace('apiVersion:API_VERSION,inspectionOnly:inspected','apiVersion:undefined,inspectionOnly:inspected'));
+   oldCli=cliPath;
+  }else newCli=cliPath;
+ }
+ t.after(async()=>{
+  disposed=true;await fs.writeFile(release,'release').catch(()=>{});
+  try {const cleanup=bridge(dataDir,newCli);clients.push(cleanup);
+   const hello=await cleanup.call('hello',{protocolVersion:3,apiVersion:1});pids.add(hello.pid);
+   await until(async()=>({busy:(await cleanup.call('command.read',{jobId:'surviving-command'})).commandJob.status==='running'}),s=>!s.busy,'command cleanup');
+   await cleanup.call('server.shutdownIfIdle',{maintenance:true,expectedPid:hello.pid});
+  }catch{for(const pid of pids)try{process.kill(pid,'SIGTERM');}catch{}}
+  for(const client of clients)client.close();await delay(150);await fs.rm(root,{recursive:true,force:true});
+ });
+ const previous=bridge(dataDir,oldCli);clients.push(previous);
+ const before=await previous.call('hello',{protocolVersion:3,apiVersion:1});pids.add(before.pid);assert.equal(before.apiVersion,undefined);
+ await previous.call('session.resume',{sessionId:'preserved',cwd:root,title:'Keep this conversation'});
+ const quote=value=>"'"+value.replace(/'/g,"'\\''")+"'";
+ await previous.call('command.start',{jobId:'surviving-command',sourceSessionId:'global',cwd:root,
+  command:'while [ ! -f '+quote(release)+" ]; do sleep 0.05; done; printf 'finished\\n' >> "+quote(evidence)+'; printf completed'});
+ const desired={version:VERSION,sha256:'a'.repeat(64),command:'new'};
+ const {connectRemoteAgent}=loadEts('entry/src/main/ets/core/agent/RemoteAgentConnection.ets',{}, {setTimeout,clearTimeout});
+ const rpcCalls=[];
+ const operation=connectRemoteAgent({async cached(){return undefined;},async discover(){return {...desired,command:'probe',probeOnly:true};},
+  async prepare(){prepared++;return {...desired};}}, {}, {
+   async attach(installation){active=bridge(dataDir,installation.command==='probe'?oldCli:newCli);clients.push(active);
+    const hello=await active.call('hello',{protocolVersion:3,apiVersion:1});pids.add(hello.pid);return hello;},
+   async request(method,params){rpcCalls.push(method);return active.call(method,params);},
+   release(){active?.close();},missing(){return false;},active(){return !disposed;},
+   progress(resource){if(resource.id.endsWith('agent_runtime_update_wait'))signalWait();}
+  });
+ await Promise.race([waiting,operation.then(()=>{throw Error('Update did not wait for the running command');})]);
+ assert.equal((await previous.call('hello',{protocolVersion:3,apiVersion:1})).pid,before.pid);
+ assert.ok(['preparing','running'].includes((await previous.call('command.read',{jobId:'surviving-command'})).commandJob.status));
+ await fs.writeFile(release,'release');await operation;
+ const after=await active.call('hello',{protocolVersion:3,apiVersion:1});assert.equal(after.version,VERSION);assert.notEqual(after.pid,before.pid);
+ assert.equal((await active.call('session.read',{sessionId:'preserved'})).title,'Keep this conversation');
+ const job=(await active.call('command.read',{jobId:'surviving-command'})).commandJob;
+ assert.equal(job.status,'completed');assert.equal(job.output,'completed');assert.equal(await fs.readFile(evidence,'utf8'),'finished\n');
+ assert.equal(prepared,1);assert.ok(rpcCalls.includes('server.shutdownIfIdle'));
+ assert.ok(rpcCalls.every(method=>['hello','server.prepareUpdate','server.updateStatus','session.list','server.shutdownIfIdle'].includes(method)));
 });
 
 test('real remote worker edits in place, excludes the replaced round, and continues a stopped task', {timeout:45000}, async t => {
@@ -167,10 +243,10 @@ test('real remote worker edits in place, excludes the replaced round, and contin
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  t.after(async()=>{
   hold?.destroy();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));
-  try{await client.call('server.shutdownIfIdle');}catch{if(daemonPid)try{process.kill(daemonPid,'SIGTERM');}catch{}}
+  try{await client.call('server.shutdownIfIdle',{maintenance:true,expectedPid:daemonPid});}catch{if(daemonPid)try{process.kill(daemonPid,'SIGTERM');}catch{}}
   client?.close();await delay(150);await fs.rm(root,{recursive:true,force:true});
  });
- client=bridge(dataDir);daemonPid=(await client.call('hello',{protocolVersion:3})).pid;
+ client=bridge(dataDir);daemonPid=(await client.call('hello',{protocolVersion:3,apiVersion:1})).pid;
  await client.call('session.resume',{sessionId:'same-task',cwd:root});
  const base={sessionId:'same-task',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'},credential:{apiKey:fakeKey}};
  async function run(requestId,prompt,extra={}){const accepted=await client.call('run.start',{...base,requestId,prompt,...extra});const snapshot=await until(()=>client.call('session.read',{sessionId:'same-task'}),s=>s.status==='idle'&&!s.activeRunId,'edit completion');return {accepted,snapshot};}
@@ -182,9 +258,13 @@ test('real remote worker edits in place, excludes the replaced round, and contin
  assert.equal((await client.call('run.start',{...base,requestId:'edit',prompt:'changed',replaceEntryId})).duplicate,true);assert.equal(bodies.length,3);
  const active=await client.call('run.start',{...base,requestId:'stop-me',prompt:'interrupt this'});
  await until(async()=>({ready:!!hold}),state=>state.ready,'partial response');
+ const draining=await client.call('server.prepareUpdate',{maintenance:true,expectedPid:daemonPid,targetVersion:'9.0.0'});
+ assert.equal(draining.runtimeUpdate.blockedSessions[0].sessionId,'same-task');
  await client.call('run.stop',{sessionId:'same-task',runId:active.runId});
  const stopped=await until(()=>client.call('session.read',{sessionId:'same-task'}),s=>!s.activeRunId,'stop');
  assert.equal(stopped.status,'interrupted');
+ // Releasing this connection's drain lease must allow an explicit new continuation, never a replay.
+ await client.call('hello',{protocolVersion:3,apiVersion:1});
  const continued=await run('continue','continue unfinished work');
  assert.equal(continued.snapshot.messages.filter(m=>m.role==='user').length,4);
  assert.ok(JSON.stringify(bodies.at(-1).messages).includes('interrupt this'));

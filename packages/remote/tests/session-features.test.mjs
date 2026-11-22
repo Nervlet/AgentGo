@@ -29,6 +29,37 @@ test('stale queue operations cannot cross run boundaries and undelivered work is
 test('cancel acknowledgement only becomes cancelled when the worker confirms',t=>{
  const {store,runs,children}=fixture(t);const {runId}=start(runs);enqueue(runs,runId);runs.cancelQueued({sessionId:'source',runId,requestId:'q1'});assert.equal(store.snapshot('source').queue[0].status,'queued');assert.equal(children[0].sent.at(-1).type,'queueCancel');children[0].emit('message',{type:'queue',requestId:'q1',status:'cancelled'});assert.equal(store.snapshot('source').queue[0].status,'cancelled');finish(children[0]);
 });
+for (const status of ['failed', 'interrupted']) test('dismiss ' + status + ' queue record without affecting a newer run or replaying work', t => {
+ const {root,store,runs,children}=fixture(t);const {runId}=start(runs);enqueue(runs,runId);
+ const native=nativeHistory(store.directory('source'),root,runId);native.user('Original');
+ if(status==='interrupted')runs.stop({sessionId:'source',runId});
+ finish(children[0]);assert.equal(store.snapshot('source').queue[0].status,status);
+ const next=runs.start({sessionId:'source',requestId:'edited',prompt:'Edited previous message',model,credential});
+ const before=store.snapshot('source'),sent=children.map(child=>child.sent.length),events=[];
+ store.on('event',event=>events.push(event));
+ const params={sessionId:'source',runId,requestId:'q1'};
+ assert.throws(()=>runs.dismissQueued({...params,runId:next.runId}),{code:'RUN_CONFLICT'});
+ assert.equal(runs.dismissQueued(params).removed,true);
+ const after=store.snapshot('source');assert.deepEqual(after.queue,[]);
+ assert.equal(after.activeRunId,next.runId);assert.equal(after.status,'running');
+ assert.deepEqual(after.messages,before.messages);assert.deepEqual(children.map(child=>child.sent.length),sent);
+ assert.equal(events.at(-1).type,'session.queue');assert.deepEqual(events.at(-1).data.queue,[]);
+ const seq=after.latestSeq;assert.equal(runs.dismissQueued(params).removed,true);assert.equal(store.snapshot('source').latestSeq,seq);
+ assert.equal(enqueue(runs,runId).duplicate,true,'original request stays deduplicated after dismissal');
+ assert.deepEqual(children.map(child=>child.sent.length),sent,'no stop, enqueue or prompt IPC');
+ assert.deepEqual(new EventStore(root).snapshot('source').queue,[],'dismissal survives restart');
+ assert.equal(store.record('source').history.page().messages.some(message=>message.text==='Original'),true);
+ finish(children[1]);
+});
+test('dismissal never acts as cancellation for live or delivered messages',t=>{
+ const {store,runs,children}=fixture(t);const {runId}=start(runs);enqueue(runs,runId);
+ const params={sessionId:'source',runId,requestId:'q1'},sent=children[0].sent.length;
+ assert.throws(()=>runs.dismissQueued(params),{code:'RUN_CONFLICT'});
+ children[0].emit('message',{type:'queue',requestId:'q1',status:'delivered'});
+ assert.throws(()=>runs.dismissQueued(params),{code:'RUN_CONFLICT'});
+ assert.equal(store.snapshot('source').queue[0].status,'delivered');assert.equal(children[0].sent.length,sent);
+ finish(children[0]);
+});
 test('manual compaction is deduplicated and stoppable without inventing a chat prompt',t=>{
  const {root,store,runs,children}=fixture(t);const params={sessionId:'source',requestId:'compact-1',model,credential};const result=runs.compact(params);assert.equal(store.snapshot('source').messages.length,0);assert.equal(store.snapshot('source').activity.type,'compacting');assert.equal(children[0].sent[0].operation,'compact');assert.equal(runs.compact(params).duplicate,true);assert.throws(()=>enqueue(runs,result.runId),{code:'RUN_CONFLICT'});children[0].emit('message',{type:'event',eventType:'session.activity',data:{activity:{type:'idle',summary:'Retained context'}}});finish(children[0]);const recovered=new EventStore(root);assert.equal(recovered.snapshot('source').activity.summary,'Retained context');assert.equal(runs.lookup({sessionId:'source',requestId:'compact-1'}).kind,'compact');
 });

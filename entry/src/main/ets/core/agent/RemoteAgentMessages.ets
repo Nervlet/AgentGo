@@ -6,6 +6,8 @@ import { localized } from '../../shared/i18n/Localization';
  */
 export function remoteAuthoredMessage(message: string): string {
   switch (message) {
+    case "消息尚未结束，不能移除": // remote protocol literal
+      return localized($r('app.string.agent_queue_not_settled'));
     case "Plugins support macOS ARM64 and Linux x64 / ARM64 (glibc).": return localized($r('app.string.remote_plugin_supported_platforms'));
     case "Choose a valid workspace mode.": return localized($r('app.string.remote_invalid_workspace_mode'));
     case "The retained Worktree directory is missing. Check its location before switching back.": return localized($r('app.string.remote_retained_worktree_missing'));
@@ -121,6 +123,7 @@ export function remoteAuthoredMessage(message: string): string {
     case "Invalid content page position.": return localized($r('app.string.remote_invalid_content_page_position_52'));
     case "任务正在整理或合入，暂时不能加入新消息": // remote protocol literal
     case "The task is compacting or merging. New messages cannot be added yet.": return localized($r('app.string.remote_the_task_is_compacting_or_merging_new_messages_cannot_be_added_yet_53'));
+    case "队列消息所属任务已改变，请刷新": // remote protocol literal
     case "运行任务已改变，请刷新": // remote protocol literal
     case "The run has changed. Refresh its state.": return localized($r('app.string.remote_the_run_has_changed_refresh_its_state_54'));
     case "待执行消息已满，请等待或取消部分消息": // remote protocol literal
@@ -615,6 +618,10 @@ export function remoteAuthoredMessage(message: string): string {
 
 /** Error codes gate template matching; unrecognized external errors remain untouched. */
 export function remoteErrorMessage(code: string, message: string): string {
+  if (code === 'CLIENT_API_MISMATCH') return localized($r('app.string.agent_remote_api_incompatible'));
+  if (code === 'SERVER_UPDATING') return localized($r('app.string.agent_runtime_new_tasks_wait'));
+  if (code === 'UPGRADE_NOT_NEWER') return localized($r('app.string.agent_runtime_not_newer'));
+  if (code === 'MAINTENANCE_REQUIRED') return localized($r('app.string.agent_remote_maintenance_required'));
   if (![
     "AGENT_ERROR", "AUTH_FAILED", "BROWSER_ROOT_SANDBOX", "CAPACITY_EXCEEDED", "CHANGE_NOT_FOUND",
     "CONTROL_MIGRATION_REQUIRED", "STATE_WRITE_FAILED", "CONTEXT_LIMIT", "CREDENTIAL_EXPIRED", "DIRECTORY_NOT_FOUND", "EDIT_CONFLICT", "FORK_HISTORY_INVALID",

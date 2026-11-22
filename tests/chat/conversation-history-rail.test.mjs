@@ -456,6 +456,20 @@ test('edge paging follows user direction once per cursor, preserves position, an
  }
 });
 
+test('short collapsed pages retain native edge gestures and explicit keyboard/mouse paging actions',async()=>{
+ const source=sources.get('ConversationPane');
+ assert.match(source,/\.edgeEffect\(EdgeEffect.Spring, \{ alwaysEnabled: true \}\)/);
+ assert.match(source,/actionId: 'conversation-load-' \+ direction/);
+ assert.match(source,/onAction: \(\) => \{ this.loadHistory\(direction\); \}/);
+ for(const direction of ['before','after']){
+  const h=harness();h.open(task('compact',1));h.flush();h.pane.agentConnected=true;
+  h.pane.history={[direction]:'compact-cursor',total:300};h.pane.historyHeight=900;h.pane.contentHeight=200;
+  h.scroller.limit=0;h.pane.firstVisible=0;h.pane.lastVisible=h.pane.listData.totalCount()-1;
+  const requests=[];h.pane.onHistory=async(_id,requested)=>{requests.push(requested);};
+  h.pane.userWillScroll(ScrollSource.DRAG,direction==='before'?-10:10);h.pane.checkEdgeHistory();
+  await new Promise(setImmediate);assert.deepEqual(requests,[direction]);
+ }
+});
 test('edge paging stops after failure, retries explicitly and cannot fetch from a hidden or forked pane',async()=>{
  const h=harness();h.ready();h.pane.agentConnected=true;h.pane.history={before:'cursor',total:100};
  let requests=0;h.pane.onHistory=async()=>{requests++;throw Error('Connection interrupted');};

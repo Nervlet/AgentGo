@@ -126,6 +126,7 @@ struct Index {
   @StorageProp('appAccentContent') private appAccentContent: string = '#FFFFFF';
   @StorageProp('workbenchForeground') @Watch('onForegroundChanged')
   private workbenchForeground: boolean = true;
+  @StorageProp('imagePreviewActive') private imagePreviewActive: boolean = false;
   @StorageProp('applicationOpenSessionId') @Watch('openSessionRequest')
   private applicationOpenSessionId: string = '';
   @StorageProp('applicationConfigurationRequest') @Watch('openConfigurationRequest')
@@ -314,7 +315,7 @@ struct Index {
   }
   private handleShortcut(event: KeyEvent): boolean {
     if (event.type === KeyType.Up) return this.shortcutKeys.release(event.keyCode);
-    if (!this.ready || !this.workbenchForeground) return false;
+    if (!this.ready || !this.workbenchForeground || this.imagePreviewActive) return false;
     if (this.shortcutKeys.has(event.keyCode)) return true;
     const scope = AppKeyboardFocus.scope();
     const action = appShortcut(event, scope);
@@ -2033,11 +2034,14 @@ struct Index {
             agentStatePending: !this.agentView.connected || this.agentView.synchronizing === true,
             agentConnectionBusy: this.agentView.connectionBusy ?? (!this.agentView.connected && this.agentView.busy),
             agentRemoteSetup: this.agentView.remoteSetup === true,
+            runtimeUpdate: this.agentView.runtimeUpdate,
+            onRetryRuntimeUpdate: (): void => AgentRuntime.manager().retryRuntimeUpdate(this.selectedTaskId),
             agentNeedsInteraction: this.agentNeedsInteraction(),
             agentRunning: this.agentView.snapshot?.status === 'running' && !!this.agentView.snapshot?.activeRunId,
             capabilities: this.agentView.capabilities, queue: this.agentView.queue, usage: this.agentView.usage, activity: this.agentView.activity,
             onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },
             onCancelQueued: (requestId: string) => { this.cancelQueuedAgent(requestId); },
+            onDismissQueued: async (requestId: string): Promise<void> => { await ApplicationRuntime.sessions().dismissQueued(this.selectedTaskId, requestId); },
             onCancelFork: () => this.cancelForkPreview(),
             interrupted: this.agentView.snapshot?.status === 'interrupted',
             failedRun: this.agentView.snapshot?.status === 'failed',

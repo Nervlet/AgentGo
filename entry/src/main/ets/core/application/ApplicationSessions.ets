@@ -137,6 +137,11 @@ export class ApplicationSessions {
     const checked = this.context.beforeInput(sessionId); if (checked) await checked;
     await this.connect(task); await AgentRuntime.manager().cancelQueued(sessionId, requestId);
   }
+  async dismissQueued(sessionId: string, requestId: string, sourceId: string = ''): Promise<void> {
+    const task = this.task(sessionId); this.input(task, sourceId); this.host(task);
+    const checked = this.context.beforeInput(sessionId); if (checked) await checked;
+    await this.connect(task); await AgentRuntime.manager().dismissQueued(sessionId, requestId);
+  }
   /** Promote a queued follow-up into a steering message without leaving a duplicate queue entry. */
   async steerQueued(sessionId: string, requestId: string, sourceId: string = ''): Promise<void> {
     const task = this.task(sessionId); this.input(task, sourceId); const host = this.host(task);

@@ -64,7 +64,7 @@ node scripts/prepare-agent-runtime.mjs
 node scripts/build-hap.mjs
 ```
 
-`prepare-agent-runtime.mjs` 生成远端 Agent 运行包，`build-hap.mjs` 会把它们打入 HAP，连接时由手机经 SSH 上传。`build-hap.mjs` 默认构建 unsigned HAP。真机安装前需要在 `build-profile.json5` 配置签名；发布流程见 `.github/workflows/harmony-release.yml`：推送 `main` 更新 Dev 预发布；推送 `vX.Y.Z` 标签发布正式版，发布说明取自 [CHANGELOG.md](CHANGELOG.md) 对应版本。
+`prepare-agent-runtime.mjs` 生成远端 Agent 运行包，`build-hap.mjs` 会把它们打入 HAP，连接时按需经 SSH 上传；后台 Runtime 确有更新时独立准备，兼容会话可继续查看和停止任务，空闲后自动切换，无需确认。仅更新 App 界面不会重新上传 Runtime。`build-hap.mjs` 默认构建 unsigned HAP。真机安装前需要在 `build-profile.json5` 配置签名；发布流程见 `.github/workflows/harmony-release.yml`：推送 `main` 更新 Dev 预发布；推送 `vX.Y.Z` 标签发布正式版，发布说明取自 [CHANGELOG.md](CHANGELOG.md) 对应版本。
 
 ## 使用方式
 
@@ -145,6 +145,7 @@ node scripts/check-design-tokens.mjs
 
 ## 安全与限制
 
+- 多台设备使用同一 SSH 用户和同一 Dev/正式环境时共享远端 Agent。连接先探测后台，相同或更高版本且接口兼容时直接复用；App 携带更高 Runtime 版本时先恢复兼容会话，再独立补齐缺失安装，显示等待任务并在空闲后自动切换，无需确认，不降级、不重放任务。同版本不同内容会拒绝切换。不支持安全维护的旧协议或未知标识会保留现有后台并提示原因；详见[远端运行时](packages/remote/README.md#runtime-and-installation)。
 - 凭据保存在系统密钥库（HUKS）；首次连接和主机指纹变化需要用户确认。
 - MCP 的内部传输不监听网络端口；令牌和环境变量不进入 Agent 工具结果。
 - 错误反馈需用户逐次确认，不读取聊天正文、命令输出或设备唯一标识。

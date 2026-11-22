@@ -14,7 +14,7 @@ export const normalize = value => JSON.parse(JSON.stringify(value));
 export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
   savedAccounts=[account], checkResult={valid:true,modelAvailable:true}, cachedInstallation=false, bridgeExit, bridgeError,
   capabilities=['sessions.resume'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation, featureRequest}={}) {
-  const records=new Map(), calls=[], views=[], timings=[], remembered=[], bootstrapContracts=[], channels=[];
+  const records=new Map(), calls=[], views=[], timings=[], remembered=[], bootstrapContracts=[], channels=[], updateRequests=[];
   let releaseStage; const stageGate=pauseStage?new Promise(resolve=>{releaseStage=resolve;}):Promise.resolve();
   let invalidations=0, cacheRelease, bridgeOpens=0;
   const cacheGate=pauseCache?new Promise(resolve=>{cacheRelease=resolve;}):Promise.resolve();
@@ -22,6 +22,7 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
   let setupProgress;
   let now = 100000, prepareCount = 0, blockNextHello = false, releaseHello, rejectHello;
   class Clock extends Date { static now(){return now;} }
+  const updates={configure(){},subscribe(){return ()=>{};},view(){return undefined;},request(host){updateRequests.push(host);}};
   const snapshotGate=pauseSnapshot?new Promise(resolve=>{releaseSnapshot=resolve;}):Promise.resolve();
   const authenticationGate=pauseAuthentication?new Promise(resolve=>{releaseAuthentication=resolve;}):Promise.resolve();
   const gate=pauseBootstrap?new Promise(resolve=>{releaseBootstrap=resolve;}):Promise.resolve();
@@ -40,6 +41,7 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
   }
   class Bootstrap {
     constructor(_context,factory,progress,_cache,_timing,cancelled=()=>false,resumeScope=''){this.factory=factory;setupProgress=progress;firstFactory=factory;this.cancelled=cancelled;bootstrapContracts.push({cancelled,resumeScope});}
+    async discover(){return undefined;}
     async cached(){await cacheGate;return cachedInstallation&&!invalidations?{version:'0.1.2',sha256:runtimeHash,command:'bridge-cached'}:undefined;}
     remember(host,installation){remembered.push({host:normalize(host),installation});}
     invalidate(){invalidations++;}
@@ -54,9 +56,9 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
       if (featureResult !== undefined) return featureResult;
       if(method==='hello'){
         if(blockNextHello){blockNextHello=false;return new Promise((resolve,reject)=>{
-          releaseHello=()=>resolve({protocolVersion:3,version:'0.1.2',runtimeSha256:runtimeHash,capabilities});rejectHello=reject;this.rejectHello=reject;
+          releaseHello=()=>resolve({protocolVersion:3,apiVersion:1,version:'0.1.2',runtimeSha256:runtimeHash,capabilities});rejectHello=reject;this.rejectHello=reject;
         });}
-        return {protocolVersion:3,version:'0.1.2',runtimeSha256:runtimeHash,capabilities};
+        return {protocolVersion:3,apiVersion:1,version:'0.1.2',runtimeSha256:runtimeHash,capabilities};
       }
       if(method==='session.resume'){await snapshotGate;for(const event of resumeEvents)this.emit(event);if(closeDuringResume){this.channel.finish({exitCode:0,stderr:'',stdout:''});this.channel.listener({phase:'closed',message:'closed'});}return {snapshot:normalize(snapshot)};}
       if(method==='session.subscribe')return {snapshot:normalize(snapshot)};
@@ -84,15 +86,17 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
     './AgentAccountRuntime':{AgentAccountRuntime:{configure(){},store:()=>accounts,async credentialForConnection(id,hostId){const a=savedAccounts.find(v=>v.id===id);if(a?.authType==='oauth'&&!a.oauth.allowedHostIds.includes(hostId))throw Error('尚未授权此机器');return {apiKey:await accounts.readKeyForConnection(id),...(a?.authType==='oauth'?{authType:'oauth',accountId:a.oauth.accountId,expiresAt:a.oauth.expiresAt}:{})};}}},
     '../ssh/SshExecChannel':{SshExecChannel:Channel},
     './RemoteBootstrap':{RemoteBootstrap:Bootstrap,REMOTE_INSTALLATION_MISSING_SENTINEL:'NERVLET_INSTALLATION_MISSING_V1',REMOTE_INSTALLATION_MISSING_EXIT_CODE:72},
-    './RemoteInstallationCache':{RemoteInstallationCache:class{}},
+    './RemoteInstallationCache':{RemoteInstallationCache:class{},remoteInstallationKey:host=>JSON.stringify([host.hostname,host.port,host.username])},
+    './RemoteRuntimeUpdates':{RemoteRuntimeUpdates:updates},
     '@kit.PerformanceAnalysisKit':{hilog:{info:(_domain,_tag,_format,...values)=>timings.push(values)}},
     './AgentRpcClient':{AgentRpcClient:Rpc,AgentRemoteError},
     './AgentSessionCache':{AgentSessionCache:cacheImplementation ?? Cache}
-  },{setTimeout,clearTimeout,Date:Clock,Math,__testLocaleState:locale});
+  },{setTimeout,clearTimeout,Date:Clock,Math,__testLocaleState:locale,
+    __nativeDependencies:{'./RemoteRuntimeUpdates':{RemoteRuntimeUpdates:updates}}});
   if(foregroundBeforeConfigure!==undefined)AgentRuntime.foreground(foregroundBeforeConfigure);
   AgentRuntime.configure({});const runtime=AgentRuntime.manager();
   runtime.subscribe(view=>views.push(normalize(view)));
-  return {runtime,accounts,records,calls,views,timings,remembered,channels,bootstrapContracts,foreground:active=>AgentRuntime.foreground(active),releaseStage:()=>releaseStage?.(),invalidations:()=>invalidations,bridgeOpens:()=>bridgeOpens,releaseCache:()=>cacheRelease?.(),blockHello:()=>{blockNextHello=true;},releaseHello:()=>releaseHello?.(),rejectHello:reason=>rejectHello?.(new Error(reason)),patchSnapshot:patch=>Object.assign(snapshot,patch),advance:ms=>{now+=ms;},prepareCount:()=>prepareCount,setupProgress:message=>setupProgress?.(message),releaseSnapshot:()=>releaseSnapshot?.(),releaseAuthentication:()=>releaseAuthentication?.(),release:()=>releaseBootstrap?.(),emit:event=>client.emit(event),factory:()=>firstFactory,preparingHost:()=>preparingHost,authenticationState:state=>waitingChannel.listener(state),keyReads:()=>keyReads,closed:reason=>{client.close();client.onClosed(reason);}};
+  return {runtime,accounts,records,calls,views,timings,remembered,channels,updateRequests,bootstrapContracts,foreground:active=>AgentRuntime.foreground(active),releaseStage:()=>releaseStage?.(),invalidations:()=>invalidations,bridgeOpens:()=>bridgeOpens,releaseCache:()=>cacheRelease?.(),blockHello:()=>{blockNextHello=true;},releaseHello:()=>releaseHello?.(),rejectHello:reason=>rejectHello?.(new Error(reason)),patchSnapshot:patch=>Object.assign(snapshot,patch),advance:ms=>{now+=ms;},prepareCount:()=>prepareCount,setupProgress:message=>setupProgress?.(message),releaseSnapshot:()=>releaseSnapshot?.(),releaseAuthentication:()=>releaseAuthentication?.(),release:()=>releaseBootstrap?.(),emit:event=>client.emit(event),factory:()=>firstFactory,preparingHost:()=>preparingHost,authenticationState:state=>waitingChannel.listener(state),keyReads:()=>keyReads,closed:reason=>{client.close();client.onClosed(reason);}};
 }
 
 // Use the production outbox serializer for cloud-routing/retry tests, substituting native file I/O only.

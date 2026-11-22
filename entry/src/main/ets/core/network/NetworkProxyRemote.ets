@@ -6,9 +6,13 @@ import { SshConnectionState } from '../ssh/SshConnectionState';
 import { nativeSshDataTransport } from '../ssh/SshCore';
 import { KnownHostsStore } from '../ssh/KnownHostsStore';
 import { CredentialRuntime } from '../credentials/CredentialRuntime';
-import { AgentRpcClient } from '../agent/AgentRpcClient';
-import { AgentParams, AgentResult } from '../agent/AgentProtocol';
-import { RemoteBootstrap, RemoteInstallation, REMOTE_INSTALLATION_MISSING_EXIT_CODE, REMOTE_INSTALLATION_MISSING_SENTINEL } from '../agent/RemoteBootstrap';
+import { AgentRpcClient, AgentRemoteError } from '../agent/AgentRpcClient';
+import { AgentParams, AgentResult, AgentRuntimeUpdateStatus } from '../agent/AgentProtocol';
+import { AGENT_API_VERSION } from '../agent/AgentHandshake';
+import { connectRemoteAgent } from '../agent/RemoteAgentConnection';
+import { RemoteRuntimeUpdates, RuntimeUpdatePhase, RuntimeUpdateProgress } from '../agent/RemoteRuntimeUpdates';
+import { RemoteBootstrap, RemoteInstallation, REMOTE_INSTALLATION_MISSING_EXIT_CODE, REMOTE_INSTALLATION_MISSING_SENTINEL,
+  REMOTE_SERVICE_MISSING_EXIT_CODE, REMOTE_SERVICE_MISSING_SENTINEL } from '../agent/RemoteBootstrap';
 import { RemoteInstallationCache } from '../agent/RemoteInstallationCache';
 
 class ProxyConnection {
@@ -16,6 +20,7 @@ class ProxyConnection {
   channel?: SshExecChannel;
   rpc?: AgentRpcClient;
   ready: boolean = false;
+  capabilities: string[] = [];
   connecting?: Promise<void>;
   interactionMessage: string = '';
   constructor(host: HostProfile) { this.host = { id: host.id, name: host.name, hostname: host.hostname,
@@ -26,13 +31,21 @@ class ProxyConnection {
 export class NetworkProxyRemote {
   private context: common.UIAbilityContext;
   private connections: Map<string, ProxyConnection> = new Map<string, ProxyConnection>();
+  private channels: Set<SshExecChannel> = new Set<SshExecChannel>();
   private installations: RemoteInstallationCache;
   private trust: KnownHostsStore;
   private closed: boolean = false;
   private capability: string;
   private purpose: string;
   private progress: (targetId: string, message: string) => void;
-  constructor(context: common.UIAbilityContext, progress: (targetId: string, message: string) => void, capability: string = 'plugins.configure', purpose: string = 'network-proxy') {
+  private updates: boolean;
+  private updateProgress?: RuntimeUpdateProgress;
+  constructor(context: common.UIAbilityContext, progress: (targetId: string, message: string) => void,
+    capability: string = 'plugins.configure', purpose: string = 'network-proxy', updates: boolean = true,
+    updateProgress?: RuntimeUpdateProgress) {
+    this.updates = updates; this.updateProgress = updateProgress;
+    if (updates) RemoteRuntimeUpdates.configure((listener: RuntimeUpdateProgress) =>
+      new NetworkProxyRemote(context, (): void => {}, 'maintenance.idle', 'runtime-update', false, listener));
     this.capability = capability; this.purpose = purpose;
     this.context = context; this.installations = new RemoteInstallationCache(context);
     this.trust = new KnownHostsStore(context); this.progress = progress;
@@ -46,12 +59,13 @@ export class NetworkProxyRemote {
           this.progress(connection.host.id, connection.interactionMessage);
           channel.close();
         } else if (state.phase === 'error' || state.phase === 'closed') {
+          this.channels.delete(channel);
           // SshExecChannel publishes before settling ready/done. Closing here can
           // erase a short exec's exit code, including the missing-runtime sentinel.
           if (connection.channel === channel) connection.ready = false;
         }
       }, onData);
-    return channel;
+    this.channels.add(channel); return channel;
   }
   private closeConnection(connection: ProxyConnection): void {
     connection.ready = false;
@@ -59,7 +73,7 @@ export class NetworkProxyRemote {
     connection.rpc = undefined; connection.channel = undefined;
     rpc?.close(); channel?.close();
   }
-  private async attach(connection: ProxyConnection, installation: RemoteInstallation, upgrade: boolean): Promise<void> {
+  private async attach(connection: ProxyConnection, installation: RemoteInstallation): Promise<AgentResult> {
     this.closeConnection(connection);
     const channel = this.channel(connection, (data: string): void => connection.rpc?.receive(data));
     connection.channel = channel;
@@ -69,27 +83,28 @@ export class NetworkProxyRemote {
     connection.rpc = rpc;
     await channel.open(connection.host, installation.command); await channel.ready;
     const ended = channel.done.then((result): AgentResult => {
-      if (result.exitCode === REMOTE_INSTALLATION_MISSING_EXIT_CODE && result.stderr.trim() === REMOTE_INSTALLATION_MISSING_SENTINEL)
+      if ((result.exitCode === REMOTE_INSTALLATION_MISSING_EXIT_CODE && result.stderr.trim() === REMOTE_INSTALLATION_MISSING_SENTINEL) ||
+        (result.exitCode === REMOTE_SERVICE_MISSING_EXIT_CODE && result.stderr.trim() === REMOTE_SERVICE_MISSING_SENTINEL))
         throw new Error('PROXY_RUNTIME_MISSING');
       throw new Error(localized($r('app.string.settings_core_remote_management_channel_closed_88')));
     });
-    const hello = await Promise.race<AgentResult>([rpc.request('hello', { protocolVersion: 3 }), ended]);
-    if (hello.protocolVersion !== 3) throw new Error(localized($r('app.string.settings_core_remote_protocol_is_incompatible_89')));
-    if (hello.version !== installation.version || hello.runtimeSha256 !== installation.sha256) {
-      if (!upgrade) throw new Error(localized($r('app.string.settings_core_remote_component_upgrade_incomplete_try_again_later_90')));
-      await rpc.request('server.shutdownIfIdle', {}); this.closeConnection(connection);
-      await new Promise<void>((resolve) => setTimeout(resolve, 300));
-      return await this.attach(connection, installation, false);
+    let hello: AgentResult;
+    try { hello = await Promise.race<AgentResult>([rpc.request('hello', { protocolVersion: 3, apiVersion: AGENT_API_VERSION }), ended]); }
+    catch (error) {
+      if ((error as AgentRemoteError).code !== 'CLIENT_API_MISMATCH') throw error as Error;
+      hello = await Promise.race<AgentResult>([rpc.request('hello', { protocolVersion: 3, inspect: true }), ended]);
     }
-    if (!hello.capabilities?.includes(this.capability)) throw new Error(localized($r('app.string.settings_core_the_remote_component_does_not_support_this_action_update_it__91')));
-    connection.ready = true;
+    connection.capabilities = Array.isArray(hello.capabilities) ? hello.capabilities : [];
     const disconnected = (): void => { if (connection.channel === channel) this.closeConnection(connection); };
     channel.done.then(disconnected, disconnected);
+    return hello;
   }
   async request(host: HostProfile, method: string, params: AgentParams): Promise<AgentResult> {
     try { return await this.perform(host, method, params); }
     catch (error) {
-      const interaction=this.connections.get(host.id)?.interactionMessage;
+      const connection = this.connections.get(host.id);
+      const interaction = connection?.interactionMessage;
+      if (connection && !connection.ready) this.closeConnection(connection);
       if(interaction)throw new Error(interaction);
       throw error as Error;
     }
@@ -109,21 +124,28 @@ export class NetworkProxyRemote {
       current.interactionMessage = '';
       const bootstrap = new RemoteBootstrap(this.context, (onData: (data: string) => void): SshExecChannel =>
         this.channel(current, onData), (message: string): void => this.progress(host.id, message), this.installations,
-        undefined, (): boolean => this.closed, this.purpose + '-' + host.id);
-      let installation = await bootstrap.cached(host);
-      if (installation) {
-        try { await this.attach(current, installation, true); }
-        catch (error) {
-          this.closeConnection(current);
-          if ((error as Error).message !== 'PROXY_RUNTIME_MISSING') throw new Error((error as Error).message);
-          bootstrap.invalidate(host); installation = undefined;
+        undefined, (): boolean => this.closed || this.connections.get(host.id) !== current, this.purpose + '-' + host.id);
+      const installation = await connectRemoteAgent(bootstrap, host, {
+        attach: (candidate: RemoteInstallation): Promise<AgentResult> => this.attach(current, candidate),
+        request: (name: string, args: AgentParams): Promise<AgentResult> => {
+          if (!current.rpc) throw new Error(localized($r('app.string.settings_core_remote_management_is_not_connected_94')));
+          return current.rpc.request(name, args);
+        },
+        release: (): void => this.closeConnection(current),
+        missing: (error: Error): boolean => error.message === 'PROXY_RUNTIME_MISSING',
+        active: (): boolean => !this.closed && this.connections.get(host.id) === current,
+        deferUpdate: this.updates ? (compatible: boolean): void => RemoteRuntimeUpdates.request(host, false, !compatible) : undefined,
+        progress: (resource: Resource, phase?: string, status?: AgentRuntimeUpdateStatus): void => {
+          this.progress(host.id, localized(resource));
+          this.updateProgress?.((phase ?? 'preparing') as RuntimeUpdatePhase, status);
         }
-      }
-      if (!installation) {
-        installation = await bootstrap.prepare(host);
-        await this.attach(current, installation, true);
-      }
-      bootstrap.remember(host, installation);
+      });
+      if (!current.capabilities.includes(this.capability))
+        throw new Error(localized($r('app.string.settings_core_the_remote_component_does_not_support_this_action_update_it__91')));
+      if (!current.rpc || !current.channel)
+        throw new Error(localized($r('app.string.settings_core_remote_management_is_not_connected_94')));
+      current.ready = true;
+      if (!installation.probeOnly) bootstrap.remember(host, installation);
       });
       current.connecting=operation;
       operation.finally(()=>{if(current.connecting===operation)current.connecting=undefined;}).catch(()=>{});
@@ -135,5 +157,6 @@ export class NetworkProxyRemote {
   dispose(): void {
     this.closed = true; this.connections.forEach((connection: ProxyConnection) => this.closeConnection(connection));
     this.connections.clear();
+    this.channels.forEach((channel: SshExecChannel) => channel.close()); this.channels.clear();
   }
 }

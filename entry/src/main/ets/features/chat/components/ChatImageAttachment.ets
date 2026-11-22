@@ -2,9 +2,8 @@ import { localized } from '../../../shared/i18n/Localization';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
-import { FormAction } from '../../../shared/components/FormAction';
-import { FormFeedback } from '../../../shared/components/FormFeedback';
-import { IconButton } from '../../../shared/components/IconButton';
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { ImageViewer } from '../../../shared/components/ImageViewer';
 import { ChatTextSelection } from '../service/ChatTextSelection';
 import { readConversationImage } from '../service/ConversationImage';
 
@@ -63,25 +62,22 @@ export struct ChatImageAttachment {
   }
   private closePreview(): void { this.previewOpen = false; this.previewEpoch++; this.previewBusy = false; this.previewSource = ''; }
 
-  @Builder private preview() {
-    Column({ space: ComponentMetrics.spaceSm }) {
-      Row({ space: ComponentMetrics.spaceSm }) {
-        Text(this.displayName()).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
-          .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-        IconButton({ buttonId: 'image-preview-close', icon: 'close', label: this.localized($r('app.string.chat_close_image_preview')),
-          onAction: () => this.closePreview() })
-      }.width('100%')
-      Stack() {
-        if (this.previewSource) Image(this.previewSource).width('100%').height('100%').objectFit(ImageFit.Contain)
-          .draggable(false).accessibilityText(this.displayName())
-          .onError(() => { this.previewSource = ''; this.previewError = this.localized($r('app.string.chat_could_not_display_image_reload_to_try_again')); })
-        if (this.previewBusy) LoadingProgress().width(32).height(32)
-      }.width('100%').layoutWeight(1)
-      if (this.previewError) {
-        FormFeedback({ message: this.previewError, error: true })
-        FormAction({ label: this.localized($r('app.string.chat_reload')), quiet: true, onAction: () => { this.openPreview(); } })
+  private previewOptions(): ContentCoverOptions {
+    const options: ContentCoverOptions = {
+      modalTransition: ModalTransition.NONE, backgroundColor: $r('app.color.component_surface'),
+      onWillDismiss: (action: DismissContentCoverAction): void => { this.closePreview(); action.dismiss(); },
+      onDisappear: (): void => {
+        this.closePreview();
+        this.getUIContext().getFocusController().requestFocus('image-attachment-' + this.imageId);
       }
-    }.width('100%').height('100%').padding(ComponentMetrics.spaceMd).backgroundColor($r('app.color.component_surface'))
+    };
+    if (deviceInfo.sdkApiVersion >= 20) options.enableSafeArea = true;
+    return options;
+  }
+
+  @Builder private preview() {
+    ImageViewer({ source: this.previewSource, name: this.displayName(), busy: this.previewBusy, error: this.previewError,
+      onClose: (): void => this.closePreview(), onRetry: (): void => { this.openPreview(); } })
   }
 
   build() {
@@ -102,8 +98,6 @@ export struct ChatImageAttachment {
       .accessibilityText(this.error ? this.localized($r('app.string.chat_reload_image_named'), this.displayName()) : this.localized($r('app.string.chat_preview_image_named'), this.displayName()))
       .enabled(!!this.source || !!this.detailRef)
       .onClick(() => { if (this.error) this.loadThumbnail(); else this.openPreview(); })
-      .bindSheet(this.previewOpen, this.preview, { height: '80%', showClose: false, dragBar: false,
-        backgroundColor: $r('app.color.component_surface'), enableOutsideInteractive: false,
-        onWillDismiss: (action: DismissSheetAction) => { this.closePreview(); action.dismiss(); } })
+      .bindContentCover(this.previewOpen, this.preview, this.previewOptions())
   }
 }

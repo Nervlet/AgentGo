@@ -32,6 +32,15 @@ const unrefTimeout = (fn, ms) => { const timer = setTimeout(fn, ms); timer.unref
 export function runEts(code, globals = {}) {
   const state = globals.__testLocaleState ?? { language: globals.__testLocale ?? 'zh-CN' };
   const native = localizationHarness(state);
+  const models = globals.__testModels ?? new Map();
+  const agentModel = name => {
+    const key = name.split('/').at(-1);
+    if (!models.has(key)) models.set(key, loadEts('entry/src/main/ets/core/agent/' + key + '.ets', {}, {
+      __testLocaleState: state, __testModels: models,
+      setTimeout: globals.setTimeout ?? unrefTimeout, clearTimeout: globals.clearTimeout ?? clearTimeout
+    }));
+    return models.get(key);
+  };
   return runInNewContext(code, { $r: native.resource, KeyType, ...globals, require(name) {
     if (globals.__nativeDependencies && name in globals.__nativeDependencies) return globals.__nativeDependencies[name];
     if (/(?:^|\/)Localization$/.test(name)) return native.localization;
@@ -44,6 +53,18 @@ export function runEts(code, globals = {}) {
     if (/(?:^|\/)FilePreview$/.test(name)) return loadEts('entry/src/main/ets/core/files/FilePreview.ets');
     if (/(?:^|\/)SettingsBackgroundWork$/.test(name)) return loadEts('entry/src/main/ets/features/settings/model/SettingsBackgroundWork.ets', {},
       { __testLocaleState: state, AppStorage: globals.AppStorage ?? settingsBackgroundResults, setTimeout: unrefTimeout, clearTimeout });
+    if (/(?:^|\/)(AgentHandshake|RemoteRuntimePolicy|RemoteAgentConnection)$/.test(name)) return agentModel(name);
+    if (/(?:^|\/)RemoteRuntimeUpdates$/.test(name)) {
+      const key = 'RemoteRuntimeUpdates';
+      if (!models.has(key)) {
+        const cache = loadEts('entry/src/main/ets/core/agent/RemoteInstallationCache.ets', {
+          '@kit.CoreFileKit': { fileIo: {} }, '@kit.ArkTS': { util: {} }
+        });
+        models.set(key, loadEts('entry/src/main/ets/core/agent/RemoteRuntimeUpdates.ets', { './RemoteInstallationCache': cache },
+          { __testLocaleState: state, __testModels: models, setTimeout: globals.setTimeout ?? unrefTimeout, clearTimeout }));
+      }
+      return models.get(key);
+    }
     if (/(?:^|\/)RemoteAgentMessages$/.test(name)) return loadEts('entry/src/main/ets/core/agent/RemoteAgentMessages.ets', {}, { __testLocaleState: state });
     if (name === '@kit.LocalizationKit') return native.kit;
     if (!globals.require) throw new Error('Unexpected dependency: ' + name);

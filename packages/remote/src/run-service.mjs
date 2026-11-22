@@ -125,6 +125,16 @@ export class RunService {
     if(item.status==='queued'&&running?.runId===runId&&!running.result)this.sendControl(snapshot.sessionId,running,{type:'queueCancel',requestId});
     return {requested:true,requestId};
   }
+  dismissQueued(params){
+    const snapshot=this.store.snapshot(params.sessionId),requestId=text(params.requestId,'请求标识',160),runId=text(params.runId,'运行标识',160);
+    const item=snapshot.queue?.find(item=>item.requestId===requestId);
+    if(!item)return {removed:true,requestId};
+    if(item.runId!==runId)fail('RUN_CONFLICT','队列消息所属任务已改变，请刷新');
+    if(!['failed','interrupted'].includes(item.status))fail('RUN_CONFLICT','消息尚未结束，不能移除');
+    // Acknowledgement only: do not cancel, replay, or alter either run's history.
+    this.store.append(snapshot.sessionId,item.runId,'session.queue',{queue:snapshot.queue.filter(entry=>entry.requestId!==requestId)});
+    return {removed:true,requestId};
+  }
   sendControl(sessionId,running,message){
     const failed=()=>{if(this.active.get(sessionId)!==running||running.result)return;running.result={type:'run.interrupted',data:{code:'WORKER_IPC_FAILED',message:'执行进程通信中断，队列消息是否执行请先核对'}};this.kill(running);};
     try{running.child.send(message,error=>{if(error)failed();});}catch{failed();}

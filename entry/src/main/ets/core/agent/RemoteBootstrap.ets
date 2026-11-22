@@ -8,11 +8,17 @@ import { resourceManager } from '@kit.LocalizationKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { SshExecChannel, SshExecResult } from '../ssh/SshExecChannel';
 import { CachedRemoteInstallation, RemoteInstallationCache, remoteInstallationKey } from './RemoteInstallationCache';
+import { compareRuntimeVersions, runtimeVersionParts } from './RemoteRuntimePolicy';
 export interface RemoteTarget { platform: string; asset: string; sha256: string; size: number; }
 export interface RemoteManifest { format: number; version: string; targets: RemoteTarget[]; }
-export interface RemoteInstallation { version: string; sha256: string; command: string; cacheRecord?: CachedRemoteInstallation; }
+export interface RemoteInstallation {
+  version: string; sha256: string; command: string; cacheRecord?: CachedRemoteInstallation;
+  probeOnly?: boolean; startCommand?: string; conflictingBuild?: boolean;
+}
 export const REMOTE_INSTALLATION_MISSING_SENTINEL: string = 'NERVLET_INSTALLATION_MISSING_V1';
 export const REMOTE_INSTALLATION_MISSING_EXIT_CODE: number = 72;
+export const REMOTE_SERVICE_MISSING_SENTINEL: string = 'AGENTGO_SERVICE_NOT_RUNNING_V1';
+export const REMOTE_SERVICE_MISSING_EXIT_CODE: number = 73;
 export interface RemoteProbe { home: string; platform: string; }
 export type RemoteChannelFactory = (onData: (data: string) => void) => SshExecChannel;
 export function remoteShellQuote(value: string): string {
@@ -42,13 +48,14 @@ function atLeast(value: string, major: number, minor: number): boolean {
 }
 /** Official Node 22 Linux builds need glibc 2.28 and kernel 4.18; the Go 1.26 helpers need macOS 12. */
 function supportedLibc(value: string): boolean { return value.startsWith('glibc ') && atLeast(value.slice(6), 2, 28); }
-export function parseRemoteProbe(raw: string): RemoteProbe {
+export function parseRemoteProbe(raw: string, forInstallation: boolean = true): RemoteProbe {
   const marker = 'NERVLET_PROBE_V3\n'; const offset = raw.lastIndexOf(marker);
   if (offset < 0) throw new Error(localized($r('app.string.agent_could_not_identify_the_remote_system_286')));
   const parts = raw.slice(offset + marker.length).trimEnd().split('\n');
   const home = parts[0];
   if (parts.length !== 6 || !home || home[0] !== '/' || /[\r\n\0]/.test(home)) throw new Error(localized($r('app.string.agent_invalid_remote_home_directory_287')));
   const platform = remotePlatform(parts[1].trim(), parts[2].trim());
+  if (!forInstallation) return { home, platform };
   const release = parts[3].trim();
   if (platform === 'darwin-arm64' && !atLeast(release + '.0', 12, 0)) throw new Error(localized($r('app.string.agent_unsupported_macos_version'), release));
   if (platform.startsWith('linux-') && !atLeast(release, 4, 18)) throw new Error(localized($r('app.string.agent_unsupported_linux_kernel'), release));
@@ -60,7 +67,7 @@ export function parseRemoteProbe(raw: string): RemoteProbe {
 }
 export function selectRemoteTarget(manifest: RemoteManifest, platform: string): RemoteTarget {
   if (!manifest || manifest.format !== 3 || typeof manifest.version !== 'string' ||
-    !/^[0-9A-Za-z._-]{1,80}$/.test(manifest.version) || !Array.isArray(manifest.targets))
+    !runtimeVersionParts(manifest.version) || !Array.isArray(manifest.targets))
     throw new Error(localized($r('app.string.agent_invalid_remote_release_manifest_288')));
   const platforms: string[] = [];
   manifest.targets.forEach((item: RemoteTarget) => {
@@ -91,6 +98,52 @@ export function remoteBridgeCommand(destination: string, base: string, sha256: s
     ' bridge --environment ' + REMOTE_ENVIRONMENT + ' --data-dir ' + remoteShellQuote(base + '/data') + '; else printf \'%s\\n\' ' +
     remoteShellQuote(REMOTE_INSTALLATION_MISSING_SENTINEL) + ' >&2; exit ' + REMOTE_INSTALLATION_MISSING_EXIT_CODE + '; fi');
 }
+export interface DiscoveredRemoteRuntime { directory: string; version: string; sha256: string; }
+export function remoteDiscoveryScript(base: string, platform: string): string {
+  return 'printf "\\nAGENTGO_DISCOVERY_V1\\n"; for d in ' + remoteShellQuote(base + '/versions') + '/*-' + platform + '-*; do ' +
+    'test -d "$d" && test ! -L "$d" && test -x "$d/bin/node" && test ! -L "$d/bin/node" && ' +
+    'test -f "$d/packages/remote/src/cli.mjs" && test -f "$d/.ready" && test ! -L "$d/.ready" || continue; ' +
+    'h=$(head -c 65 "$d/.ready"); test "${#h}" -eq 64 || continue; case "$h" in *[!a-f0-9]*) continue;; esac; ' +
+    'printf "%s\\n%s\\n" "${d##*/}" "$h"; done';
+}
+export function parseRemoteDiscovery(raw: string, platform: string): DiscoveredRemoteRuntime | undefined {
+  const marker = 'AGENTGO_DISCOVERY_V1\n';
+  const offset = raw.lastIndexOf(marker);
+  // checked() trims an empty listing's final newline.
+  if (offset < 0 && raw.trim().endsWith('AGENTGO_DISCOVERY_V1')) return undefined;
+  if (offset < 0) throw new Error(localized($r('app.string.agent_remote_identity_invalid')));
+  const lines = raw.slice(offset + marker.length).trim().split('\n');
+  if (lines.length > 4096 || lines.length % 2 !== 0) throw new Error(localized($r('app.string.agent_remote_identity_invalid')));
+  let best: DiscoveredRemoteRuntime | undefined;
+  const pattern = new RegExp('^(\\d+\\.\\d+\\.\\d+)-' + platform + '-([a-f0-9]{12})$');
+  for (let i = 0; i < lines.length; i += 2) {
+    const match = pattern.exec(lines[i]);
+    const sha256 = lines[i + 1];
+    if (!match || !runtimeVersionParts(match[1]) || !/^[a-f0-9]{64}$/.test(sha256) || !sha256.startsWith(match[2])) continue;
+    if (!best || compareRuntimeVersions(match[1], best.version) > 0) best = { directory: lines[i], version: match[1], sha256 };
+  }
+  return best;
+}
+
+/** Uses only Node built-ins: inspect the shared socket without starting any daemon or loading an old SDK. */
+export const EXISTING_REMOTE_BRIDGE: string =
+  "const fs=require('node:fs'),net=require('node:net'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');" +
+  "const missing=()=>{process.stderr.write('AGENTGO_SERVICE_NOT_RUNNING_V1\\n');process.exit(73)};let data;" +
+  "try{const s=fs.lstatSync(process.argv[1]);if(!s.isDirectory()||s.isSymbolicLink()||s.uid!==process.getuid())process.exit(74);" +
+  "data=fs.realpathSync(process.argv[1])}catch(e){if(e.code==='ENOENT')missing();throw e}" +
+  "const root=path.join(os.tmpdir(),'agentgo-'+process.getuid()),key=crypto.createHash('sha256').update(data).digest('hex').slice(0,20);" +
+  "try{const s=fs.lstatSync(root);if(!s.isDirectory()||s.isSymbolicLink()||s.uid!==process.getuid())process.exit(74)}" +
+  "catch(e){if(e.code==='ENOENT')missing();throw e}" +
+  "let connected=false;const socket=net.createConnection(path.join(root,key+'.sock')),timer=setTimeout(()=>process.exit(75),5000);" +
+  "socket.on('connect',()=>{connected=true;clearTimeout(timer);process.stdin.pipe(socket);socket.pipe(process.stdout)});" +
+  "socket.on('error',e=>{clearTimeout(timer);if(!connected&&['ENOENT','ECONNREFUSED'].includes(e.code))missing();process.exit(76)});" +
+  "process.stdin.on('end',()=>socket.end());socket.on('close',()=>process.stdin.destroy());";
+export function remoteExistingBridgeCommand(destination: string, base: string, sha256: string): string {
+  return remoteExecCommand('if ' + remoteInstallationCheck(destination, sha256) + '; then exec ' +
+    remoteShellQuote(destination + '/bin/node') + ' -e ' + remoteShellQuote(EXISTING_REMOTE_BRIDGE) + ' ' +
+    remoteShellQuote(base + '/data') + '; else printf "%s\\n" ' + remoteShellQuote(REMOTE_INSTALLATION_MISSING_SENTINEL) +
+    ' >&2; exit ' + REMOTE_INSTALLATION_MISSING_EXIT_CODE + '; fi');
+}
 export function remoteInstallScript(destination: string, archive: string, stage: string, sha256: string, version: string): string {
   const qArchive = remoteShellQuote(archive);
   const qStage = remoteShellQuote(stage);
@@ -101,6 +154,7 @@ export function remoteInstallScript(destination: string, archive: string, stage:
   return 'set -eu; umask 077; ' +
     'if ! mkdir ' + qLock + " 2>/dev/null; then echo \"Another client is installing this component. Try again later.\" >&2; exit 75; fi; " +
     'trap ' + remoteShellQuote(cleanup) + ' EXIT; trap "exit 129" HUP; trap "exit 130" INT; trap "exit 143" TERM; ' +
+    'if ' + remoteInstallationCheck(destination, sha256) + '; then rm -f ' + qArchive + '; exit 0; fi; ' +
     'if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum < ' + qArchive + '); ' +
     'elif command -v shasum >/dev/null 2>&1; then actual=$(shasum -a 256 < ' + qArchive + '); ' +
     "else echo \"No SHA256 verification tool found\" >&2; exit 1; fi; " +
@@ -159,6 +213,7 @@ export class RemoteBootstrap {
   private cache?: RemoteInstallationCache;
   private timing?: (stage: string, elapsedMs: number) => void;
   private manifestPromise?: Promise<RemoteManifest>;
+  private probeOutput?: string;
   private uploads: RemoteUploadStore;
   private cancelled: () => boolean;
   private resumeScope: string;
@@ -186,6 +241,31 @@ export class RemoteBootstrap {
     });
     return this.manifestPromise;
   }
+  private async probe(host: HostProfile, forInstallation: boolean = true): Promise<RemoteProbe> {
+    if (!this.probeOutput) {
+      this.progress(localized($r('app.string.agent_checking_remote_environment_316')));
+      this.probeOutput = await this.timed('probe', (): Promise<string> => this.checked(host, REMOTE_PROBE_SCRIPT));
+    }
+    return parseRemoteProbe(this.probeOutput, forInstallation);
+  }
+  /** Use an installed Node as a read-only socket transport before deciding whether any upload is needed. */
+  async discover(host: HostProfile): Promise<RemoteInstallation | undefined> {
+    this.assertActive();
+    const manifest = await this.manifest();
+    const probe = await this.probe(host, false);
+    const target = selectRemoteTarget(manifest, probe.platform);
+    const base = remoteAppDirectory(probe.home) + '/remote';
+    const raw = await this.checked(host, remoteDiscoveryScript(base, probe.platform));
+    const candidate = parseRemoteDiscovery(raw, probe.platform);
+    if (!candidate) return undefined;
+    const destination = base + '/versions/' + candidate.directory;
+    const order = compareRuntimeVersions(candidate.version, manifest.version);
+    const startCommand = order > 0 || (order === 0 && candidate.sha256 === target.sha256) ?
+      remoteBridgeCommand(destination, base, candidate.sha256) : undefined;
+    return { version: manifest.version, sha256: target.sha256, probeOnly: true, startCommand,
+      conflictingBuild: order === 0 && candidate.sha256 !== target.sha256,
+      command: remoteExistingBridgeCommand(destination, base, candidate.sha256) };
+  }
   private installation(host: HostProfile, probe: RemoteProbe, manifest: RemoteManifest, target: RemoteTarget): RemoteInstallation {
     const base = remoteAppDirectory(probe.home) + '/remote';
     const record: CachedRemoteInstallation = { key: remoteInstallationKey(host), home: probe.home, platform: probe.platform,
@@ -203,7 +283,7 @@ export class RemoteBootstrap {
     if (!target || record.sha256 !== target.sha256) return undefined;
     return this.installation(host, { home: record.home, platform: record.platform }, manifest, target);
   }
-  /** Call only after the expected daemon version and archive digest pass authenticated hello. */
+  /** Cache the verified bridge installation only after a compatible authenticated daemon handshake. */
   remember(host: HostProfile, installation: RemoteInstallation): void {
     if (!installation.cacheRecord || installation.cacheRecord.key !== remoteInstallationKey(host)) return;
     try { this.cache?.put(host, installation.cacheRecord); } catch (_) { /* The next connection may use the full path. */ }
@@ -239,6 +319,16 @@ export class RemoteBootstrap {
     const result = await this.exec(host, command);
     if (result.exitCode !== 0) throw new Error(localized($r('app.string.agent_setup_failed_detail'), (result.stderr.trim() || localized($r('app.string.agent_exit_code'), result.exitCode)).slice(0,600)));
     return result.stdout.trim();
+  }
+  private async install(host: HostProfile, script: string): Promise<void> {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const result = await this.exec(host, script);
+      if (result.exitCode === 0) return;
+      if (result.exitCode !== 75 || attempt === 29)
+        throw new Error(localized($r('app.string.agent_setup_failed_detail'),
+          (result.stderr.trim() || localized($r('app.string.agent_exit_code'), result.exitCode)).slice(0, 600)));
+      await new Promise<void>((resolve) => setTimeout(resolve, 1000)); this.assertActive();
+    }
   }
   private openBundled(target: RemoteTarget): resourceManager.RawFileDescriptor {
     const shared = bundledRuntimes.get(target.asset);
@@ -301,9 +391,7 @@ export class RemoteBootstrap {
   async prepare(host: HostProfile): Promise<RemoteInstallation> {
     this.assertActive();
     const manifest = await this.manifest(); this.assertActive();
-    this.progress(localized($r('app.string.agent_checking_remote_environment_316')));
-    const raw = await this.timed('probe', (): Promise<string> => this.checked(host, REMOTE_PROBE_SCRIPT));
-    const probe = parseRemoteProbe(raw); const target = selectRemoteTarget(manifest, probe.platform);
+    const probe = await this.probe(host); const target = selectRemoteTarget(manifest, probe.platform);
     const base = remoteAppDirectory(probe.home) + '/remote';
     const destination = remoteVersionDirectory(base, manifest.version, target);
     const transferKey = JSON.stringify([REMOTE_ENVIRONMENT, remoteInstallationKey(host), target.sha256, this.resumeScope]);
@@ -315,7 +403,7 @@ export class RemoteBootstrap {
       await this.upload(host, base, archive, target);
       this.assertActive();
       this.progress(localized($r('app.string.agent_verifying_and_installing_components_319')));
-      await this.timed('install', (): Promise<string> => this.checked(host,
+      await this.timed('install', (): Promise<void> => this.install(host,
         remoteInstallScript(destination, archive, stage, target.sha256, manifest.version)));
     }
     this.assertActive(); this.uploads.forget(transferKey);

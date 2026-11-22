@@ -412,12 +412,12 @@ export struct ToolWorkspacePane {
             .padding({ top: this.windowChrome.enabled ? 0 : this.fullscreen ? FULLSCREEN_TOOL_ACTION_HEIGHT : this.railHidden ? M.touchSize : 0 })
             .visibility(this.activeKind() === 'ports' ? Visibility.Visible : Visibility.Hidden)
           if (this.windowChrome.enabled && this.activeKind() !== 'terminal') {
-            WindowHeader({ contentAlign: FlexAlign.End }) {
+            WindowHeader({ contentAlign: FlexAlign.End, hitTestMode: HitTestMode.Transparent }) {
               this.desktopToolActions()
             }
           }
           if (!this.windowChrome.enabled && !this.fullscreen && this.railHidden && this.activeKind() !== 'terminal') {
-            WindowHeader({ contentAlign: FlexAlign.End }) {
+            WindowHeader({ contentAlign: FlexAlign.End, hitTestMode: HitTestMode.Transparent }) {
               Row() {
                 this.restoreTabsButton()
                 this.returnToChatButton()

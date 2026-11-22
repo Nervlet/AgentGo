@@ -20,9 +20,13 @@ import { KnownHostsStore } from '../ssh/KnownHostsStore';
 import { CredentialRuntime } from '../credentials/CredentialRuntime';
 import { AgentAccountRuntime } from './AgentAccountRuntime';
 import { SshExecChannel } from '../ssh/SshExecChannel';
-import { RemoteBootstrap, RemoteInstallation, REMOTE_INSTALLATION_MISSING_SENTINEL, REMOTE_INSTALLATION_MISSING_EXIT_CODE } from './RemoteBootstrap';
-import { RemoteInstallationCache } from './RemoteInstallationCache';
+import { RemoteBootstrap, RemoteInstallation, REMOTE_INSTALLATION_MISSING_SENTINEL, REMOTE_INSTALLATION_MISSING_EXIT_CODE,
+  REMOTE_SERVICE_MISSING_SENTINEL, REMOTE_SERVICE_MISSING_EXIT_CODE } from './RemoteBootstrap';
+import { RemoteInstallationCache, remoteInstallationKey } from './RemoteInstallationCache';
+import { RemoteRuntimeUpdates, RuntimeUpdateProgress, RuntimeUpdateView } from './RemoteRuntimeUpdates';
 import { AgentRpcClient, AgentRemoteError } from './AgentRpcClient';
+import { AGENT_API_VERSION, AgentHandshakeError, requireCompatibleAgent } from './AgentHandshake';
+import { connectRemoteAgent } from './RemoteAgentConnection';
 import { AgentSessionCache, AgentLocalSession, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
 export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string; fastMode?: boolean;
@@ -34,6 +38,7 @@ export interface AgentView {
   synchronizing?: boolean; connectionBusy?: boolean; pendingOperation?: boolean; paused?: boolean;
   /** First-time or upgraded runtime installation, which can take minutes and reports its own progress. */
   remoteSetup?: boolean;
+  runtimeUpdate?: RuntimeUpdateView;
 }
 export type AgentViewListener = (view: AgentView) => void;
 class RemoteInstallationMissingError extends Error {}
@@ -44,6 +49,7 @@ class ManagedAgent {
   automaticFailures: number = 0;
   automaticRetryAt: number = 0;
   automaticPaused: boolean = false;
+  reconnectGeneration: number = -1;
   backgroundPaused: boolean = false;
   hostId: string = '';
   sourceTask?: TaskSession;
@@ -54,6 +60,7 @@ class ManagedAgent {
   acceptedEditEntryId?: string;
   forkDraft?: string;
   connected: boolean = false;
+  updating: boolean = false;
   busy: boolean = false;
   statusResource?: Resource = $r('app.string.agent_agent_not_connected_131');
   status: string = '';
@@ -94,6 +101,16 @@ export class AgentRuntime {
   private constructor(context: common.UIAbilityContext) {
     this.context = context; this.cache = new AgentSessionCache(context); this.trust = new KnownHostsStore(context);
     this.installations = new RemoteInstallationCache(context);
+    RemoteRuntimeUpdates.configure((progress: RuntimeUpdateProgress) =>
+      new NetworkProxyRemote(context, (): void => {}, 'maintenance.idle', 'runtime-update', false, progress));
+    RemoteRuntimeUpdates.subscribe((key: string, completed: boolean): void => {
+      this.sessions.forEach((session: ManagedAgent) => {
+        const host = session.connectionHost;
+        if (!host || remoteInstallationKey(host) !== key) return;
+        this.publish(session);
+        if (completed && !session.connected) this.reconnectTransport(session, session.generation, true);
+      });
+    });
   }
   static configure(context: common.UIAbilityContext): void {
     AgentAccountRuntime.configure(context);
@@ -153,8 +170,9 @@ export class AgentRuntime {
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
       synchronizing: !!session.resuming || session.restoring || session.synchronizing || session.stateUncertain,
       connectionBusy: !!session.resuming || session.restoring || session.synchronizing || (!session.connected && session.busy),
-      remoteSetup: !session.connected && session.busy && !session.statusResource && !!session.status,
-      pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused };
+      remoteSetup: !session.connected && session.busy && (session.updating || (!session.statusResource && !!session.status)),
+      pendingOperation: this.hasPendingOperation(session), paused: session.backgroundPaused,
+      runtimeUpdate: session.connectionHost ? RemoteRuntimeUpdates.view(session.connectionHost) : undefined };
   }
   private stalePending(pending: PendingAgentRun): boolean {
     const match = /^run-(\d{1,13})-\d+$/.exec(pending.requestId);
@@ -269,11 +287,24 @@ export class AgentRuntime {
       session.sshState = state;
       if (session.connected && (state.phase === 'error' || state.phase === 'closed')) {
         session.connected = false; this.setStatus(session, $r('app.string.agent_disconnected_148')); this.setError(session, '', $r('app.string.agent_remote_tasks_continue_after_your_phone_disconnects_reconnect_to_149'));
-        session.rpc?.close();
+        session.rpc?.close(); this.reconnectTransport(session, generation);
       }
       this.publish(session);
     }, (data: string) => { if (session.generation === generation && session.channel === channel) onData(data); });
     session.channel = channel; return channel;
+  }
+  /** A peer may update an idle service. Restore once without replaying a prompt or overriding explicit disconnect. */
+  private reconnectTransport(session: ManagedAgent, generation: number, allowInitial: boolean = false): void {
+    if (!this.foregroundActive || (!session.snapshot && !allowInitial) || session.reconnectGeneration === generation) return;
+    session.reconnectGeneration = generation;
+    const epoch = this.foregroundEpoch;
+    setTimeout(() => {
+      if (!this.foregroundActive || this.foregroundEpoch !== epoch || session.generation !== generation ||
+        session.connected || session.connecting || session.resuming || session.busy || session.sending || session.automaticPaused) return;
+      const task = session.sourceTask;
+      const host = session.connectionHost;
+      if (task && host && !sessionDeletionPending(task.id, task)) this.ensureConnected(task, host).catch(() => {});
+    }, 500);
   }
   private target(task: TaskSession, host: HostProfile): string {
     return JSON.stringify([host.id, host.hostname, host.port, host.username, task.projectDirectory ?? task.directory]);
@@ -313,8 +344,8 @@ export class AgentRuntime {
     const operation = Promise.resolve().then(async (): Promise<void> => {
       try {
         if (!rpc) throw new Error(localized($r('app.string.agent_agent_connection_is_no_longer_valid_150')));
-        const hello = await rpc.request('hello', { protocolVersion: 3 }, 5000);
-        if (hello.protocolVersion !== 3) throw new Error(localized($r('app.string.agent_incompatible_remote_protocol_151')));
+        const hello = await rpc.request('hello', { protocolVersion: 3, apiVersion: AGENT_API_VERSION }, 5000);
+        requireCompatibleAgent(hello);
         if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
         // A healthy socket can still hold a stale tail when the final event was missed.
         // Explicit entry/foreground reads the current snapshot without submitting or resuming a run.
@@ -395,7 +426,8 @@ export class AgentRuntime {
     const channel = session.channel!; const rpc = session.rpc!;
     // A missing executable can close between native polls. Do not wait 45 seconds for a hello that cannot arrive.
     const ended = channel.done.then((result): AgentResult => {
-      if (result.exitCode === REMOTE_INSTALLATION_MISSING_EXIT_CODE && result.stderr.trim() === REMOTE_INSTALLATION_MISSING_SENTINEL)
+      if ((result.exitCode === REMOTE_INSTALLATION_MISSING_EXIT_CODE && result.stderr.trim() === REMOTE_INSTALLATION_MISSING_SENTINEL) ||
+        (result.exitCode === REMOTE_SERVICE_MISSING_EXIT_CODE && result.stderr.trim() === REMOTE_SERVICE_MISSING_SENTINEL))
         throw new RemoteInstallationMissingError(localized($r('app.string.agent_remote_components_are_missing_preparing_them_again_157')));
       throw new Error(localized($r('app.string.agent_channel_closed_code'), result.exitCode));
     });
@@ -415,7 +447,7 @@ export class AgentRuntime {
   }
   private async connectOnce(session: ManagedAgent, task: TaskSession, host: HostProfile, generation: number): Promise<void> {
     if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-    session.busy = true; this.setError(session, '');
+    session.busy = true; session.updating = false; this.setError(session, '');
     this.setStatus(session, session.snapshot ? $r('app.string.agent_restoring_agent_connection_159') : $r('app.string.agent_connecting_to_agent_160'));
     this.releaseChannel(session);
     session.restoring = true; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
@@ -428,30 +460,27 @@ export class AgentRuntime {
       }, (message: string) => { if (session.generation === generation) { session.statusResource = undefined; session.status = message; this.publish(session); } },
       this.installations, (stage: string, elapsed: number) => this.timing(generation, stage, elapsed),
       (): boolean => session.generation !== generation || !this.foregroundActive, task.id);
-      let installation = await bootstrap.cached(host);
-      if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-      if (installation) {
-        this.setStatus(session, $r('app.string.agent_restoring_agent_connection_159')); this.publish(session);
-        try {
-          await this.attach(session, host, installation, true, generation);
-        } catch (error) {
-          if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-          // Only an authenticated, explicit missing-installation result can invalidate this hint.
-          // Network failures, denied credentials, host trust and user cancellation never trigger a second handshake here.
-          if (!(error instanceof RemoteInstallationMissingError)) throw new Error((error as Error).message);
-          bootstrap.invalidate(host); this.timing(generation, 'cache-miss-remote', Date.now() - startedAt);
-          this.releaseChannel(session);
-          installation = await bootstrap.prepare(host);
-          if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-          await this.attach(session, host, installation, true, generation);
+      const installation = await connectRemoteAgent(bootstrap, host, {
+        attach: (candidate: RemoteInstallation): Promise<AgentResult> => this.attach(session, host, candidate, generation),
+        request: (method: string, params: AgentParams): Promise<AgentResult> => {
+          if (!session.rpc) throw new Error(localized($r('app.string.agent_agent_connection_is_no_longer_valid_150')));
+          return session.rpc.request(method, params);
+        },
+        release: (): void => this.releaseChannel(session),
+        missing: (error: Error): boolean => {
+          if (!(error instanceof RemoteInstallationMissingError)) return false;
+          this.timing(generation, 'cache-miss-remote', Date.now() - startedAt); return true;
+        },
+        active: (): boolean => session.generation === generation && this.foregroundActive,
+        deferUpdate: (compatible: boolean): void => RemoteRuntimeUpdates.request(host, false, !compatible),
+        progress: (resource: Resource): void => {
+          session.updating = true; this.setError(session, ''); this.setStatus(session, resource); this.publish(session);
         }
-      } else {
-        installation = await bootstrap.prepare(host);
-        if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-        await this.attach(session, host, installation, true, generation);
-      }
+      });
       if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-      bootstrap.remember(host, installation);
+      if (!session.capabilities.includes('sessions.resume'))
+        throw new Error(localized($r('app.string.agent_the_remote_agent_lacks_sessions_resume_support_update_the_164')));
+      if (!installation.probeOnly) bootstrap.remember(host, installation);
       const params: AgentParams = { sessionId: task.id, cwd: task.directory, projectId: task.projectId, title: task.title };
       const syncStarted = Date.now();
       await this.restoreFork(session, task);
@@ -499,19 +528,21 @@ export class AgentRuntime {
       this.timing(generation, complete ? 'total-ready' : 'total-incomplete', Date.now() - startedAt);
       if (session.generation === generation) {
         session.restoring = false; session.restorationEvents = []; session.restorationBytes = 0;
-        session.busy = false; this.publish(session);
+        session.busy = false; session.updating = false; this.publish(session);
       }
     }
   }
-  private async attach(session: ManagedAgent, host: HostProfile, installation: RemoteInstallation, allowUpgrade: boolean, generation: number): Promise<void> {
+  private async attach(session: ManagedAgent, host: HostProfile, installation: RemoteInstallation, generation: number): Promise<AgentResult> {
     if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
     const channel = this.channel(session, (data: string) => session.rpc?.receive(data));
     const rpc = new AgentRpcClient(channel, (event: AgentEvent) => {
       if (session.generation === generation && session.channel === channel) this.onEvent(session, event);
     }, (reason: string) => {
       if (session.generation !== generation || session.rpc !== rpc) return;
+      const wasConnected = session.connected;
       session.connected = false; this.setStatus(session, $r('app.string.agent_disconnected_148')); this.setError(session, reason);
       channel.close(); this.publish(session);
+      if (wasConnected) this.reconnectTransport(session, generation);
     });
     session.rpc = rpc;
     const sshStarted = Date.now();
@@ -521,21 +552,17 @@ export class AgentRuntime {
     if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
     this.timing(generation, 'ssh-ready', Date.now() - sshStarted);
     const helloStarted = Date.now();
-    const hello = await this.attachedRequest(session, 'hello', { protocolVersion: 3 });
+    let hello: AgentResult;
+    try { hello = await this.attachedRequest(session, 'hello', { protocolVersion: 3, apiVersion: AGENT_API_VERSION }); }
+    catch (error) {
+      if ((error as AgentRemoteError).code !== 'CLIENT_API_MISMATCH') throw error as Error;
+      hello = await this.attachedRequest(session, 'hello', { protocolVersion: 3, inspect: true });
+    }
     this.timing(generation, 'agent-hello', Date.now() - helloStarted);
     if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-    if (hello.protocolVersion !== 3) throw new Error(localized($r('app.string.agent_incompatible_remote_protocol_151')));
-    if (hello.version !== installation.version || hello.runtimeSha256 !== installation.sha256) {
-      if (!allowUpgrade) throw new Error(localized($r('app.string.agent_remote_upgrade_is_incomplete_finish_the_task_and_try_163')));
-      await rpc.request('server.shutdownIfIdle', {});
-      if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-      session.rpc = undefined; rpc.close(); channel.close();
-      await new Promise<void>((resolve) => setTimeout(resolve, 300));
-      return await this.attach(session, host, installation, false, generation);
-    }
-    if (!Array.isArray(hello.capabilities) || !hello.capabilities.includes('sessions.resume'))
-      throw new Error(localized($r('app.string.agent_the_remote_agent_lacks_sessions_resume_support_update_the_164')));
-    session.capabilities = hello.capabilities.filter((value: string) => typeof value === 'string' && value.length <= 100).slice(0, 100);
+    session.capabilities = Array.isArray(hello.capabilities) ?
+      hello.capabilities.filter((value: string) => typeof value === 'string' && value.length <= 100).slice(0, 100) : [];
+    return hello;
   }
   private validSnapshot(snapshot: AgentSnapshot): boolean {
     if (!snapshot || typeof snapshot.sessionId !== 'string' || typeof snapshot.cwd !== 'string' ||
@@ -664,7 +691,7 @@ export class AgentRuntime {
     }
   }
   private setError(session: ManagedAgent, error: string | Error, resource?: Resource): void {
-    session.errorResource = resource;
+    session.errorResource = resource ?? (error instanceof AgentHandshakeError ? error.resource : undefined);
     session.errorCode = error instanceof AgentRemoteError ? error.code : '';
     session.error = error instanceof AgentRemoteError ? (error.originalMessage ?? error.message) : typeof error === 'string' ? error : error.message;
   }
@@ -967,6 +994,22 @@ export class AgentRuntime {
       await this.synchronize(session);
     } finally { session.sending = false; this.publish(session); }
   }
+  async dismissQueued(taskId: string, requestId: string): Promise<void> {
+    const session = this.session(taskId); this.requireCapability(session, 'runs.queue.dismiss');
+    if (session.busy || session.sending) throw new Error(localized($r('app.string.agent_processing_the_previous_operation_please_wait_209')));
+    const entry = session.snapshot?.queue?.find((item: AgentQueuedMessage) => item.requestId === requestId);
+    if (!entry || !['failed', 'interrupted'].includes(entry.status))
+      throw new Error(localized($r('app.string.agent_this_message_was_already_processed_refresh_to_view_it_215')));
+    const generation = session.generation;
+    const rpc = session.rpc!;
+    session.sending = true; this.publish(session);
+    try {
+      const result = await rpc.request('run.queueDismiss', { sessionId: taskId, runId: entry.runId, requestId });
+      if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+      if (result.removed !== true) throw new Error(localized($r('app.string.agent_queue_removal_not_confirmed')));
+      await this.synchronize(session);
+    } finally { session.sending = false; this.publish(session); }
+  }
   async workspaceRequest(taskId: string, method: string, params: AgentParams = {}): Promise<AgentResult> {
     if (!['workspace.inspect', 'workspace.previewGit', 'workspace.initializeGit', 'workspace.configure'].includes(method))
       throw new Error(localized($r('app.string.agent_invalid_workspace_operation_217')));
@@ -1101,6 +1144,10 @@ export class AgentRuntime {
       // Settings verify provider access, not a particular model or its inference quota.
       return result.valid === true ? 'verified' : 'failed';
     } finally { if (credential) credential.apiKey = '';  }
+  }
+  retryRuntimeUpdate(taskId: string): void {
+    const host = this.sessions.get(taskId)?.connectionHost;
+    if (host) RemoteRuntimeUpdates.request(host, true);
   }
   async stop(taskId: string): Promise<void> {
     const session = this.session(taskId); const runId = session.snapshot?.activeRunId;

@@ -1,6 +1,14 @@
 {
   "string": [
     {
+      "name": "agent_queue_not_settled",
+      "value": "This message has not settled and cannot be removed."
+    },
+    {
+      "name": "agent_queue_removal_not_confirmed",
+      "value": "The remote Agent could not confirm removal. Reconnect to check its state."
+    },
+    {
       "name": "remote_plugin_supported_platforms",
       "value": "Web Access and Browser Use support macOS ARM64 and Linux x64 / ARM64 (glibc)."
     },
@@ -1751,6 +1759,94 @@
     {
       "name": "agent_provider_qwen_token_plan_individual_cn_key_hint",
       "value": "Use a Beijing-region Token Plan Individual API key. Confirm that your plan includes the selected model."
+    },
+    {
+      "name": "agent_remote_api_incompatible",
+      "value": "This app is incompatible with the running remote Agent API. Existing tasks were left running. Update this app or check the remote installation."
+    },
+    {
+      "name": "agent_remote_identity_invalid",
+      "value": "The remote Agent runtime identity is missing or invalid. Existing connections and tasks were left running. Check the remote installation before reconnecting."
+    },
+    {
+      "name": "agent_remote_maintenance_required",
+      "value": "Switching runtimes requires maintenance intent and the current process identity. No tasks were stopped."
+    },
+    {
+      "name": "agent_remote_build_conflict",
+      "value": "Different runtime builds use the same release version. The existing service was kept. Use an app with a newer runtime release."
+    },
+    {
+      "name": "agent_runtime_update_prepare",
+      "value": "Preparing the remote runtime update…"
+    },
+    {
+      "name": "agent_runtime_update_wait",
+      "value": "Waiting for remote tasks to finish before updating…"
+    },
+    {
+      "name": "agent_runtime_update_switch",
+      "value": "Updating the remote runtime…"
+    },
+    {
+      "name": "agent_runtime_update_unconfirmed",
+      "value": "The runtime update could not be confirmed. No tasks were interrupted. Reconnect to check the current service before trying again."
+    },
+    {
+      "name": "agent_runtime_not_newer",
+      "value": "The remote runtime is already current or newer. Reconnect; the service will not be downgraded."
+    },
+    {
+      "name": "agent_runtime_legacy_update_pending",
+      "value": "The old runtime API cannot be used. The update is waiting in the background; finish or stop the task in the old client, then reconnect."
+    },
+    {
+      "name": "agent_runtime_maintenance_unavailable",
+      "value": "This runtime does not support safe idle maintenance. Existing tasks were left running; check the remote installation."
+    },
+    {
+      "name": "agent_runtime_background_preparing",
+      "value": "Preparing a runtime update in the background. This chat remains available."
+    },
+    {
+      "name": "agent_runtime_background_waiting",
+      "value": "Runtime update pending. Existing tasks can still be viewed and stopped."
+    },
+    {
+      "name": "agent_runtime_background_switching",
+      "value": "Switching runtime and reconnecting. No task will be replayed."
+    },
+    {
+      "name": "agent_runtime_background_paused",
+      "value": "The runtime update will continue when the app returns to the foreground."
+    },
+    {
+      "name": "agent_runtime_background_error",
+      "value": "Runtime update failed. Existing tasks were left running."
+    },
+    {
+      "name": "agent_runtime_waiting_chats",
+      "value": "Waiting for chats: %1$s"
+    },
+    {
+      "name": "agent_runtime_waiting_commands",
+      "value": "Waiting for %1$d background command jobs to finish."
+    },
+    {
+      "name": "agent_runtime_waiting_other_work",
+      "value": "Waiting for other remote work to finish."
+    },
+    {
+      "name": "agent_runtime_retry_update",
+      "value": "Retry update"
+    },
+    {
+      "name": "agent_runtime_new_tasks_wait",
+      "value": "A runtime update is waiting for existing work. You can still stop the current task. Reconnect after the update before starting a new task."
+    },
+    {
+      "name": "agent_runtime_background_legacy",
+      "value": "The old runtime API is incompatible. Updating in the background; use the old client to view or stop its task."
     }
   ]
 }

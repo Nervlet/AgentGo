@@ -15,7 +15,10 @@ import { SessionTitleService } from './session-title-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
 import {WorktreeService} from './worktree-service.mjs';
 import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from './workspace-git.mjs';
-export const VERSION = '0.1.36';
+import { API_VERSION } from './protocol.mjs';
+import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
+import { RuntimeUpdateGate } from './runtime-update.mjs';
+export const VERSION = '0.1.39';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -42,8 +45,17 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
   const mcp=new McpConfiguration(scope.resourceHome);
   const paths=runtimePaths(dataDir);
   if(!acquireLock(paths))return null;
-  const sockets=new Set();let closing=false;
+  const sockets=new Set();let closing=false,admissions=0;
+  const updateGate=new RuntimeUpdateGate(VERSION);
   let store,runs,server,plugins,titles,commands,worktrees;
+  function updateStatus(){
+    runs.isBusy();
+    const ids=new Set([...runs.active.keys(),...runs.recovering.keys(),...runs.mutating,
+      ...worktrees.integrating.keys(),...worktrees.preparing.keys()]);
+    return {targetVersion:updateGate.target(),blockedSessions:[...ids].map(sessionId=>({sessionId,title:store.snapshot(sessionId).title})),
+      commandJobs:commands.busyCount(),pluginBusy:!!(plugins.curated.busy()||plugins.curated.installations.size||plugins.curated.activation),admissions};
+  }
+  function busy(){return runs.isBusy()||commands.isBusy()||admissions>0||plugins.curated.busy()||plugins.curated.installations.size||plugins.curated.activation;}
   function releaseLock(){try{const owner=JSON.parse(fs.readFileSync(paths.lock,'utf8'));if(owner.pid===process.pid)fs.unlinkSync(paths.lock);}catch{}}
   try {
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
@@ -64,24 +76,33 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
     titles=new SessionTitleService(store,{environment:()=>plugins.environment(),...runOptions.titleOptions});
     server=net.createServer(socket=>{
       sockets.add(socket);socket.on('error',()=>{});
-      const subscribed=new Set();let initialized=false,queue=Promise.resolve();
+      const subscribed=new Set();let initialized=false,inspected=false,queue=Promise.resolve();
       const onEvent=event=>{if(subscribed.has(event.sessionId))sendFrame(socket,{v:3,event});};
       store.on('event',onEvent);
-      socket.on('close',()=>{sockets.delete(socket);store.off('event',onEvent);});
+      socket.on('close',()=>{updateGate.release(socket);sockets.delete(socket);store.off('event',onEvent);});
       async function handle(request){
         const id=typeof request?.id==='string'?request.id:null;
+        let admitted=false;
         try {
           if(closing)fail('SERVER_STOPPING','远端服务正在更新，请重新连接');
+          if(request?.method==='hello'){initialized=false;inspected=false;updateGate.release(socket);}
           if(request?.v!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
           text(id,'请求标识',160);text(request.method,'方法',80);
           const p=request.params??{};if(typeof p!=='object'||Array.isArray(p)||p===null)fail('INVALID_ARGUMENT','参数无效');
-          if(request.method!=='hello'&&!initialized)fail('HANDSHAKE_REQUIRED','请先进行协议握手');
+          if(request.method!=='hello'&&!initialized&&!(inspected&&['server.shutdownIfIdle','server.prepareUpdate','server.updateStatus'].includes(request.method)))fail('HANDSHAKE_REQUIRED','请先进行协议握手');
+          const runAdmission=['run.start','run.continue','run.retry','session.compact','workspace.integrate','workspace.revert'].includes(request.method)||
+            (request.method==='run.enqueue'&&p.mode!=='steer');
+          const commandAdmission=request.method==='command.start';
+          const otherAdmission=['session.fork','session.title.generate','workspace.initializeGit','workspace.configure','plugins.curated.install','credentials.check'].includes(request.method);
+          const duplicate=runAdmission?runs.lookup(p).accepted:commandAdmission?commands.has(p.jobId):false;
+          if((runAdmission||commandAdmission||otherAdmission)&&!duplicate){updateGate.admit();admissions++;admitted=true;}
           let result;
           switch(request.method){
             case 'hello':
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
-              initialized=true;
-              result={protocolVersion:3,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','upgrade.idle','runs.queue','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
+              if(p.inspect!==true&&p.apiVersion!==API_VERSION)fail('CLIENT_API_MISMATCH','The app and remote Agent APIs are incompatible. Existing connections and tasks were left running. Update the app or use a compatible remote runtime.');
+              inspected=p.inspect===true;initialized=!inspected;if(inspected)subscribed.clear();
+              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;
@@ -134,18 +155,29 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'run.start':titles.cancel(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p);break;
             case 'run.enqueue':result=runs.enqueue(p);break;
             case 'run.queueCancel':result=runs.cancelQueued(p);break;
+            case 'run.queueDismiss':result=runs.dismissQueued(p);break;
             case 'session.compact':titles.cancel(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.compact(p);break;
             case 'session.fork':result=await runs.forkSessionAt(p);break;
             case 'run.lookup':result=runs.lookup(p);break;
             case 'run.stop':result=runs.stop(p);break;
+            case 'server.updateStatus':result={runtimeUpdate:updateStatus()};break;
+            case 'server.prepareUpdate':updateGate.begin(socket,p);result={runtimeUpdate:updateStatus()};break;
             case 'server.shutdownIfIdle':
-              if(runs.isBusy()||commands.isBusy()||plugins.curated.busy()||plugins.curated.installations.size||plugins.curated.activation)fail('UPGRADE_BUSY','远端有运行中的任务或插件安装，空闲后再更新');
+              if(p.maintenance!==true||p.expectedPid!==process.pid)
+                fail('MAINTENANCE_REQUIRED','Switching runtimes requires maintenance intent and the current process identity.');
+              if(p.targetVersion!==undefined){
+                if(!parseRuntimeVersion(p.targetVersion))fail('INVALID_ARGUMENT','Invalid target runtime version.');
+                if(compareRuntimeVersions(p.targetVersion,VERSION)<=0)fail('UPGRADE_NOT_NEWER','The remote runtime is already current or newer. Reconnect without downgrading.');
+              }
+              updateGate.checkHandover(p.targetVersion);
+              if(busy())fail('UPGRADE_BUSY','远端有运行中的任务或插件安装，空闲后再更新');
               closing=true;result={stopping:true};break;
             default:fail('METHOD_NOT_FOUND','远端不支持此操作');
           }
           sendFrame(socket,{v:3,id,result});
           if(closing)setImmediate(()=>{void close();});
-        }catch(error){sendFrame(socket,{v:3,id,error:publicError(error)});}
+        }catch(error){if(request?.method==='hello')subscribed.clear();sendFrame(socket,{v:3,id,error:publicError(error)});}
+        finally{if(admitted)admissions--;}
       }
       // JSON escaping can expand a valid 512 KiB subscription beyond 1 MiB.
       // Match the App frame budget; individual methods retain their own limits.

@@ -39,9 +39,12 @@ export class CommandJobService {
     if ((!alive(record.pid) || Date.now()-Date.parse(record.updatedAt)>10000) && Date.now() - Date.parse(record.createdAt) > 15000) return 'unknown';
     return record.status;
   }
-  isBusy() {
-    return fs.readdirSync(this.directory).some(id => { try { const value=this.record(id); return !terminalCommandStates.has(value.status) && alive(value.pid); } catch { return false; } });
+  busyCount() {
+    return fs.readdirSync(this.directory).filter(id => { try { const value=this.record(id);
+      return !terminalCommandStates.has(value.status) && (alive(value.pid)||Date.now()-Date.parse(value.createdAt)<15000);
+    } catch { return false; } }).length;
   }
+  isBusy() { return this.busyCount()>0; }
   isBusyAt(root){
     return fs.readdirSync(this.directory).some(id=>{try{const r=this.record(id);return !terminalCommandStates.has(r.status)&&
       (alive(r.pid)||Date.now()-Date.parse(r.createdAt)<15000)&&(inside(root,r.cwd)||inside(r.cwd,root));}catch{return false;}});

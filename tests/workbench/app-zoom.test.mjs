@@ -89,6 +89,18 @@ test('viewport reads preserve native keyboard and fold bounds, coalesce events a
   assert.equal(h.listeners.size, 0); assert.equal(h.viewport.length, count);
 });
 
+test('an open image viewer blocks root pinch, keyboard zoom and direct shortcut callbacks until it closes', () => {
+  const h = harness();
+  h.page.imagePreviewActive = true; h.page.onEnabledChanged();
+  h.down(); h.touch('move', points(90)); h.flushFrames();
+  assert.equal(h.page.pinching, false); assert.equal(h.saved(), 100);
+  assert.equal(h.key(KeyCode.KEYCODE_EQUALS), false);
+  h.page.zoomFromKeyboard('in'); assert.equal(h.saved(), 100);
+  assert.equal(h.writes.length, 0);
+  h.touch('up', [], points(90)); h.page.imagePreviewActive = false;
+  assert.equal(h.key(KeyCode.KEYCODE_EQUALS), true); assert.equal(h.saved(), 105);
+});
+
 test('App pinch coalesces previews per frame and persists only once on release', () => {
   const h = harness(); h.down();
   h.touch('move', points(60)); h.touch('move', points(70)); h.touch('move', points(75));

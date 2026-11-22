@@ -12,7 +12,7 @@ import { prepareSubscriptionParser } from './prepare-subscription-parser.mjs';
 import { clientRuntimeManifest, RUNTIME_ARCHIVE, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 import { prepareCuratedCatalog } from './prepare-curated-catalog.mjs';
 
-export const VERSION = '0.1.36';
+export const VERSION = '0.1.39';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
@@ -374,6 +374,16 @@ export async function writeClientRuntimeManifest(manifest, source = path.join(re
   await fs.rename(temporary,path.join(directory,'manifest.json'));
   return descriptor;
 }
+export function requireImmutableRuntimeRelease(previous, sourceDigest, targets = []) {
+  if (previous?.version !== VERSION) return;
+  if (previous.sourceSha256 && previous.sourceSha256 !== sourceDigest)
+    throw Error('Runtime source changed without a release version bump. Increment the runtime package, daemon and builder versions before rebuilding.');
+  for (const target of targets) {
+    const existing = previous.targets?.find(entry => entry.platform === target.platform);
+    if (existing && existing.sha256 !== target.sha256)
+      throw Error('Runtime archive changed within the same release. Reuse the published bytes or increment the runtime version.');
+  }
+}
 export async function prepare(options) {
   await prepareCuratedCatalog();
   const source=path.join(repo,'packages/remote');
@@ -382,6 +392,9 @@ export async function prepare(options) {
   catch {throw Error('packages/remote/package.json and a complete package-lock.json are required; no runtime assets generated');}
   const sdkVersion=validateLock(pkg,lock);
   const sourceDigest=await runtimeSourceDigest(source);
+  let previous;
+  try { previous=JSON.parse(await fs.readFile(path.join(options.output,'manifest.json'),'utf8')); } catch { /* No prior release. */ }
+  requireImmutableRuntimeRelease(previous,sourceDigest);
   // Reuse verified bytes for the same source, including CI retries. Repacking identical
   // npm files with different timestamps must not silently change a stable mirror's identity.
   if(!options.force) {
@@ -459,6 +472,7 @@ export async function prepare(options) {
       targets.push({platform,asset:'remote/'+assetName,...integrity,temporaryArchive});
     }
     const manifest=manifestFor(targets.map(({temporaryArchive,...entry})=>entry));
+    requireImmutableRuntimeRelease(previous,sourceDigest,manifest.targets);
     if(await runtimeSourceDigest(source)!==sourceDigest) throw Error('Remote source changed during packaging; rerun without concurrent edits');
     manifest.sourceSha256=sourceDigest;
     manifest.nodeVersion=NODE_VERSION; manifest.sdkVersion=sdkVersion;

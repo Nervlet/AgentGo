@@ -1,6 +1,62 @@
 {
   "string": [
     {
+      "name": "chat_queue_title",
+      "value": "Message queue"
+    },
+    {
+      "name": "chat_queue_edit",
+      "value": "Edit"
+    },
+    {
+      "name": "chat_queue_remove",
+      "value": "Remove"
+    },
+    {
+      "name": "chat_queue_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "chat_queue_interrupted",
+      "value": "Interrupted"
+    },
+    {
+      "name": "chat_queue_unconfirmed",
+      "value": "Unconfirmed"
+    },
+    {
+      "name": "chat_queue_guidance",
+      "value": "Guidance"
+    },
+    {
+      "name": "chat_queue_follow_up",
+      "value": "Queued"
+    },
+    {
+      "name": "chat_queue_review_count",
+      "value": "%1$d unfinished"
+    },
+    {
+      "name": "chat_load_earlier_messages",
+      "value": "Load earlier messages"
+    },
+    {
+      "name": "chat_load_later_messages",
+      "value": "Load later messages"
+    },
+    {
+      "name": "chat_remove_queue_record",
+      "value": "Remove pending record %1$d"
+    },
+    {
+      "name": "chat_queue_dismiss_failed",
+      "value": "Could not remove. Try again."
+    },
+    {
+      "name": "chat_queue_dismiss_waiting_update",
+      "value": "These records can be removed after the remote runtime update finishes. Running tasks are unaffected."
+    },
+    {
       "name": "chat_selected",
       "value": ", selected"
     },
@@ -1915,6 +1971,22 @@
     {
       "name": "chat_ai_generated_copy",
       "value": "AI-generated content\n\n%1$s"
+    },
+    {
+      "name": "image_viewer_zoom_in",
+      "value": "Zoom in"
+    },
+    {
+      "name": "image_viewer_zoom_out",
+      "value": "Zoom out"
+    },
+    {
+      "name": "image_viewer_fit",
+      "value": "Fit"
+    },
+    {
+      "name": "image_viewer_zoom_percent",
+      "value": "%1$d%%"
     }
   ]
 }

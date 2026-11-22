@@ -28,6 +28,8 @@ import {
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
+import { RuntimeUpdateView } from '../../../core/agent/RemoteRuntimeUpdates';
+import { RuntimeUpdateBanner } from './RuntimeUpdateBanner';
 import { IconButton } from '../../../shared/components/IconButton';
 import { StatusChip } from '../../../shared/components/StatusChip';
 import { haptic, HapticKind } from '../../../shared/model/Haptics';
@@ -84,6 +86,8 @@ export struct ConversationPane {
   @Prop agentBusy: boolean = false;
   @Prop agentConnectionBusy: boolean = false;
   @Prop agentRemoteSetup: boolean = false;
+  @Prop runtimeUpdate: RuntimeUpdateView | undefined = undefined;
+  onRetryRuntimeUpdate: () => void = (): void => {};
   @Prop agentNeedsInteraction: boolean = false;
   @Prop @Watch('onExecutionStateChanged') agentRunning: boolean = false;
   @Prop @Watch('onExecutionStateChanged') agentStatePending: boolean = false;
@@ -134,6 +138,7 @@ export struct ConversationPane {
     }
   }
   @Prop queue: AgentQueuedMessage[] = [];
+  onDismissQueued: (requestId: string) => Promise<void> = async () => {};
   @Prop usage: AgentUsage | undefined = undefined;
   @Prop activity: AgentActivity | undefined = undefined;
   @State private queueMode: 'steer' | 'followUp' = 'followUp';
@@ -1565,10 +1570,13 @@ export struct ConversationPane {
       if (!this.inForkPreview()) {
         ForEach([this.task.id], (taskId: string) => {
           ConversationQueueBar({ taskId, queue: this.queue, connected: this.agentConnected, busy: this.agentBusy,
+            dismissSupported: this.capabilities.includes('runs.queue.dismiss'),
+            onDismiss: async (requestId: string): Promise<void> => { if (taskId === this.task.id) await this.onDismissQueued(requestId); },
             availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
             onCancel: (requestId: string) => { if (taskId === this.task.id) this.onCancelQueued(requestId); },
             onSteer: (requestId: string) => { if (taskId === this.task.id) this.onSteerQueued(requestId); },
-            onRestore: (entry: AgentQueuedMessage) => { if (taskId === this.task.id) this.restoreQueuedEntry(entry); } })
+            onRestore: (entry: AgentQueuedMessage) => { if (taskId === this.task.id) this.restoreQueuedEntry(entry); },
+            onFocusComposer: () => { if (taskId === this.task.id) focusControl.requestFocus('session-draft-input'); } })
         }, (taskId: string) => taskId)
       }
       this.composerContext()
@@ -1678,11 +1686,17 @@ export struct ConversationPane {
       (this.historyError && this.historyDirection === direction))) {
       Row({ space: 6 }) {
         if (this.historyLoading && this.historyDirection === direction) LoadingProgress().width(16).height(16)
+        if (this.agentConnected && !this.historyLoading && !this.historyError) {
+          FormAction({ actionId: 'conversation-load-' + direction, quiet: true,
+            label: this.localized(direction === 'before' ? $r('app.string.chat_load_earlier_messages') : $r('app.string.chat_load_later_messages')),
+            onAction: () => { this.loadHistory(direction); } }).layoutWeight(1)
+        } else {
         Text(this.historyError && this.historyDirection === direction ? this.historyError :
           !this.agentConnected ? this.localized($r('app.string.chat_connect_to_load_more')) : this.historyLoading && this.historyDirection === direction ? this.localized($r('app.string.chat_loading')) :
           direction === 'before' ? this.localized($r('app.string.chat_pull_down_further_for_earlier_messages')) : this.localized($r('app.string.chat_swipe_up_further_for_later_messages')))
           .fontSize(ComponentMetrics.typeCaption).fontColor(this.historyError && this.historyDirection === direction ?
             $r('app.color.error_color') : $r('app.color.text_muted')).layoutWeight(1)
+        }
         if (this.historyError && this.historyDirection === direction) {
           FormAction({ label: this.localized($r('app.string.chat_retry')), quiet: true, available: !this.historyLoading && this.agentConnected,
             onAction: () => { this.loadHistory(direction); } }).flexShrink(0)
@@ -1694,6 +1708,9 @@ export struct ConversationPane {
   build() {
     Column({ space: 0 }) {
       this.chatHeader()
+      if (this.runtimeUpdate) RuntimeUpdateBanner({ update: this.runtimeUpdate!, onRetry: this.onRetryRuntimeUpdate,
+        canStop: this.agentConnected && this.running() && !this.agentBusy && this.hasComposerContent(),
+        onStop: (): void => this.stopRun() })
       Stack({ alignContent: Alignment.TopStart }) {
       Row({ space: 0 }) {
         List({ scroller: this.messageScroller }) {
@@ -1761,7 +1778,7 @@ export struct ConversationPane {
         .layoutWeight(1)
         .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
         .scrollBar(this.showNavigator() ? BarState.Off : BarState.Auto)
-        .edgeEffect(EdgeEffect.Spring)
+        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
         .onWillScroll((offset: number, state: ScrollState, source: ScrollSource) => this.userWillScroll(source, offset, state))
         .onScrollIndex((start: number, end: number) => this.visibleRowsChanged(start - 1, end - 1))
         .onReachStart(() => this.scheduleEdgeHistory()).onReachEnd(() => this.scheduleEdgeHistory())
