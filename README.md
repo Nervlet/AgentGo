@@ -112,6 +112,18 @@ node scripts/deploy-dev.mjs --target <同一设备> --stop  # 结束本设备监
 
 此入口用于本地 Dev 迭代；CI、正式版构建和完整 HAP 安装验证继续使用原有流程。详见华为[热重载](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-hot-reload/)和 [CLI 命令](https://developer.huawei.com/consumer/cn/doc/HarmonyOS-Guides/ide-deveco-cli-options/)说明。
 
+### 华为账号授权登录
+
+首次进入先显示独立登录页，登录后继续原有模型与开发环境配置引导；再次启动先静默恢复，成功后直接回到工作台。使用中登录失效不会强制跳页，用户发起新的 AI 操作时才进入可返回的重新登录页，草稿与原页面保留，登录成功后不会自动发送。账号状态与退出入口位于「设置 → 华为账号」，登录页提供「登录与隐私」说明。
+
+后台校验不提前清空仍有效的登录，临时网络故障也不视为主动退出；凭据真正到期后仍会阻止新 AI 请求。返回用户在离线恢复失败时可以查看本机内容，但没有有效凭据就不能生成 AI 内容。
+
+使用 Account Kit 的 `openid` / `idtoken`，不获取完整手机号、身份证、头像或昵称，不使用 Client Secret，也不需要自建账号服务器。ID Token 仅在本机内存中使用，通过华为固定公钥地址校验 RSA-SHA256 签名、应用 Client ID、签发方、有效期及随机 nonce，并与 SDK 返回的用户标识核对。令牌、用户标识不进入 SSH、模型请求、云同步或诊断日志；本机仅持久化是否允许 SDK 静默恢复登录。
+
+退出的是 AgentGo 应用登录，不会退出系统华为账号、删除模型凭据或清空历史；未登录仍可使用 SSH、查看历史、取消队列和停止已接受的任务。账号授权登录不等同于独立实名认证结果，最终审核认可范围需与审核方确认。
+
+开发前需确认正式版与 Dev 各自在 AGC 的账号服务、签名指纹与 Client ID 配置。Client ID 与 APP ID 相同可使用现有 `app-identity.json` 的 APP ID；不同时，按[官方指导](https://developer.huawei.com/consumer/cn/doc/harmonyos-guides/account-client-id)在 entry 模块 `metadata.client_id` 中配置对应应用的公开 Client ID，不能填写项目 Client ID 或 Client Secret。验证参考[官方客户端 ID Token 验证说明](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/account-faq-12)。
+
 ### 云空间配置同步
 
 设置 → 云同步，接入 ArkData 端云结构化数据同步。默认关闭；凭据和网络订阅另行选择，首次开启时验证身份，授权后在 App 前台自动加密同步；关闭此选项即停止敏感配置同步，再次开启需重新验证。查看、导出和管理凭据仍需单独解锁。需要中国大陆地区的 HarmonyOS 6.1+、云空间 6.3+，同一华为账号、同一应用及对应签名环境，并在系统云空间中开启应用同步。旧系统仍可使用本地功能。

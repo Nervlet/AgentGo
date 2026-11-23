@@ -1,3 +1,4 @@
+import { AppIdentityRuntime } from '../identity/AppIdentityRuntime';
 import { localized } from '../../shared/i18n/Localization';
 import { AgentRuntime, AgentView } from '../agent/AgentRuntime';
 import { AgentTurnChanges } from '../agent/AgentProtocol';
@@ -144,12 +145,14 @@ export class ApplicationSessions {
   }
   /** Promote a queued follow-up into a steering message without leaving a duplicate queue entry. */
   async steerQueued(sessionId: string, requestId: string, sourceId: string = ''): Promise<void> {
+    const identity = AppIdentityRuntime.access();
     const task = this.task(sessionId); this.input(task, sourceId); const host = this.host(task);
     const checked = this.context.beforeInput(sessionId); if (checked) await checked;
     const entry = this.view(task).queue.find((item: AgentQueuedMessage) => item.requestId === requestId &&
       item.status === 'queued' && item.mode === 'followUp');
     if (!entry) throw new Error(localized($r('app.string.agent_this_message_was_already_processed_refresh_to_view_it_215')));
     await this.connect(task);
+    identity();
     await AgentRuntime.manager().cancelQueued(sessionId, requestId);
     const override: AgentEnqueueOverride = { prompt: entry.prompt, images: entry.images };
     await AgentRuntime.manager().enqueue(task, host, 'steer', override);

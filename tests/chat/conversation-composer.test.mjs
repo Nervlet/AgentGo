@@ -324,3 +324,10 @@ test('model selector sizes to content and hides effort before truncating the mod
   assert.equal(p.modelPickerOpen, true); assert.equal(p.selectedModelId, 'gpt-5.4');
   assert.equal(p.selectedThinkingLevel, 'high'); assert.equal(p.task.draft, 'Keep my draft');
 });
+
+test('composer delegates authorization to application routing instead of disabling its normal send action',()=>{
+ const h=harness();h.open();const p=h.pane;p.agentConnected=true;p.accounts=[{id:'a',provider:'deepseek'}];p.selectedAccountId='a';
+ p.task.draft='Keep my text';assert.equal(p.canSend(),true);
+ let stopped=0,sent=0;p.onStop=()=>stopped++;p.onSend=()=>sent++;p.send();p.stopRun();
+ assert.equal(stopped,1);assert.equal(sent,1);assert.equal(p.task.draft,'Keep my text');
+});

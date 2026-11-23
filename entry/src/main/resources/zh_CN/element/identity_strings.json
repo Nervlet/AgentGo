@@ -1,0 +1,88 @@
+{
+  "string": [
+    {
+      "name": "identity_login_title",
+      "value": "登录"
+    },
+    {
+      "name": "identity_welcome",
+      "value": "连接开发环境，开始 AI 协作。"
+    },
+    {
+      "name": "identity_login_again",
+      "value": "登录后继续使用 AI。"
+    },
+    {
+      "name": "identity_restoring",
+      "value": "正在恢复登录…"
+    },
+    {
+      "name": "identity_notice_title",
+      "value": "登录与隐私"
+    },
+    {
+      "name": "identity_notice_identity",
+      "value": "华为账号服务用于确认账号身份。AgentGo 仅申请账号标识，不获取手机号、身份证信息、头像或昵称。"
+    },
+    {
+      "name": "identity_notice_storage",
+      "value": "登录凭据仅在本机内存中使用并进行本地校验，只保存是否恢复登录的设置，不会将这些凭据传给 SSH 主机或模型服务。"
+    },
+    {
+      "name": "identity_notice_sign_out",
+      "value": "退出 AgentGo 登录不会退出系统华为账号，也不会删除聊天历史、SSH 配置或模型凭据。"
+    },
+    {
+      "name": "identity_title",
+      "value": "华为账号"
+    },
+    {
+      "name": "identity_sign_in",
+      "value": "华为账号登录"
+    },
+    {
+      "name": "identity_sign_out",
+      "value": "退出登录"
+    },
+    {
+      "name": "identity_required",
+      "value": "使用 AI 前请登录华为账号。"
+    },
+    {
+      "name": "identity_signed_in",
+      "value": "已登录华为账号"
+    },
+    {
+      "name": "identity_signed_out",
+      "value": "未登录"
+    },
+    {
+      "name": "identity_checking",
+      "value": "正在确认登录…"
+    },
+    {
+      "name": "identity_privacy_notice",
+      "value": "仅使用华为账号标识进行应用登录，不获取手机号或身份证信息。"
+    },
+    {
+      "name": "identity_network_failed",
+      "value": "无法连接华为账号服务，请重试。"
+    },
+    {
+      "name": "identity_configuration_failed",
+      "value": "请检查应用的华为账号服务、Client ID 和签名配置。"
+    },
+    {
+      "name": "identity_verification_failed",
+      "value": "登录凭据验证失败，请重新登录。"
+    },
+    {
+      "name": "identity_unavailable",
+      "value": "此设备暂不支持华为账号登录。"
+    },
+    {
+      "name": "identity_storage_failed",
+      "value": "无法保存登录设置，请重试。"
+    }
+  ]
+}

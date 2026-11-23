@@ -11,6 +11,7 @@ export struct FormAction {
   @Prop label: string = '';
   @Prop icon: string = '';
   @Prop primary: boolean = false;
+  @Prop fullWidth: boolean = false;
   @Prop quiet: boolean = false;
   @Prop destructive: boolean = false;
   @Prop available: boolean = true;
@@ -34,7 +35,8 @@ export struct FormAction {
         Text(this.label).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
           .fontWeight(FontWeight.Medium).fontColor(this.contentColor())
       }
-    }.id(this.actionId).constraintSize({ minHeight: ComponentMetrics.touchSize, minWidth: ComponentMetrics.touchSize, maxWidth: '100%' })
+    }.id(this.actionId).constraintSize({ minHeight: ComponentMetrics.touchSize,
+      minWidth: this.fullWidth ? '100%' : ComponentMetrics.touchSize, maxWidth: '100%' })
       .padding({ left: this.quiet ? 0 : ComponentMetrics.spaceLg, right: this.quiet ? 0 : ComponentMetrics.spaceLg,
         top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
       // Tonal buttons use the chip surface: component_inset is darker than settings pages in dark theme.

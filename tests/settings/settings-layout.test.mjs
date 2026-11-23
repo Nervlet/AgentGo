@@ -26,7 +26,7 @@ test('wide overview opens connections once; folding preserves the chosen categor
   const root = ['overview']; assert.equal(nav.adaptSettingsPages(root, 390), root);
   const wide = nav.adaptSettingsPages(root, 940); assert.deepEqual(plain(wide), ['overview', 'connections']);
   assert.equal(nav.adaptSettingsPages(wide, 390), wide);
-  for (const route of [['overview', 'general'], ['overview', 'cloud-sync'], ['overview', 'connections', 'host'], ['overview', 'credentials'], ['overview', 'agents'], ['overview', 'connections', 'host', 'credentials']]) {
+  for (const route of [['overview', 'identity'], ['overview', 'general'], ['overview', 'cloud-sync'], ['overview', 'connections', 'host'], ['overview', 'credentials'], ['overview', 'agents'], ['overview', 'connections', 'host', 'credentials']]) {
     assert.equal(nav.adaptSettingsPages(route, 390), route);
     assert.equal(nav.adaptSettingsPages(route, 940), route);
   }
@@ -36,7 +36,7 @@ test('primary navigation replaces the category stack and selecting the current c
   const editor = ['overview', 'connections', 'host'];
   assert.equal(nav.settingsCategory(editor), 'connections');
   assert.equal(nav.selectSettingsCategory(editor, 'connections'), editor);
-  for (const category of ['general', 'cloud-sync', 'credentials', 'terminal', 'about', 'agents']) {
+  for (const category of ['identity', 'general', 'cloud-sync', 'credentials', 'terminal', 'about', 'agents']) {
     const next = nav.selectSettingsCategory(editor, category);
     assert.deepEqual(plain(next), ['overview', category]);
     assert.equal(nav.settingsCategory(next), category);
@@ -110,7 +110,7 @@ test('built-in features and network acceleration are top-level categories that k
   assert.deepEqual(plain(nav.backSettingsPage(pages,390)),['overview']);assert.deepEqual(plain(nav.backSettingsPage(pages,940)),[]);
  }
  assert.deepEqual(plain(nav.settingsGroups().map(group=>group.items.map(item=>item.category))),
-  [['connections','credentials','network'],['accounts','agents','mcp','web-access','browser-use'],['general','cloud-sync','appearance','terminal']]);
+  [['connections','credentials','network'],['accounts','agents','mcp','web-access','browser-use'],['identity','general','cloud-sync','appearance','terminal']]);
 });
 
 

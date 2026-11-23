@@ -758,3 +758,21 @@ test('a peer model change during account lookup cannot silently advance the expe
  assert.equal(h.calls.filter(c=>c.method==='session.model.set').length,1);
  assert.equal(h.runtime.view(task.id).thinkingLevel,'low');
 });
+
+test('app sign-in gates model requests but not history connections or stopping an accepted run',async()=>{
+ const required=()=>{throw Object.assign(Error('Sign in with HUAWEI ID'),{code:'APP_SIGN_IN_REQUIRED'});};
+ const h=harness({identityAccess:required,snapshotPatch:{activeRunId:'existing-run',status:'running'}});
+ await h.runtime.connect(task,host);assert.equal(h.runtime.view(task.id).connected,true);
+ await assert.rejects(h.runtime.send(task,host),e=>e.code==='APP_SIGN_IN_REQUIRED');
+ assert.equal(h.keyReads(),0);assert.equal(h.calls.some(c=>c.method==='run.start'),false);
+ await h.runtime.stop(task.id);assert.ok(h.calls.some(c=>c.method==='run.stop'));
+});
+test('signing out while provider credentials are loading cannot dispatch a new run or consume the draft',async()=>{
+ let permitted=true;const check=()=>{if(!permitted)throw Object.assign(Error('Sign in'),{code:'APP_SIGN_IN_REQUIRED'});};
+ const h=harness({identityAccess:()=>{check();return check;}});
+ const original=h.accounts.readKeyForConnection;
+ h.accounts.readKeyForConnection=async(...args)=>{const key=await original(...args);permitted=false;return key;};
+ await assert.rejects(h.runtime.send(task,host),e=>e.code==='APP_SIGN_IN_REQUIRED');
+ assert.equal(h.calls.some(c=>c.method==='run.start'),false);assert.equal(h.records.get(task.id)?.pending,undefined);
+ assert.equal(task.draft,'Fix this');
+});

@@ -1,0 +1,88 @@
+{
+  "string": [
+    {
+      "name": "identity_login_title",
+      "value": "Sign in"
+    },
+    {
+      "name": "identity_welcome",
+      "value": "Connect your development environment. Start working with AI."
+    },
+    {
+      "name": "identity_login_again",
+      "value": "Sign in to continue using AI."
+    },
+    {
+      "name": "identity_restoring",
+      "value": "Restoring sign-in…"
+    },
+    {
+      "name": "identity_notice_title",
+      "value": "Sign-in and privacy"
+    },
+    {
+      "name": "identity_notice_identity",
+      "value": "Huawei account services confirm your account identity. AgentGo requests only your account identifiers, not your phone number, ID card, avatar, or nickname."
+    },
+    {
+      "name": "identity_notice_storage",
+      "value": "Sign-in credentials remain in device memory and are verified locally. Only your preference to restore sign-in is saved. These credentials are not sent to SSH hosts or model providers."
+    },
+    {
+      "name": "identity_notice_sign_out",
+      "value": "Signing out of AgentGo does not sign out of your system Huawei account or delete chat history, SSH configuration, or model credentials."
+    },
+    {
+      "name": "identity_title",
+      "value": "Huawei account"
+    },
+    {
+      "name": "identity_sign_in",
+      "value": "Sign in with HUAWEI ID"
+    },
+    {
+      "name": "identity_sign_out",
+      "value": "Sign out"
+    },
+    {
+      "name": "identity_required",
+      "value": "Sign in with HUAWEI ID to use AI."
+    },
+    {
+      "name": "identity_signed_in",
+      "value": "Signed in with HUAWEI ID"
+    },
+    {
+      "name": "identity_signed_out",
+      "value": "Not signed in"
+    },
+    {
+      "name": "identity_checking",
+      "value": "Checking sign-in…"
+    },
+    {
+      "name": "identity_privacy_notice",
+      "value": "Only your Huawei account identifier is used for app sign-in. No phone number or ID card details are requested."
+    },
+    {
+      "name": "identity_network_failed",
+      "value": "Could not connect to Huawei account services. Try again."
+    },
+    {
+      "name": "identity_configuration_failed",
+      "value": "Check this app’s Huawei account service, Client ID, and signing configuration."
+    },
+    {
+      "name": "identity_verification_failed",
+      "value": "The sign-in credential could not be verified. Sign in again."
+    },
+    {
+      "name": "identity_unavailable",
+      "value": "Huawei account sign-in is unavailable on this device."
+    },
+    {
+      "name": "identity_storage_failed",
+      "value": "Could not save the sign-in preference. Try again."
+    }
+  ]
+}

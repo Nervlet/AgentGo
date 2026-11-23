@@ -1,7 +1,7 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
-export type SettingsPageRoute = 'general' | 'cloud-sync' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'web-access' | 'browser-use' | 'network' | 'appearance' | 'terminal' | 'about';
-export type SettingsCategory = 'general' | 'cloud-sync' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'web-access' | 'browser-use' | 'network' | 'appearance' | 'terminal' | 'about';
+export type SettingsPageRoute = 'identity' | 'general' | 'cloud-sync' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'web-access' | 'browser-use' | 'network' | 'appearance' | 'terminal' | 'about';
+export type SettingsCategory = 'identity' | 'general' | 'cloud-sync' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'web-access' | 'browser-use' | 'network' | 'appearance' | 'terminal' | 'about';
 
 /** Built-in Agent features that share one settings page. */
 export function isFeaturePage(page: string): boolean { return page === 'web-access' || page === 'browser-use'; }
@@ -16,7 +16,7 @@ export function settingsSidebarWidth(width: number): number {
 
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
-  if (page === 'general' || page === 'cloud-sync' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'web-access' || page === 'browser-use' || page === 'network' || page === 'credentials' || page === 'appearance' || page === 'terminal' || page === 'about') return page;
+  if (page === 'identity' || page === 'general' || page === 'cloud-sync' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'web-access' || page === 'browser-use' || page === 'network' || page === 'credentials' || page === 'appearance' || page === 'terminal' || page === 'about') return page;
   return 'connections';
 }
 
@@ -32,7 +32,7 @@ export function selectSettingsCategory(pages: SettingsPageRoute[], category: Set
 
 export function settingsRootDetail(pages: SettingsPageRoute[]): boolean {
   const page = pages[pages.length - 1];
-  return (page === 'general' || page === 'cloud-sync' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || isFeaturePage(page) || page === 'network' || page === 'appearance' || page === 'terminal' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
+  return (page === 'identity' || page === 'general' || page === 'cloud-sync' || page === 'connections' || page === 'credentials' || page === 'accounts' || page === 'agents' || page === 'mcp' || isFeaturePage(page) || page === 'network' || page === 'appearance' || page === 'terminal' || page === 'about') && (pages.length === 1 || pages[pages.length - 2] === 'overview');
 }
 
 // Page navigation is independent from temporary workbench overlays.
@@ -69,6 +69,7 @@ export function settingsGroups(): SettingsNavigationGroup[] { return [
     { category: 'browser-use', icon: 'browser', title: localized($r('app.string.settings_browser_use')) }
   ] },
   { title: localized($r('app.string.settings_application_group')), items: [
+    { category: 'identity', icon: 'key', title: localized($r('app.string.identity_title')) },
     { category: 'general', icon: 'settings', title: localized($r('app.string.settings_general_preferences')) },
     { category: 'cloud-sync', icon: 'globe', title: localized($r('app.string.sync_title')) },
     { category: 'appearance', icon: 'palette', title: localized($r('app.string.settings_app_appearance_60')) },

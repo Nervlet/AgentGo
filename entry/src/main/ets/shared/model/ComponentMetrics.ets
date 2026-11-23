@@ -40,5 +40,6 @@ export class ComponentMetrics {
   public static readonly settingsContentMaxWidth: number = 720;
   public static readonly settingsRowHeight: number = 80;
   public static readonly settingsInlineWidth: number = 480;
+  public static readonly identityContentMaxWidth: number = 360;
   public static readonly settingsDevicePickerMaxWidth: number = 170;
 }

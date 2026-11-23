@@ -11,7 +11,7 @@ export const target = JSON.stringify([host.id,host.hostname,host.port,host.usern
 export class AgentRemoteError extends Error { constructor(code,message){super(message);this.code=code;} }
 export const normalize = value => JSON.parse(JSON.stringify(value));
 
-export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
+export function harness({identityAccess=()=>()=>{},locale={language:'zh-CN'},pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
   savedAccounts=[account], checkResult={valid:true,modelAvailable:true}, cachedInstallation=false, bridgeExit, bridgeError,
   capabilities=['sessions.resume','session.model'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation, featureRequest}={}) {
   const records=new Map(), calls=[], views=[], timings=[], remembered=[], bootstrapContracts=[], channels=[], updateRequests=[];
@@ -80,6 +80,7 @@ export function harness({locale={language:'zh-CN'},pauseBootstrap=false,pauseAut
  '../network/NetworkProxyRemote':{NetworkProxyRemote:class{}},
     '../workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     './AgentAccount':agentAccountModel,
+    '../identity/AppIdentityRuntime':{AppIdentityRuntime:{access:identityAccess}},
     './AgentState':reducer,
     '../ssh/SshCore':{nativeSshDataTransport:()=>({})},
     '../ssh/KnownHostsStore':{KnownHostsStore:class{}},

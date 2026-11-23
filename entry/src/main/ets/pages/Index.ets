@@ -1,3 +1,6 @@
+import { AppIdentityRuntime } from '../core/identity/AppIdentityRuntime';
+import { IdentityView } from '../core/identity/HuaweiIdentity';
+import { HuaweiLoginPage } from '../features/settings/components/HuaweiLoginPage';
 import { AppKeyboardFocus, KeyboardScope, ShortcutKeyLatch, appShortcut } from '../shared/model/AppKeyboard';
 import { FrameUpdate } from '../shared/model/FrameUpdate';
 import { QuickSwitchItem } from '../features/projects/model/QuickSwitch';
@@ -220,6 +223,31 @@ struct Index {
   private splitAnimationId: number = 0;
   @State @Watch('onFocusLayoutChanged') private activeOverlay: Overlay = '';
   @State private overlayParents: Overlay[] = [];
+  @StorageProp('appIdentity') @Watch('identityChanged') private appIdentity: IdentityView =
+    { phase: 'checking', failure: '', entry: 'restoring' };
+  @StorageProp('identityLoginRequest') @Watch('openIdentityLogin') private identityLoginRequest: number = 0;
+  @State private identityLoginOpen: boolean = false;
+  @State private identityNoticeOpen: boolean = false;
+  private identityPageVisible(): boolean { return this.appIdentity.entry !== 'workbench' || this.identityLoginOpen; }
+  private identityChanged(): void {
+    if (this.appIdentity.phase === 'signedIn' || this.appIdentity.entry === 'welcome') {
+      this.identityLoginOpen = false; this.identityNoticeOpen = false;
+    }
+    if (this.identityPageVisible()) this.dismissKeyboard();
+  }
+  private openIdentityLogin(): void {
+    this.dismissKeyboard(); ChatTextSelection.dismiss();
+    this.identityNoticeOpen = false; this.identityLoginOpen = true;
+  }
+  private identityBack(): boolean {
+    if (this.identityNoticeOpen) { this.identityNoticeOpen = false; return true; }
+    if (this.identityLoginOpen) { AppIdentityRuntime.cancelSignIn(); this.identityLoginOpen = false; return true; }
+    return false;
+  }
+  private requireAppIdentity(): boolean {
+    if (AppIdentityRuntime.signedIn()) return true;
+    this.openIdentityLogin(); return false;
+  }
   @State @Watch('onFocusLayoutChanged') private settingsPages: SettingsPageRoute[] = [];
   @State @Watch('onFocusLayoutChanged') private connectionOpen: boolean = false;
   @State private connectionHost: HostProfile = { id: '', name: '', hostname: '', port: 22, username: '', authentication: 'password' };
@@ -317,6 +345,10 @@ struct Index {
   }
   private handleShortcut(event: KeyEvent): boolean {
     if (event.type === KeyType.Up) return this.shortcutKeys.release(event.keyCode);
+    if (this.identityPageVisible()) {
+      if (event.type === KeyType.Down && appShortcut(event, '') === 'escape') return this.identityBack();
+      return false;
+    }
     if (!this.ready || !this.workbenchForeground || this.imagePreviewActive) return false;
     if (this.shortcutKeys.has(event.keyCode)) return true;
     const scope = AppKeyboardFocus.scope();
@@ -398,6 +430,7 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.identityPageVisible()) return this.identityBack();
     if (this.quickSwitchOpen) { this.closeQuickSwitcher(); return true; }
     if (this.voiceInput.busy) { this.voiceController?.cancel(); return true; }
     if (this.archivesOpen) { this.archiveBackRequest++; return true; }
@@ -1386,6 +1419,7 @@ struct Index {
   }
 
   private async enqueueAgent(mode: 'steer' | 'followUp'): Promise<void> {
+    if (!this.requireAppIdentity()) return;
     if (this.voiceInput.busy) return;
     const task = this.task(); const host = this.host(); if (!task || !host) return;
     if (this.sessionContextChanging(task)) return;
@@ -1398,10 +1432,12 @@ struct Index {
     catch (error) { this.toast((error as Error).message); }
   }
   private async steerQueuedAgent(requestId: string): Promise<void> {
+    if (!this.requireAppIdentity()) return;
     try { await ApplicationRuntime.sessions().steerQueued(this.selectedTaskId, requestId); }
     catch (error) { this.toast((error as Error).message); }
   }
   private async compactAgent(): Promise<void> {
+    if (!this.requireAppIdentity()) return;
     try { await ApplicationRuntime.sessions().compact(this.selectedTaskId); }
     catch (error) { this.toast((error as Error).message); }
   }
@@ -1422,6 +1458,7 @@ struct Index {
   }
 
   private async continueAgent(): Promise<void> {
+    if (!this.requireAppIdentity()) return;
     const task = this.task(); if (!task || task.forkDraft || this.forkBusy || this.agentView.busy) return;
     this.forkBusy = true;
     const generation = this.restoreGeneration;
@@ -1455,6 +1492,7 @@ struct Index {
   }
 
   private async send(): Promise<void> {
+    if (!this.requireAppIdentity()) return;
     const task = this.task(); if (!task || this.forkBusy || this.voiceInput.busy) return;
     if (this.sessionContextChanging(task)) return;
     if (task.forkDraft?.editing) { await this.sendEditedMessage(task); return; }
@@ -1733,7 +1771,7 @@ struct Index {
       (this.activeOverlay === '' || (this.activeOverlay === 'tasks' && this.canPinProjects()));
   }
   private conversationVisible(): boolean {
-    return this.workbenchForeground && this.workspaceVisible() && this.chatVisible() && !this.agentNeedsInteraction() &&
+    return !this.identityPageVisible() && this.workbenchForeground && this.workspaceVisible() && this.chatVisible() && !this.agentNeedsInteraction() &&
       !this.creationDialogOpen() && !this.projectPageOpen && !this.managedKind;
   }
   private acknowledgeReply(taskId: string, replyId: string): void {
@@ -1994,6 +2032,7 @@ struct Index {
   private managedLastRecords(): boolean { return managedLastRecords(this.snapshot(), this.managedTarget()); }
 
   private async regenerateSessionTitle(): Promise<void> {
+    if (!this.requireAppIdentity()) return;
     if (this.managementBusy || this.managedKind !== 'task') return;
     const id = this.managedId; this.managementBusy = true; this.managementError = '';
     try {
@@ -2300,7 +2339,7 @@ struct Index {
 
   private firstRunGuideVisible(): boolean {
     // Desktop windows can remain visible while another application owns keyboard focus.
-    return this.ready && this.firstRunStep > 0 && !!this.selectedTaskId && this.chatVisible() &&
+    return !this.identityPageVisible() && this.ready && this.firstRunStep > 0 && !!this.selectedTaskId && this.chatVisible() &&
       !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
       !this.toolFullscreen() && !this.taskDrawerVisible() && !this.creationDialogOpen() && !this.projectPageOpen &&
       !this.managedKind && !this.agentNeedsInteraction() &&
@@ -2394,8 +2433,23 @@ struct Index {
 
   @Builder
   private mainSurface() {
-    Stack({ alignContent: Alignment.Center }) {
+    Stack() {
       if (this.ready) LocalAgentHost()
+      Stack() { this.workbenchSurface() }.width('100%').height('100%')
+        .visibility(this.identityPageVisible() ? Visibility.Hidden : Visibility.Visible)
+        .enabled(!this.identityPageVisible())
+        .accessibilityLevel(this.identityPageVisible() ? 'no-hide-descendants' : 'auto')
+      if (this.identityPageVisible()) {
+        HuaweiLoginPage({ availableWidth: this.viewportWidth, canGoBack: this.identityLoginOpen,
+          noticeOpen: this.identityNoticeOpen, onNotice: (open: boolean) => { this.identityNoticeOpen = open; },
+          onBack: () => { this.identityBack(); } })
+      }
+    }.width('100%').height('100%')
+  }
+
+  @Builder
+  private workbenchSurface() {
+    Stack({ alignContent: Alignment.Center }) {
       Column().width('100%').height('100%').backgroundColor($r('app.color.app_background'))
         .expandSafeArea([SafeAreaType.SYSTEM], [SafeAreaEdge.TOP, SafeAreaEdge.BOTTOM]).hitTestBehavior(HitTestMode.None)
       Row() {

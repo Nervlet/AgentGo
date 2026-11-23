@@ -1,3 +1,4 @@
+import { AppIdentityRuntime } from '../identity/AppIdentityRuntime';
 import { AgentModelPreferences } from './AgentModelPreferences';
 import { accountForModel, modelForAccount, validModelChoice } from './AgentModelChoice';
 import { remoteErrorMessage, remoteAuthoredMessage } from './RemoteAgentMessages';
@@ -224,6 +225,7 @@ export class AgentRuntime {
     await session.rpc.request('session.title.set', { sessionId: task.id, title: task.title, titleRevision: task.titleRevision ?? 0 });
   }
   async generateTitle(task: TaskSession): Promise<string | null> {
+    const identity = AppIdentityRuntime.access();
     const session = this.sessions.get(task.id);
     if (!session?.connected || !session.rpc || !session.capabilities.includes('session.title')) throw new Error(localized($r('app.string.agent_connect_a_remote_agent_that_supports_automatic_naming_first_136')));
     if (session.busy || session.sending || session.snapshot?.activeRunId || sessionDeletionPending(task.id)) throw new Error(localized($r('app.string.agent_wait_for_the_current_response_before_generating_a_title_137')));
@@ -236,6 +238,7 @@ export class AgentRuntime {
     try {
       credential = await this.connectionCredential(session, account);
       if (session.generation !== generation || session.rpc !== rpc || session.snapshot?.activeRunId) return null;
+      identity();
       const result = await rpc.request('session.title.generate', { sessionId: task.id,
         model: choice ?? modelForAccount(account, agentSessionModelId(account, session.modelId)), credential }, 25000);
       return session.generation === generation && session.rpc === rpc ? result.title ?? null : null;
@@ -841,6 +844,7 @@ export class AgentRuntime {
         }
         if (lookup.accepted !== false) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_the_last_send_146')));
       }
+      const identity = AppIdentityRuntime.access();
       const accounts = await AgentAccountRuntime.store().list();
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
         throw new Error(localized($r('app.string.agent_connection_canceled_152')));
@@ -873,6 +877,7 @@ export class AgentRuntime {
       if (session.generation !== operationGeneration || foregroundEpoch !== this.foregroundEpoch || !this.foregroundActive)
         throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       if (!session.connected || !session.rpc) throw new Error(localized($r('app.string.agent_disconnected_reconnect_before_sending_again_199')));
+      identity();
       onSubmit?.(); requestSent = true;
       const result = await session.rpc.request('run.start', { sessionId: task.id, requestId: pending.requestId,
         replaceEntryId: pending.replaceEntryId, prompt: pending.prompt, images: pending.images, model: pending.model, credential,
@@ -966,6 +971,7 @@ export class AgentRuntime {
       const images = override ? override.images : (record.control ? record.control.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory)));
       if (images?.length) this.requireCapability(session, 'input.images');
       if (!prompt.trim()) return;
+      const identity = AppIdentityRuntime.access();
       const runId = session.snapshot?.activeRunId;
       if (!runId) throw new Error(localized($r('app.string.agent_the_task_has_ended_send_a_message_directly_212')));
       if (record.control && (record.control.target !== session.target || record.control.runId !== runId))
@@ -975,7 +981,7 @@ export class AgentRuntime {
         kind: 'queue', target: session.target, runId, prompt, mode, images: images?.length ? images : undefined };
       requestId = pending.requestId; record.control = pending; this.cache.put(record); this.publish(session);
       if (session.generation !== generation || session.rpc !== rpc || !session.connected) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
-      sent = true;
+      identity(); sent = true;
       const result = await rpc.request('run.enqueue', { sessionId: task.id, runId: pending.runId, requestId,
         prompt: pending.prompt, mode: pending.mode, images: pending.images });
       if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
@@ -1069,6 +1075,7 @@ export class AgentRuntime {
         if (!session.snapshot || !['failed', 'interrupted'].includes(session.snapshot.status))
           throw new Error(localized($r('app.string.agent_no_interrupted_task_is_available_to_continue_189')));
       }
+      const identity = AppIdentityRuntime.access();
       const accounts = await AgentAccountRuntime.store().list();
       const choice = session.snapshot?.model ?? (!session.accountId ? AgentModelPreferences.resolve(accounts) : undefined);
       const account = choice ? accountForModel(accounts, choice) : accounts.find((item: AgentAccountInfo) => item.id === session.accountId);
@@ -1083,7 +1090,7 @@ export class AgentRuntime {
       const pending: PendingAgentControl = record.control ?? { requestId: kind + '-' + Date.now() + '-' + Math.floor(Math.random() * 100000000),
         kind, target: session.target, prompt: '', recoverySeq: recovery ? session.snapshot?.latestSeq : undefined };
       requestId = pending.requestId; record.control = pending; this.cache.put(record);
-      sent = true;
+      identity(); sent = true;
       const result = await rpc.request(recovery ? 'run.' + kind : kind === 'compact' ? 'session.compact' : 'workspace.' + kind, { sessionId: taskId, requestId, model, credential, recoverySeq: pending.recoverySeq, modelRevision: session.snapshot?.modelRevision });
       if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       if (result.accepted !== true) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_whether_the_operation_223')));

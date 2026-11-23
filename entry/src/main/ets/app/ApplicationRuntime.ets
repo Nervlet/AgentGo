@@ -1,3 +1,4 @@
+import { AppIdentityRuntime } from '../core/identity/AppIdentityRuntime';
 import { localized } from '../shared/i18n/Localization';
 import { util } from '@kit.ArkTS';
 import { ApplicationForks } from '../core/application/ApplicationForks';
@@ -114,6 +115,7 @@ export class ApplicationRuntime {
   private static foregroundActive: boolean = true;
   private static wasReady: boolean = false;
   static foreground(active: boolean): void {
+    AppIdentityRuntime.foreground(active);
     CloudSyncRuntime.foreground(active);
     RemoteRuntimeUpdates.foreground(active);
     if (!active) SettingsDrafts.flush();
@@ -142,12 +144,17 @@ export class ApplicationRuntime {
   private static workspaceOperations?: ApplicationWorkspace;
   private static preferences?: ApplicationSettings;
   private static unsubscribeTargets?: () => void;
+  private static unsubscribeIdentity?: () => void;
   static configure(context: common.UIAbilityContext): void {
     SettingsDrafts.configure(context);
     if (ApplicationRuntime.state) return;
     SshRuntime.configure(context);
     PortForwardRuntime.configure(context);
+    AppIdentityRuntime.configure(context);
     AgentRuntime.configure(context); LocalAgentRuntime.configure(context);
+    ApplicationRuntime.unsubscribeIdentity = AppIdentityRuntime.subscribe((): void => {
+      if (AppIdentityRuntime.signedIn()) LocalAgentRuntime.manager().executionChanged(true);
+    });
     FeedbackRuntime.configure(context);
     const state = new ApplicationWorkbench(new WorkbenchStorageAdapter(context));
     const settings = new ApplicationSettings(context);
@@ -266,6 +273,8 @@ export class ApplicationRuntime {
     if (!ApplicationRuntime.naming) throw new Error(localized($r('app.string.app_automatic_naming_is_not_ready_19'))); return ApplicationRuntime.naming;
   }
   static dispose(): void {
+    ApplicationRuntime.unsubscribeIdentity?.(); ApplicationRuntime.unsubscribeIdentity = undefined;
+    AppIdentityRuntime.dispose();
     CloudSyncRuntime.dispose();
     SettingsDrafts.flush();
     ApplicationConfiguration.dispose();

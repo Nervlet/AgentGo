@@ -202,6 +202,7 @@ export function harness(connectedForSends = false, nativeOverrides = {}) {
     }
   });
   const index = new module.exports.Index();
+  index.appIdentity = { phase: 'signedIn', failure: '', entry: 'workbench' };
   index.getUIContext = () => ({
     getHostContext: () => ({}),
     animateTo: (options, update) => { update(); animations.push(options); },

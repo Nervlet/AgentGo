@@ -52,6 +52,9 @@ export function runEts(code, globals = {}) {
   return runInNewContext(code, { $r: native.resource, KeyType, ...globals, require(name) {
     if (globals.__nativeDependencies && name in globals.__nativeDependencies) return globals.__nativeDependencies[name];
     if (/(?:^|\/)Localization$/.test(name)) return native.localization;
+    if (/(?:^|\/)AppIdentityRuntime$/.test(name)) return { AppIdentityRuntime: { access: () => () => {}, signedIn: () => true,
+      configure() {}, foreground() {}, dispose() {}, cancelSignIn() {}, requestSignIn() {}, subscribe: () => () => {} } };
+    if (/(?:^|\/)HuaweiIdentity$/.test(name)) return loadEts('entry/src/main/ets/core/identity/HuaweiIdentity.ets');
     if (/(?:^|\/)SyncChanges$/.test(name)) return { SyncChanges: { saved() {}, subscribe: () => () => {} } };
     if (/(?:^|\/)AppKeyboard$/.test(name)) return loadEts('entry/src/main/ets/shared/model/AppKeyboard.ets', { '@kit.InputKit': { KeyCode } });
     if (/(?:^|\/)FrameUpdate$/.test(name)) return loadEts('entry/src/main/ets/shared/model/FrameUpdate.ets', { '@kit.ArkUI': { FrameCallback: class {} } });

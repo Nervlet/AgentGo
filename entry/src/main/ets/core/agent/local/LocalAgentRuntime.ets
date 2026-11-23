@@ -1,3 +1,4 @@
+import { AppIdentityRuntime } from '../../identity/AppIdentityRuntime';
 import { AgentModelPreferences } from '../AgentModelPreferences';
 import { accountForModel } from '../AgentModelChoice';
 import { agentSupportsFastMode } from '../AgentAccount';
@@ -78,7 +79,7 @@ export class LocalAgentRuntime {
     else if(this.foreground)this.resumePending();
   }
   private resumePending(): void {
-    if(!this.foreground||!this.engineReady||!this.executable())return;
+    if(!this.foreground||!this.engineReady||!this.executable()||!AppIdentityRuntime.signedIn())return;
     this.sessions.forEach((session: LocalSession)=>{if(session.loaded&&!session.loading&&session.record.resume?.paused&&!session.busy&&!session.pausing)this.resume(session).catch(()=>{});});
   }
   private pause(session: LocalSession): void {
@@ -100,6 +101,7 @@ export class LocalAgentRuntime {
     if(!session.record.resume?.paused||session.busy||!this.foreground||!this.engineReady)return;
     session.busy=true;this.publish(session);
     try {
+      const identity = AppIdentityRuntime.access();
       await session.toolQueue.catch(()=>{});
       if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
       const account=(await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo)=>value.id===session.accountId);
@@ -107,10 +109,11 @@ export class LocalAgentRuntime {
       const credential=await AgentAccountRuntime.credentialForConnection(account.id);credential.apiKey='';
       const instructions=await MachineInstructionsRuntime.read(resolveInstructionsTarget([],'local'));
       if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
+      const mcpServers = await McpService.manager().list(); identity();
       const runId='local-'+util.generateRandomUUID();session.runId=runId;session.account=account;this.setError(session, '');session.stopping=false;
       session.record.resume.paused=false;this.event(session,runId,'run.resumed',{});this.store.save(session.record);this.publish(session);
       await this.sendCommand({kind:'start',taskId:session.record.taskId,runId,resume:true,prompt:session.record.resume.prompt,requestId:session.record.resume.originRunId,replaceEntryId:session.record.resume.replaceEntryId,recovery:session.record.resume.recovery,recoveryRevision:session.record.resume.recoveryRevision,
-        machineInstructions:instructions.content,mcpServers:await McpService.manager().list(),
+        machineInstructions:instructions.content,mcpServers,
         credentialReference:localCredentialReference(runId,account.provider === 'openai-codex' ? credential.accountId : undefined),selection:{provider:account.provider,modelId:session.modelId,
         thinkingLevel:session.thinkingLevel,baseUrl:account.baseUrl,config:account.config}});
     } catch(error) {
@@ -348,6 +351,7 @@ export class LocalAgentRuntime {
     this.publish(session);
   }
   async generateTitle(task: TaskSession): Promise<string | null> {
+    const identity = AppIdentityRuntime.access();
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
     if (!this.foreground || !this.engineReady) throw new Error(localized($r('app.string.agent_open_agentgo_in_the_foreground_before_generating_a_title_382')));
     if (this.naming.has(task.id)) throw new Error(localized($r('app.string.agent_generating_title_383')));
@@ -362,6 +366,7 @@ export class LocalAgentRuntime {
       job.account = account;
       const messages = task.messages.filter((m) => ['user', 'assistant'].includes(m.role) && m.text && m.status !== 'failed' && m.status !== 'interrupted');
       const selected = messages.length > 6 ? [messages[0]].concat(messages.slice(-5)) : messages;
+      identity();
       await this.sendCommand({ kind: 'name', taskId: task.id, runId: job.runId, title: task.title,
         context: JSON.stringify(selected.map((m): LocalNamingMessage => ({role: m.role, text: m.text.slice(0,1800)}))),
         credentialReference: localCredentialReference(job.runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
@@ -409,6 +414,7 @@ export class LocalAgentRuntime {
     if (!allowPaused && session.execution.status === 'running' && !session.record.resume) throw new Error(localized($r('app.string.agent_the_previous_task_has_not_ended_stop_it_first_392')));
   }
   async send(task: TaskSession, preserveDraft: boolean = false, replaceEntryId?: string, recovery?: 'continue' | 'retry'): Promise<void> {
+    const identity = AppIdentityRuntime.access();
     this.cancelTitle(task.id);
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
     if (task.archived || task.deletion || !this.foreground) throw new Error(localized($r('app.string.agent_open_an_unarchived_global_session_in_the_foreground_393')));
@@ -436,6 +442,7 @@ export class LocalAgentRuntime {
       if (!session.record.durableReady || session.accountId !== account.id || session.modelId !== modelId || session.thinkingLevel !== thinkingLevel)
         this.applyView(session, await this.accessSession(session, { provider: account.provider, modelId, thinkingLevel, fastMode: session.fastMode && agentSupportsFastMode(account.provider, modelId) }, account.id));
       if (!this.foreground || !this.engineReady) throw new Error(localized($r('app.string.agent_sending_paused_return_to_the_app_and_try_again_398')));
+      const mcpServers = await McpService.manager().list(); identity();
       session.account = account; session.stopping = false;
       const runId = 'local-' + util.generateRandomUUID(); session.runId = runId;
       // Commit the new prompt with the run marker before the Web engine can start.
@@ -443,7 +450,7 @@ export class LocalAgentRuntime {
       this.event(session, runId, 'run.started', { prompt, replaceEntryId, operation: recovery });
       this.store.save(session.record); this.publish(session, preserveDraft || replaceEntryId ? '' : prompt);
       await this.sendCommand({ kind: 'start', taskId: task.id, runId, requestId: runId, replaceEntryId, recovery, recoveryRevision, abortPrevious: session.record.abortPending, prompt,
-        mcpServers: await McpService.manager().list(), machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
+        mcpServers, machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
         selection: { provider: account.provider, modelId, thinkingLevel: session.thinkingLevel, fastMode: session.fastMode,
           baseUrl: account.baseUrl, config: account.config } });
     } catch (error) {

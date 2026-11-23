@@ -1,3 +1,4 @@
+import { HuaweiAccountPage } from './HuaweiAccountPage';
 import { GeneralSettingsPage } from './GeneralSettingsPage';
 import { CloudSyncSettingsPage } from './CloudSyncSettingsPage';
 import { localized } from '../../../shared/i18n/Localization';
@@ -217,6 +218,8 @@ export struct SettingsPage {
                 onSelected: (credential: CredentialInfo) => this.onSelectCredential(credential),
                 onClose: () => this.onBack(), onChanged: () => { this.onCredentialsChanged(); },
                 onDeleted: (id: string) => this.onCredentialDeleted(id) })
+            } else if (this.activeSettingsPage() === 'identity') {
+              HuaweiAccountPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
             } else if (this.activeSettingsPage() === 'general') {
               GeneralSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
             } else if (this.activeSettingsPage() === 'cloud-sync') {
