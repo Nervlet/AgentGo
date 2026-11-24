@@ -1,7 +1,7 @@
 // Generated from release metadata by scripts/sync-build-versions.mjs.
 export class BuildVersions {
-  static readonly appVersion: string = "1.1.0";
-  static readonly appBuild: string = "1001000";
+  static readonly appVersion: string = "1.2.0";
+  static readonly appBuild: string = "1002000";
   static readonly mobilePiDurable: string = "1.5.2";
   static readonly mobilePiAi: string = "1.5.2";
   static readonly remotePi: string = "1.5.2";
