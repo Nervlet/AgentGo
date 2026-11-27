@@ -1933,6 +1933,18 @@
       "value": "连接失败"
     },
     {
+      "name": "chat_sign_in_required",
+      "value": "需要重新登录"
+    },
+    {
+      "name": "chat_sign_in_action",
+      "value": "登录"
+    },
+    {
+      "name": "chat_turn_failed",
+      "value": "本轮执行失败"
+    },
+    {
       "name": "quick_switch_title",
       "value": "快速切换"
     },

@@ -1,7 +1,8 @@
 import { zh } from '../helpers/localization.mjs';
+import { loadEts } from '../helpers/ets-loader.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { task, host, account, secret, runtimeHash, target, AgentRemoteError, normalize, harness } from '../helpers/agent-runtime-harness.mjs';
+import { task, host, account, secret, runtimeHash, target, AgentRemoteError, normalize, harness, oauthRejectedError, signInRequiredError } from '../helpers/agent-runtime-harness.mjs';
 
 test('model failures stay in the snapshot while transport errors appear separately across reconnect', async () => {
   const h = harness(); await h.runtime.connect(task, host);
@@ -795,4 +796,33 @@ test('runtime installation progress is exposed as remote setup, unlike ordinary 
   assert.equal(h.runtime.view(task.id).remoteSetup,true);assert.equal(h.runtime.view(task.id).status,'Uploading 41%');
   h.releaseStage();await connecting;
   assert.equal(h.runtime.view(task.id).remoteSetup,false);assert.equal(h.runtime.view(task.id).connected,true);
+});
+
+test('the chat error strip separates sign-in, transport and failed-turn outcomes', async () => {
+  const transport = harness(); await transport.runtime.connect(task, host);
+  transport.closed('SSH connection lost');
+  assert.equal(transport.runtime.view(task.id).errorKind, 'connection');
+  for (const failure of [new AgentRemoteError('AUTH_FAILED', 'discarded credential'), oauthRejectedError(),
+    signInRequiredError('Sign in to ChatGPT again')]) {
+    const h = harness({ runError: failure }); await h.runtime.connect(task, host);
+    await assert.rejects(h.runtime.send(task, host));
+    assert.equal(h.runtime.view(task.id).errorKind, 'auth', failure.message);
+    assert.equal(h.runtime.view(task.id).connectionError, failure.message);
+  }
+  for (const code of ['PROVIDER_ERROR', 'PROVIDER_RATE_LIMIT', 'CONTEXT_LIMIT']) {
+    const h = harness({ runError: new AgentRemoteError(code, 'upstream refused the turn') });
+    await h.runtime.connect(task, host); await assert.rejects(h.runtime.send(task, host));
+    assert.equal(h.runtime.view(task.id).errorKind, 'run', code);
+  }
+  const cleared = harness(); await cleared.runtime.connect(task, host);
+  assert.equal(cleared.runtime.view(task.id).errorKind, 'connection'); assert.equal(cleared.runtime.view(task.id).error, '');
+});
+
+test('each failure category owns one strip label and only transport offers reconnecting', async () => {
+  const { agentErrorLabel } = loadEts('entry/src/main/ets/core/agent/AgentErrorKind.ets');
+  assert.equal(agentErrorLabel('connection').id, 'app.string.chat_connection_failed');
+  assert.equal(agentErrorLabel('auth').id, 'app.string.chat_sign_in_required');
+  assert.equal(agentErrorLabel('run').id, 'app.string.chat_turn_failed');
+  assert.equal(zh('chat_sign_in_required'), '需要重新登录');
+  assert.equal(zh('chat_turn_failed'), '本轮执行失败');
 });

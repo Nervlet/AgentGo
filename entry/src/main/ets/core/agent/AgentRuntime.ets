@@ -2,6 +2,8 @@ import { AppIdentityRuntime } from '../identity/AppIdentityRuntime';
 import { AgentModelPreferences } from './AgentModelPreferences';
 import { accountForModel, modelForAccount, validModelChoice } from './AgentModelChoice';
 import { remoteErrorMessage, remoteAuthoredMessage } from './RemoteAgentMessages';
+import { AgentErrorKind, AgentSignInRequiredError, agentErrorKind } from './AgentErrorKind';
+import { OAuthAuthorizationError } from './oauth/CodexOAuth';
 import { agentSupportsFastMode } from './AgentAccount';
 import { localized } from '../../shared/i18n/Localization';
 import { validAgentWorkspace } from './AgentWorkspace';
@@ -35,6 +37,8 @@ export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string; fastMode?: boolean;
   /** Host/transport/setup failure only; run failures belong to their transcript turn. */
   connectionError?: string;
+  /** How the chat error strip presents `error`; absent values keep the connection treatment. */
+  errorKind?: AgentErrorKind;
   snapshot?: AgentSnapshot; acceptedEditEntryId?: string; acceptedPrompt?: string; sshState: SshConnectionState; tools: string[]; capabilities: string[];
   model?: AgentModel;
   queue: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity; forkDraft?: string;
@@ -71,6 +75,7 @@ class ManagedAgent {
   error: string = '';
   errorResource?: Resource;
   errorCode: string = '';
+  errorKind: AgentErrorKind = 'connection';
   accountId: string = '';
   modelId: string = '';
   thinkingLevel: string = '';
@@ -172,7 +177,7 @@ export class AgentRuntime {
     return { taskId, model, connected: session.connected, busy: session.busy || session.sending,
       status: session.statusResource ? localized(session.statusResource) : session.status,
       error: this.errorMessage(session) || remoteErrorMessage(session.snapshot?.lastError?.code ?? '', session.snapshot?.lastError?.message ?? ''), connectionError: this.errorMessage(session),
-      accountId: session.accountId, modelId: model?.modelId ?? session.modelId,
+      errorKind: session.errorKind, accountId: session.accountId, modelId: model?.modelId ?? session.modelId,
       thinkingLevel: model ? agentModelThinkingLevel(model.provider as AgentProvider, model.modelId, model.thinkingLevel) : session.thinkingLevel,
       fastMode: model ? model.fastMode === true : session.fastMode, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
@@ -711,6 +716,8 @@ export class AgentRuntime {
     session.errorResource = resource ?? (error instanceof AgentHandshakeError ? error.resource : undefined);
     session.errorCode = error instanceof AgentRemoteError ? error.code : '';
     session.error = error instanceof AgentRemoteError ? (error.originalMessage ?? error.message) : typeof error === 'string' ? error : error.message;
+    const signIn = typeof error !== 'string' && (error instanceof AgentSignInRequiredError || error instanceof OAuthAuthorizationError);
+    session.errorKind = agentErrorKind(session.errorCode, signIn);
   }
   private errorMessage(session: ManagedAgent): string {
     if (session.errorResource) return localized(session.errorResource);

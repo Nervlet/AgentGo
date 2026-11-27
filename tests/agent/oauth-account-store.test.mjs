@@ -5,7 +5,7 @@ import { agentAccountModel as models } from '../helpers/agent-account-model.mjs'
 const secrets = loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets');
 const credentials = loadEts('entry/src/main/ets/core/credentials/Credential.ets');
 const { CredentialVault } = loadEts('entry/src/main/ets/core/credentials/CredentialVault.ets', { './Credential': credentials });
-const { AgentAccountStore } = loadEts('entry/src/main/ets/core/agent/AgentAccountStore.ets', { './AgentAccount': models, './oauth/OAuthCredential': secrets });
+const { AgentAccountStore } = loadEts('entry/src/main/ets/core/agent/AgentAccountStore.ets', { './AgentAccount': models, './oauth/OAuthCredential': secrets, './AgentErrorKind': loadEts('entry/src/main/ets/core/agent/AgentErrorKind.ets') });
 const token = (patch = {}) => ({ access: 'secret-access', refresh: 'secret-refresh', expiresAt: 100000, accountId: 'org-fixture', ...patch });
 const tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 function harness() {

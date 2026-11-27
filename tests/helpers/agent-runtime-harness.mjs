@@ -9,6 +9,11 @@ export const secret = 'runtime-key-sentinel';
 export const runtimeHash = 'a'.repeat(64);
 export const target = JSON.stringify([host.id,host.hostname,host.port,host.username,task.directory]);
 export class AgentRemoteError extends Error { constructor(code,message){super(message);this.code=code;} }
+const errorKindModel = loadEts('entry/src/main/ets/core/agent/AgentErrorKind.ets');
+const oauthModel = loadEts('entry/src/main/ets/core/agent/oauth/CodexOAuth.ets',
+  {'./OAuthCredential':loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets')},{setTimeout,clearTimeout});
+export const signInRequiredError = message => new errorKindModel.AgentSignInRequiredError(message);
+export const oauthRejectedError = (status = 400) => new oauthModel.OAuthAuthorizationError(status);
 export const normalize = value => JSON.parse(JSON.stringify(value));
 
 export function harness({identityAccess=()=>()=>{},locale={language:'zh-CN'},pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
@@ -80,6 +85,8 @@ export function harness({identityAccess=()=>()=>{},locale={language:'zh-CN'},pau
  '../network/NetworkProxyRemote':{NetworkProxyRemote:class{}},
     '../workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     './AgentAccount':agentAccountModel,
+    './AgentErrorKind':errorKindModel,
+    './oauth/CodexOAuth':oauthModel,
     '../identity/AppIdentityRuntime':{AppIdentityRuntime:{access:identityAccess}},
     './AgentState':reducer,
     '../ssh/SshCore':{nativeSshDataTransport:()=>({})},

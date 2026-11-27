@@ -7,7 +7,8 @@ import { agentAccountModel as models, agentProviderCatalog } from '../helpers/ag
 const credentialModel = loadEts('entry/src/main/ets/core/credentials/Credential.ets');
 const { CredentialVault } = loadEts('entry/src/main/ets/core/credentials/CredentialVault.ets', { './Credential': credentialModel });
 const { AgentAccountStore } = loadEts('entry/src/main/ets/core/agent/AgentAccountStore.ets', {
-  './AgentAccount': models, './oauth/OAuthCredential': loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets')
+  './AgentAccount': models, './oauth/OAuthCredential': loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets'),
+  './AgentErrorKind': loadEts('entry/src/main/ets/core/agent/AgentErrorKind.ets')
 });
 
 const keyProfiles = agentProviderCatalog.agentProviderProfiles().filter(profile => profile.authType !== 'oauth');

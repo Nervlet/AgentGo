@@ -6,6 +6,7 @@ import {
 } from './AgentAccount';
 import { CredentialVault } from '../credentials/CredentialVault';
 import { OAuthCredential, OAuthSecretStorage, copyOAuthCredential, clearOAuthCredential } from './oauth/OAuthCredential';
+import { AgentSignInRequiredError } from './AgentErrorKind';
 
 /** Serializes metadata and vault changes; replacing a key never overwrites the old credential in place. */
 export class AgentAccountStore {
@@ -259,14 +260,16 @@ export class AgentAccountStore {
     }
     guard(); await this.serial.catch(() => {});
     account = (await this.records()).find((item: AgentAccountInfo): boolean => item.id === id);
-    if (!account || account.authType !== 'oauth') throw new Error(localized($r('app.string.agent_this_account_was_signed_out_sign_in_again_49'))); this.authorized(account, hostId);
+    if (!account || account.authType !== 'oauth')
+      throw new AgentSignInRequiredError(localized($r('app.string.agent_this_account_was_signed_out_sign_in_again_49')));
+    this.authorized(account, hostId);
     const reference = account.credentialId; const secret = await this.secrets().read(reference);
     try {
       guard(); await this.serial.catch(() => {});
       const latest = (await this.records()).find((item: AgentAccountInfo): boolean => item.id === id);
       guard();
       if (!latest || latest.credentialId !== reference) throw new Error(localized($r('app.string.agent_sign_in_state_changed_try_again_50'))); this.authorized(latest, hostId);
-      if (secret.expiresAt <= this.clock()) throw new Error(localized($r('app.string.agent_chatgpt_sign_in_expired_sign_in_again_51')));
+      if (secret.expiresAt <= this.clock()) throw new AgentSignInRequiredError(localized($r('app.string.agent_chatgpt_sign_in_expired_sign_in_again_51')));
       return { apiKey: secret.access, authType: 'oauth', accountId: secret.accountId, expiresAt: secret.expiresAt };
     } finally { clearOAuthCredential(secret); }
   }
@@ -274,18 +277,20 @@ export class AgentAccountStore {
   private async performRefresh(id: string): Promise<void> {
     await this.serial.catch(() => {});
     const account = (await this.records()).find((item: AgentAccountInfo): boolean => item.id === id);
-    if (!account || account.authType !== 'oauth') throw new Error(localized($r('app.string.agent_this_account_was_signed_out_sign_in_again_49')));
+    if (!account || account.authType !== 'oauth')
+      throw new AgentSignInRequiredError(localized($r('app.string.agent_this_account_was_signed_out_sign_in_again_49')));
     const old = await this.secrets().read(account.credentialId); let next: OAuthCredential | undefined = undefined;
     try {
       if (!this.refreshOAuth) throw new Error(localized($r('app.string.agent_sign_in_service_is_not_initialized_25')));
       next = copyOAuthCredential(await this.refreshOAuth(old));
-      if (next.accountId !== old.accountId) throw new Error(localized($r('app.string.agent_the_signed_in_account_changed_sign_in_again_52')));
+      if (next.accountId !== old.accountId)
+        throw new AgentSignInRequiredError(localized($r('app.string.agent_the_signed_in_account_changed_sign_in_again_52')));
       const refreshed = next;
       await this.change(async (): Promise<void> => {
         const accounts = await this.records(); const current = accounts.find((item: AgentAccountInfo): boolean => item.id === id);
         // Logout/relogin invalidates this immutable reference. Scope-only changes remain preserved.
         if (!current || current.authType !== 'oauth' || current.credentialId !== account.credentialId || !current.oauth)
-          throw new Error(localized($r('app.string.agent_sign_in_state_changed_sign_in_again_53')));
+          throw new AgentSignInRequiredError(localized($r('app.string.agent_sign_in_state_changed_sign_in_again_53')));
         const credentialId = 'agent-oauth-' + this.newId();
         await this.secrets().write(credentialId, refreshed);
         const oldId = current.credentialId;

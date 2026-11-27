@@ -2079,6 +2079,7 @@ struct Index {
             onOpenTurnDiff: (taskId: string, turnId: string, path: string) => this.openTurnDiff(taskId, turnId, path),
             onReadChanges: (taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, turnId, path),
             agentStatus: this.agentView.status, agentError: this.agentView.connectionError ?? '',
+            agentErrorKind: this.agentView.errorKind ?? 'connection',
             feedbackConnectionId: this.connectionFeedbackId(), feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
             onFeedback: (target: FeedbackTarget) => { this.reportAgentError(target); },
             agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy || this.agentView.synchronizing === true,

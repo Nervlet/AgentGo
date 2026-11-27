@@ -1933,6 +1933,18 @@
       "value": "Connection failed"
     },
     {
+      "name": "chat_sign_in_required",
+      "value": "Sign in again"
+    },
+    {
+      "name": "chat_sign_in_action",
+      "value": "Sign in"
+    },
+    {
+      "name": "chat_turn_failed",
+      "value": "This turn failed"
+    },
+    {
       "name": "quick_switch_title",
       "value": "Quick switch"
     },

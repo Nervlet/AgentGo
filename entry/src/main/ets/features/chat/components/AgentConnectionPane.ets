@@ -3,6 +3,7 @@ import { FormAction } from '../../../shared/components/FormAction';
 import { FeedbackAction } from '../../settings/components/FeedbackAction';
 import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { AgentErrorKind, agentErrorLabel } from '../../../core/agent/AgentErrorKind';
 
 /** Compact connection state inside the conversation; SSH trust/authentication stays with the parent. */
 @Component
@@ -15,6 +16,8 @@ export struct AgentConnectionPane {
 
   @Prop status: string = '';
   @Prop @Watch('resetDetails') error: string = '';
+  /** Failure bucket from the runtime; reconnect only helps a real transport or setup failure. */
+  @Prop errorKind: AgentErrorKind = 'connection';
   @State private detailsOpen: boolean = false;
   @Prop connected: boolean = false;
   @Prop busy: boolean = false;
@@ -28,12 +31,14 @@ export struct AgentConnectionPane {
 
   private resetDetails(): void { this.detailsOpen = false; }
   private failed(): boolean { return !!this.error && !this.busy; }
+  private signInRequired(): boolean { return this.failed() && this.errorKind === 'auth'; }
+  private failedLabel(): Resource { return agentErrorLabel(this.errorKind); }
 
   build() {
     Column({ space: ComponentMetrics.spaceXs }) {
       Row({ space: ComponentMetrics.spaceSm }) {
         if (this.failed()) {
-          FormAction({ actionId: 'agent-connection-details', label: this.localized($r('app.string.chat_connection_failed')),
+          FormAction({ actionId: 'agent-connection-details', label: this.localized(this.failedLabel()),
             accessibilityLabel: this.localized(this.detailsOpen ? $r('app.string.chat_collapse_error_details') : $r('app.string.chat_expand_error_details')),
             icon: this.detailsOpen ? 'chevron-up' : 'chevron-down', quiet: true, destructive: true,
             onAction: () => { this.detailsOpen = !this.detailsOpen; } }).layoutWeight(1)
@@ -44,7 +49,13 @@ export struct AgentConnectionPane {
             .maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
         }
         if (this.busy) LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline)
-        else if (!this.connected || this.failed()) {
+        else if (this.signInRequired()) {
+          FormAction({ actionId: 'agent-sign-in', icon: 'key', quiet: true,
+            label: this.localized($r('app.string.chat_sign_in_action')), onAction: () => this.onAccounts() }).flexShrink(0)
+        } else if (this.failed() && this.errorKind === 'run' && this.connected) {
+          // The turn failed while the connection is healthy; reconnecting cannot change its outcome.
+          Row()
+        } else if (!this.connected || this.failed()) {
           FormAction({ actionId: 'agent-connect', icon: 'link', quiet: true,
             label: this.failed() ? this.localized($r('app.string.chat_retry_connection')) : this.localized($r('app.string.chat_connect_agent')),
             onAction: () => this.onConnect() }).flexShrink(0)

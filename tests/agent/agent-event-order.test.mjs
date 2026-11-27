@@ -46,6 +46,8 @@ function harness(nextEvent,{eventAfterResume=true}={}){
   '@kit.PerformanceAnalysisKit':{hilog:{info(){}}},
   './RemoteInstallationCache':{RemoteInstallationCache:class{}},
   './AgentAccount':agentAccountModel,
+  './AgentErrorKind':loadEts('entry/src/main/ets/core/agent/AgentErrorKind.ets'),
+  './oauth/CodexOAuth':loadEts('entry/src/main/ets/core/agent/oauth/CodexOAuth.ets',{ './OAuthCredential':loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets') },{setTimeout,clearTimeout}),
   './AgentState':reducer,
   '../ssh/SshCore':{nativeSshDataTransport:()=>({})},
   '../ssh/KnownHostsStore':{KnownHostsStore:class{}},

@@ -4,6 +4,7 @@ import { WindowChrome, emptyWindowChrome } from '../../../shared/model/WindowChr
 import { WindowHeader } from '../../../shared/components/WindowHeader';
 import { AgentRuntime } from '../../../core/agent/AgentRuntime';
 import { AgentModel } from '../../../core/agent/AgentProtocol';
+import { AgentErrorKind } from '../../../core/agent/AgentErrorKind';
 import { AgentModelPreferences, DefaultModelPreference } from '../../../core/agent/AgentModelPreferences';
 import { accountForModel, modelForAccount, sameModelChoice } from '../../../core/agent/AgentModelChoice';
 import { localized } from '../../../shared/i18n/Localization';
@@ -88,6 +89,7 @@ export struct ConversationPane {
   @Prop modelSelectionError: string = '';
   @Prop agentStatus: string = '';
   @Prop agentError: string = '';
+  @Prop agentErrorKind: AgentErrorKind = 'connection';
   @Prop @Watch('onConnectionChanged') agentConnected: boolean = false;
   @Prop agentBusy: boolean = false;
   @Prop agentConnectionBusy: boolean = false;
@@ -1843,7 +1845,8 @@ export struct ConversationPane {
       }
       if (this.showConnectionFeedback()) {
         Column() {
-          AgentConnectionPane({ status: this.agentStatus, error: this.connectionError(), connected: this.agentConnected,
+          AgentConnectionPane({ status: this.agentStatus, error: this.connectionError(), errorKind: this.agentErrorKind,
+            connected: this.agentConnected,
             busy: this.agentConnectionBusy, feedbackId: this.feedbackConnectionId, feedbackSendingId: this.feedbackSendingId,
             feedbackSentIds: this.feedbackSentIds, accountName: this.activeAccountName(), onFeedback: this.onFeedback,
             onConnect: () => this.onConnectAgent(), onAccounts: () => this.onAccounts() })

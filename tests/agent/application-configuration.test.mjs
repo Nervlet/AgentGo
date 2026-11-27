@@ -8,7 +8,8 @@ const models = loadEts('entry/src/main/ets/core/agent/AgentAccount.ets', { './Ag
 const credentials = loadEts('entry/src/main/ets/core/credentials/Credential.ets');
 const { CredentialVault } = loadEts('entry/src/main/ets/core/credentials/CredentialVault.ets', { './Credential': credentials });
 const { AgentAccountStore } = loadEts('entry/src/main/ets/core/agent/AgentAccountStore.ets', {
-  './AgentAccount': models, './oauth/OAuthCredential': loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets')
+  './AgentAccount': models, './oauth/OAuthCredential': loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets'),
+  './AgentErrorKind': loadEts('entry/src/main/ets/core/agent/AgentErrorKind.ets')
 });
 const { ApplicationConfiguration } = loadEts('entry/src/main/ets/core/application/ApplicationConfiguration.ets', {
   '../agent/AgentAccount': models,
