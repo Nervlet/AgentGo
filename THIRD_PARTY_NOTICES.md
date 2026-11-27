@@ -31,11 +31,11 @@ Nerd Fonts v3.5.1 Mono Regular/Bold editions of JetBrains Mono, Fira Code and Ha
 
 ## Mobile global Agent
 
-Global conversations bundle `@earendil-works/pi-ai`, `@earendil-works/pi-durable`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp` and `@earendil-works/chord` 1.5.2 (MIT), with provider SDKs and transitive dependencies pinned in `packages/mobile-agent/package-lock.json`. `packages/mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, the internal MCP tool executor, a HarmonyOS SQLite adapter and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.
+Global conversations bundle `@earendil-works/pi-ai`, `@earendil-works/pi-durable`, `@earendil-works/pi-codemode`, `@earendil-works/pi-mcp` and `@earendil-works/chord` 1.6.1 (MIT), with provider SDKs and transitive dependencies pinned in `packages/mobile-agent/package-lock.json`. `packages/mobile-agent/build.mjs` collects license texts for all bundled packages into `rawfile/mobile-agent/THIRD_PARTY_LICENSES.txt` inside the HAP. The app supplies native networking, credential storage, the internal MCP tool executor, a HarmonyOS SQLite adapter and ArkUI presentation; the Node.js coding-agent runtime is not embedded for phone execution.
 
 ## Remote project Agent
 
-Remote runtime archives include `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` 1.5.2 (MIT), with exact transitive versions recorded in `packages/remote/package-lock.json`. The archives preserve the upstream packages and their license files; packaging removes only reviewed binaries for other platforms. AgentGo supplies the SSH protocol service, isolated SDK configuration and phone credential broker. These Node.js packages are downloaded to the SSH host, not embedded for execution on the phone.
+Remote runtime archives include `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` 1.6.1 (MIT), with exact transitive versions recorded in `packages/remote/package-lock.json`. The archives preserve the upstream packages and their license files; packaging removes only reviewed binaries for other platforms. AgentGo supplies the SSH protocol service, isolated SDK configuration and phone credential broker. These Node.js packages are downloaded to the SSH host, not embedded for execution on the phone.
 
 ## Optional network proxy
 

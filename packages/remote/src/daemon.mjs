@@ -18,7 +18,7 @@ import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from 
 import { API_VERSION } from './protocol.mjs';
 import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
 import { RuntimeUpdateGate } from './runtime-update.mjs';
-export const VERSION = '0.1.41';
+export const VERSION = '0.1.42';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.

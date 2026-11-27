@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-export const PI_VERSION='1.5.2';
+export const PI_VERSION='1.6.1';
 export function dependencyVersion(name){
  let directory=path.dirname(fileURLToPath(import.meta.resolve(name)));
  while(directory!==path.dirname(directory)){

@@ -177,25 +177,28 @@ test('embedded example package metadata is not an installed dependency',()=>fixt
   await fs.writeFile(path.join(example,'package.json'),JSON.stringify({name:'example-only',scripts:{install:'not executed'}}));
   await auditDependencies(dir,'linux-x64','1.0.0');
 }));
-for (const platform of ['linux-x64', 'linux-arm64']) test('target pruning retains only ' + platform + ' optional payloads and unrelated files',()=>fixture(async dir=>{
+for (const platform of ['darwin-arm64', 'linux-x64', 'linux-arm64']) test('target pruning retains only ' + platform + ' optional payloads and unrelated files',()=>fixture(async dir=>{
   const prefix=SDK+'/node_modules/',locations=['@esbuild/darwin-arm64','@esbuild/linux-x64','@esbuild/linux-arm64','@mariozechner/clipboard-darwin-arm64','@mariozechner/clipboard-linux-x64-gnu','@mariozechner/clipboard-linux-arm64-gnu','@mariozechner/clipboard-linux-arm64-musl'];
   const lock={packages:{}};
   for(const name of locations) {
     const relative=prefix+name;await fs.mkdir(path.join(dir,relative),{recursive:true});await fs.writeFile(path.join(dir,relative,'payload'),'fixture');
     lock.packages['node_modules/'+relative]={version:name.startsWith('@esbuild/')?'0.28.1':'0.3.9',optional:true};
   }
-  const tui=prefix+'@earendil-works/pi-tui';lock.packages['node_modules/'+tui]={version:'1.5.2'};
+  const tui=prefix+'@earendil-works/pi-tui';lock.packages['node_modules/'+tui]={version:'1.6.1'};
   for(const p of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) await fs.mkdir(path.join(dir,tui,'native',p.split('-')[0],'prebuilds',p),{recursive:true});
   await fs.writeFile(path.join(dir,'unrelated'),'keep');
   await prepareTargetDependencies(dir,platform,lock);
   for(const name of locations) {
     const exists=await fs.access(path.join(dir,prefix+name)).then(()=>true,()=>false);
-    assert.equal(exists,name === '@esbuild/'+platform || name === '@mariozechner/clipboard-'+platform+'-gnu');
+    assert.equal(exists,name === '@esbuild/'+platform || name === '@mariozechner/clipboard-'+platform+(platform.startsWith('linux-')?'-gnu':''));
   }
   assert.equal(await fs.readFile(path.join(dir,'unrelated'),'utf8'),'keep');
-  assert.equal(await fs.access(path.join(dir,tui,'native/darwin/prebuilds/darwin-arm64')).then(()=>true,()=>false),false);
+  assert.equal(await fs.access(path.join(dir,tui,'native/darwin/prebuilds/darwin-arm64')).then(()=>true,()=>false),platform==='darwin-arm64');
   assert.equal(await fs.access(path.join(dir,tui,'native/linux/prebuilds/linux-x64')).then(()=>true,()=>false),platform==='linux-x64');
   assert.equal(await fs.access(path.join(dir,tui,'native/linux/prebuilds/linux-arm64')).then(()=>true,()=>false),platform==='linux-arm64');
   lock.packages['node_modules/'+prefix+'@esbuild/linux-x64'].optional=false;
   await assert.rejects(prepareTargetDependencies(dir,platform,lock),/needs review/);
+  lock.packages['node_modules/'+prefix+'@esbuild/linux-x64'].optional=true;
+  lock.packages['node_modules/'+tui].version='1.6.2';
+  await assert.rejects(prepareTargetDependencies(dir,platform,lock),/native pruning recipe needs review/);
 }));

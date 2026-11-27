@@ -84,16 +84,16 @@ export const LOCAL_MODEL_ORIGINS: Record<string, string[]> = {
     "https://openrouter.ai"
   ],
   "qwen-token-plan": [
-    "https://token-plan.ap-southeast-1.maas.aliyuncs.com"
+    "https://token-plan.maas.qwencloudapi.com"
   ],
   "qwen-token-plan-cn": [
-    "https://token-plan.cn-beijing.maas.aliyuncs.com"
+    "https://token-plan.maas.qianwenaiapi.com"
   ],
   "qwen-token-plan-individual": [
-    "https://token-plan.ap-southeast-1.maas.aliyuncs.com"
+    "https://token-plan.maas.qwencloudapi.com"
   ],
   "qwen-token-plan-individual-cn": [
-    "https://token-plan.cn-beijing.maas.aliyuncs.com"
+    "https://token-plan.maas.qianwenaiapi.com"
   ],
   "radius": [
     "https://radius.pi.dev"

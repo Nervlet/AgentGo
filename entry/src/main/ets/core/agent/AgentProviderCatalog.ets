@@ -130,7 +130,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "label": "OpenAI Codex",
     "authType": "oauth",
     "baseUrl": "https://chatgpt.com/backend-api",
-    "defaultModel": "gpt-5.6-sol",
+    "defaultModel": "gpt-6.2-sol",
     "keyHint": localized($r('app.string.agent_sign_in_with_a_chatgpt_account_short_lived_access_58')),
     "baseUrlRequired": false,
     "baseUrlHint": localized($r('app.string.agent_uses_the_official_openai_codex_service_custom_endpoints_are_59')),
@@ -245,6 +245,34 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "name": "gpt-6.1-terra",
         "thinkingLevels": [
           "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gpt-6.2-astra",
+        "name": "gpt-6.2-astra",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "name": "gpt-6.2-sol",
+        "thinkingLevels": [
           "minimal",
           "low",
           "medium",
@@ -582,6 +610,17 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         ],
         "supportsImages": false,
         "supportsFastMode": false
+      },
+      {
+        "id": "glm-5.4",
+        "name": "glm-5.4",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
       }
     ]
   },
@@ -589,7 +628,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "id": "qwen-token-plan-cn",
     "label": localized($r('app.string.agent_alibaba_bailian_token_plan_china_68')),
     "authType": "apiKey",
-    "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "baseUrl": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
     "defaultModel": "qwen3.7-plus",
     "keyHint": localized($r('app.string.agent_use_a_beijing_region_token_plan_key_standard_dashscope_69')),
     "baseUrlRequired": false,
@@ -597,29 +636,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "configFields": [],
     "validationSupported": false,
     "models": [
-      {
-        "id": "deepseek-v3.2",
-        "name": "deepseek-v3.2",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "deepseek-v4-flash",
-        "name": "deepseek-v4-flash",
-        "thinkingLevels": [
-          "high",
-          "max"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
       {
         "id": "deepseek-v4-flash-0731",
         "name": "deepseek-v4-flash-0731",
@@ -840,6 +856,29 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         ],
         "supportsImages": true,
         "supportsFastMode": false
+      },
+      {
+        "id": "qwen4-max",
+        "name": "qwen4-max",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "qwen4-max-preview",
+        "name": "qwen4-max-preview",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
       }
     ]
   },
@@ -847,7 +886,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "id": "qwen-token-plan-individual-cn",
     "label": localized($r('app.string.agent_provider_qwen_token_plan_individual_cn')),
     "authType": "apiKey",
-    "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "baseUrl": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
     "defaultModel": "qwen3.8-max",
     "keyHint": localized($r('app.string.agent_provider_qwen_token_plan_individual_cn_key_hint')),
     "baseUrlRequired": false,
@@ -883,6 +922,28 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "max"
         ],
         "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "deepseek-v4.1-flash",
+        "name": "deepseek-v4.1-flash",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "deepseek-v4.1-flash-1017",
+        "name": "deepseek-v4.1-flash-1017",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
         "supportsFastMode": false
       },
       {
@@ -959,6 +1020,17 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "qwen3.8-max",
         "name": "qwen3.8-max",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "qwen4-max-preview",
+        "name": "qwen4-max-preview",
         "thinkingLevels": [
           "low",
           "medium",
@@ -1293,7 +1365,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "anthropic.claude-opus-5-5",
         "name": "anthropic.claude-opus-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -1350,7 +1421,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "anthropic.claude-sonnet-5-5",
         "name": "anthropic.claude-sonnet-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -1492,7 +1562,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "au.anthropic.claude-opus-5-5",
         "name": "au.anthropic.claude-opus-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -1549,7 +1618,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "au.anthropic.claude-sonnet-5-5",
         "name": "au.anthropic.claude-sonnet-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -1753,7 +1821,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "eu.anthropic.claude-opus-5-5",
         "name": "eu.anthropic.claude-opus-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -1823,7 +1890,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "eu.anthropic.claude-sonnet-5-5",
         "name": "eu.anthropic.claude-sonnet-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -2002,7 +2068,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "global.anthropic.claude-opus-5-5",
         "name": "global.anthropic.claude-opus-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -2072,7 +2137,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "global.anthropic.claude-sonnet-5-5",
         "name": "global.anthropic.claude-sonnet-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -2210,6 +2274,34 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "global.openai.gpt-6.1-terra",
         "name": "global.openai.gpt-6.1-terra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "global.openai.gpt-6.2-astra",
+        "name": "global.openai.gpt-6.2-astra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "global.openai.gpt-6.2-sol",
+        "name": "global.openai.gpt-6.2-sol",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -2460,7 +2552,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "jp.anthropic.claude-opus-5-5",
         "name": "jp.anthropic.claude-opus-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -2893,6 +2984,34 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "openai.gpt-6.2-astra",
+        "name": "openai.gpt-6.2-astra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai.gpt-6.2-sol",
+        "name": "openai.gpt-6.2-sol",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "openai.gpt-oss-120b",
         "name": "openai.gpt-oss-120b",
         "thinkingLevels": [
@@ -3271,7 +3390,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "us.anthropic.claude-opus-5-5",
         "name": "us.anthropic.claude-opus-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -3341,7 +3459,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "us.anthropic.claude-sonnet-5-5",
         "name": "us.anthropic.claude-sonnet-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -3533,6 +3650,34 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "us.openai.gpt-6.1-terra",
         "name": "us.openai.gpt-6.1-terra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "us.openai.gpt-6.2-astra",
+        "name": "us.openai.gpt-6.2-astra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "us.openai.gpt-6.2-sol",
+        "name": "us.openai.gpt-6.2-sol",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -3969,7 +4114,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "label": "Azure OpenAI",
     "authType": "apiKey",
     "baseUrl": "",
-    "defaultModel": "gpt-6.1-sol",
+    "defaultModel": "gpt-6.2-sol",
     "keyHint": localized($r('app.string.agent_use_an_azure_openai_api_key_account_permissions_and_79')),
     "baseUrlRequired": true,
     "baseUrlHint": localized($r('app.string.agent_enter_an_azure_resource_endpoint_such_as_https_your_80')),
@@ -4005,24 +4150,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "gpt-4",
-        "name": "gpt-4",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-4-turbo",
-        "name": "gpt-4-turbo",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "gpt-4.1",
         "name": "gpt-4.1",
         "thinkingLevels": [
@@ -4041,26 +4168,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "gpt-4.1-nano",
-        "name": "gpt-4.1-nano",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "gpt-4o",
         "name": "gpt-4o",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-4o-2024-05-13",
-        "name": "gpt-4o-2024-05-13",
         "thinkingLevels": [
           "off"
         ],
@@ -4102,15 +4211,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "medium",
           "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-5-chat-latest",
-        "name": "gpt-5-chat-latest",
-        "thinkingLevels": [
-          "off"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -4192,19 +4292,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "gpt-5.3-codex",
         "name": "gpt-5.3-codex",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "xhigh"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-5.3-codex-spark",
-        "name": "gpt-5.3-codex-spark",
         "thinkingLevels": [
           "minimal",
           "low",
@@ -4361,6 +4448,21 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "gpt-6-cyber",
+        "name": "gpt-6-cyber",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "gpt-6-luna",
         "name": "gpt-6-luna",
         "thinkingLevels": [
@@ -4416,6 +4518,32 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "gpt-6.2-astra",
+        "name": "gpt-6.2-astra",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "name": "gpt-6.2-sol",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "gpt-daybreak-blue-latest",
         "name": "gpt-daybreak-blue-latest",
         "thinkingLevels": [
@@ -4442,32 +4570,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "o1",
-        "name": "o1",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "o1-pro",
-        "name": "o1-pro",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "o3",
         "name": "o3",
         "thinkingLevels": [
@@ -4481,34 +4583,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "o3-mini",
-        "name": "o3-mini",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "o3-pro",
         "name": "o3-pro",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "o4-mini",
-        "name": "o4-mini",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -4586,8 +4662,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "thinkingLevels": [
           "off",
           "low",
-          "medium",
           "high",
+          "xhigh",
           "max"
         ],
         "supportsImages": true,
@@ -4599,8 +4675,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "thinkingLevels": [
           "off",
           "low",
-          "medium",
           "high",
+          "xhigh",
           "max"
         ],
         "supportsImages": true,
@@ -4613,6 +4689,18 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "off",
           "high",
           "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "meta-models/muse-spark-open",
+        "name": "meta-models/muse-spark-open",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -4634,10 +4722,10 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "name": "moonshotai/Kimi-K3.1-Pro",
         "thinkingLevels": [
           "off",
-          "minimal",
           "low",
           "medium",
-          "high"
+          "high",
+          "max"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -4653,10 +4741,34 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B",
+        "name": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "openai/gpt-oss-120b",
         "name": "openai/gpt-oss-120b",
         "thinkingLevels": [
           "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "reflection/Beam-1.0",
+        "name": "reflection/Beam-1.0",
+        "thinkingLevels": [
           "minimal",
           "low",
           "medium",
@@ -4817,6 +4929,20 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "claude-fable-5-2",
+        "name": "claude-fable-5-2",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "claude-haiku-4-5",
         "name": "claude-haiku-4-5",
         "thinkingLevels": [
@@ -4920,7 +5046,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "claude-opus-5-5",
         "name": "claude-opus-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -4977,7 +5102,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "claude-sonnet-5-5",
         "name": "claude-sonnet-5-5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -5151,6 +5275,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "workers-ai/@cf/qwen/qwen3.8-27b",
         "name": "workers-ai/@cf/qwen/qwen3.8-27b",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "workers-ai/@cf/thinkingmachines/inkling-2-small",
+        "name": "workers-ai/@cf/thinkingmachines/inkling-2-small",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -5483,6 +5620,32 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "gpt-6.2-astra",
+        "name": "gpt-6.2-astra",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "name": "gpt-6.2-sol",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "o3",
         "name": "o3",
         "thinkingLevels": [
@@ -5699,6 +5862,20 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "@cf/thinkingmachines/inkling-2-small",
+        "name": "@cf/thinkingmachines/inkling-2-small",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "@cf/zai-org/glm-4.7-flash",
         "name": "@cf/zai-org/glm-4.7-flash",
         "thinkingLevels": [
@@ -5796,6 +5973,16 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "accounts/fireworks/models/hy4-flash",
+        "name": "accounts/fireworks/models/hy4-flash",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "accounts/fireworks/models/minimax-m3",
         "name": "accounts/fireworks/models/minimax-m3",
         "thinkingLevels": [
@@ -5856,8 +6043,43 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "accounts/fireworks/models/qwen4-max",
+        "name": "accounts/fireworks/models/qwen4-max",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "accounts/fireworks/models/ultramarine-1-flash-us",
+        "name": "accounts/fireworks/models/ultramarine-1-flash-us",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "accounts/fireworks/routers/deepseek-flash-latest",
         "name": "accounts/fireworks/routers/deepseek-flash-latest",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex",
+        "name": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-flex",
         "thinkingLevels": [
           "off",
           "low",
@@ -5892,8 +6114,32 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
+        "name": "accounts/fireworks/routers/deepseek-v4p1-flash-1017-us",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "accounts/fireworks/routers/deepseek-v4p1-flash-spot",
         "name": "accounts/fireworks/routers/deepseek-v4p1-flash-spot",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "accounts/fireworks/routers/deepseek-v4p1-flash-us",
+        "name": "accounts/fireworks/routers/deepseek-v4p1-flash-us",
         "thinkingLevels": [
           "off",
           "low",
@@ -6019,6 +6265,17 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "accounts/fireworks/routers/glm-5p3-us",
+        "name": "accounts/fireworks/routers/glm-5p3-us",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
         "id": "accounts/fireworks/routers/glm-fast-latest",
         "name": "accounts/fireworks/routers/glm-fast-latest",
         "thinkingLevels": [
@@ -6063,8 +6320,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "accounts/fireworks/routers/kimi-k3-spot",
-        "name": "accounts/fireworks/routers/kimi-k3-spot",
+        "id": "accounts/fireworks/routers/kimi-k3-us",
+        "name": "accounts/fireworks/routers/kimi-k3-us",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "accounts/fireworks/routers/kimi-k3p1-pro-us",
+        "name": "accounts/fireworks/routers/kimi-k3p1-pro-us",
         "thinkingLevels": [
           "low",
           "high",
@@ -6116,6 +6384,20 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "claude-fable-5.2",
+        "name": "claude-fable-5.2",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "claude-haiku-4.5",
         "name": "claude-haiku-4.5",
         "thinkingLevels": [
@@ -6146,21 +6428,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "claude-opus-4.8",
         "name": "claude-opus-4.8",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "claude-opus-5",
-        "name": "claude-opus-5",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -6219,7 +6486,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "claude-sonnet-5.5",
         "name": "claude-sonnet-5.5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -6234,8 +6500,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "gemini-3.8-flash",
         "name": "gemini-3.8-flash",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
           "medium",
           "high"
@@ -6247,8 +6511,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "gemini-4-argon",
         "name": "gemini-4-argon",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
           "medium",
           "high"
@@ -6257,14 +6519,47 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "kimi-k3",
-        "name": "kimi-k3",
+        "id": "gemini-4-carbon",
+        "name": "gemini-4-carbon",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
           "medium",
           "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-hydrogen",
+        "name": "gemini-4-hydrogen",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-neon",
+        "name": "gemini-4-neon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "kimi-k3",
+        "name": "kimi-k3",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -6312,20 +6607,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "gpt-5.6-sol",
         "name": "gpt-5.6-sol",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-5.6-terra",
-        "name": "gpt-5.6-terra",
         "thinkingLevels": [
           "minimal",
           "low",
@@ -6406,6 +6687,32 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "gpt-6.2-astra",
+        "name": "gpt-6.2-astra",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "name": "gpt-6.2-sol",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "grok-4.5",
         "name": "grok-4.5",
         "thinkingLevels": [
@@ -6450,6 +6757,32 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         ],
         "supportsImages": true,
         "supportsFastMode": false
+      },
+      {
+        "id": "mai-code-2",
+        "name": "mai-code-2",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "mai-code-2-flash",
+        "name": "mai-code-2-flash",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
       }
     ]
   },
@@ -6481,19 +6814,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "deep-research-preview-04-2026",
         "name": "deep-research-preview-04-2026",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gemini-2.5-computer-use-preview-10-2025",
-        "name": "gemini-2.5-computer-use-preview-10-2025",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -6558,18 +6878,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "gemini-3.1-flash-lite",
         "name": "gemini-3.1-flash-lite",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gemini-3.1-flash-lite-preview",
-        "name": "gemini-3.1-flash-lite-preview",
         "thinkingLevels": [
           "minimal",
           "low",
@@ -6666,6 +6974,41 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "medium",
           "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-carbon",
+        "name": "gemini-4-carbon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-hydrogen",
+        "name": "gemini-4-hydrogen",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-neon",
+        "name": "gemini-4-neon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -6904,6 +7247,53 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         ],
         "supportsImages": true,
         "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-carbon",
+        "name": "gemini-4-carbon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-hydrogen",
+        "name": "gemini-4-hydrogen",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-neon",
+        "name": "gemini-4-neon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-robotics-er-2-preview",
+        "name": "gemini-robotics-er-2-preview",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
       }
     ]
   },
@@ -6912,31 +7302,13 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "label": "Groq",
     "authType": "apiKey",
     "baseUrl": "https://api.groq.com/openai/v1",
-    "defaultModel": "llama-3.1-8b-instant",
+    "defaultModel": "openai/gpt-oss-120b",
     "keyHint": localized($r('app.string.agent_use_a_groq_api_key_account_permissions_and_quotas_94')),
     "baseUrlRequired": false,
     "baseUrlHint": localized($r('app.string.agent_optionally_enter_a_complete_https_url_for_a_proxy_57')),
     "configFields": [],
     "validationSupported": true,
     "models": [
-      {
-        "id": "llama-3.1-8b-instant",
-        "name": "llama-3.1-8b-instant",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "llama-3.3-70b-versatile",
-        "name": "llama-3.3-70b-versatile",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
       {
         "id": "openai/gpt-oss-120b",
         "name": "openai/gpt-oss-120b",
@@ -6971,16 +7343,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "qwen/qwen3.6-27b",
-        "name": "qwen/qwen3.6-27b",
-        "thinkingLevels": [
-          "off",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "qwen/qwen3.8-27b",
         "name": "qwen/qwen3.8-27b",
         "thinkingLevels": [
@@ -7006,6 +7368,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "configFields": [],
     "validationSupported": false,
     "models": [
+      {
+        "id": "CohereLabs/command-a-plus-05-2026-bf16",
+        "name": "CohereLabs/command-a-plus-05-2026-bf16",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
       {
         "id": "deepseek-ai/DeepSeek-R1",
         "name": "deepseek-ai/DeepSeek-R1",
@@ -7208,8 +7583,98 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "ibm-granite/granite-4.2-8b",
+        "name": "ibm-granite/granite-4.2-8b",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "inclusionAI/Ling-3.0-flash",
+        "name": "inclusionAI/Ling-3.0-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "inclusionAI/Ling-3.0-flash-Fin",
+        "name": "inclusionAI/Ling-3.0-flash-Fin",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "inclusionAI/Ling-3.0-flash-VL",
+        "name": "inclusionAI/Ling-3.0-flash-VL",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "inclusionAI/Ling-3.1-flash",
+        "name": "inclusionAI/Ling-3.1-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "meta-llama/Llama-3.1-70B-Instruct",
+        "name": "meta-llama/Llama-3.1-70B-Instruct",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
         "id": "meta-llama/Llama-3.1-8B-Instruct",
         "name": "meta-llama/Llama-3.1-8B-Instruct",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "meta-llama/Llama-3.2-1B-Instruct",
+        "name": "meta-llama/Llama-3.2-1B-Instruct",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "meta-llama/Llama-3.2-3B-Instruct",
+        "name": "meta-llama/Llama-3.2-3B-Instruct",
         "thinkingLevels": [
           "off"
         ],
@@ -7226,16 +7691,45 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "MiniMaxAI/MiniMax-M1-80k",
-        "name": "MiniMaxAI/MiniMax-M1-80k",
+        "id": "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
+        "name": "meta-llama/Llama-4-Maverick-17B-128E-Instruct",
         "thinkingLevels": [
-          "off",
-          "minimal",
+          "off"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "meta-llama/Llama-4-Scout-17B-16E-Instruct",
+        "name": "meta-llama/Llama-4-Scout-17B-16E-Instruct",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "meta-models/Muse-Glimmer-30B",
+        "name": "meta-models/Muse-Glimmer-30B",
+        "thinkingLevels": [
           "low",
           "medium",
-          "high"
+          "high",
+          "xhigh"
         ],
-        "supportsImages": false,
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "meta-models/Muse-Spark-Open-816B-A42B",
+        "name": "meta-models/Muse-Spark-Open-816B-A42B",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
         "supportsFastMode": false
       },
       {
@@ -7312,6 +7806,17 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high",
           "xhigh",
           "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "mistralai/Mistral-Large-4-1T-A52B",
+        "name": "mistralai/Mistral-Large-4-1T-A52B",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -7398,6 +7903,100 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "moonshotai/Kimi-K3.1-Pro",
+        "name": "moonshotai/Kimi-K3.1-Pro",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "NousResearch/Hermes-3-Llama-3.1-70B",
+        "name": "NousResearch/Hermes-3-Llama-3.1-70B",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16",
+        "name": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8",
+        "name": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-FP8",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "medium"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16",
+        "name": "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B-BF16",
+        "thinkingLevels": [
+          "off",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+        "name": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
+        "name": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4",
+        "name": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "openai/gpt-oss-120b",
         "name": "openai/gpt-oss-120b",
         "thinkingLevels": [
@@ -7420,23 +8019,21 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "Qwen/Qwen2.5-Coder-32B-Instruct",
-        "name": "Qwen/Qwen2.5-Coder-32B-Instruct",
+        "id": "openai/gpt-oss-safeguard-20b",
+        "name": "openai/gpt-oss-safeguard-20b",
         "thinkingLevels": [
-          "off"
+          "low",
+          "medium",
+          "high"
         ],
         "supportsImages": false,
         "supportsFastMode": false
       },
       {
-        "id": "Qwen/Qwen3-235B-A22B",
-        "name": "Qwen/Qwen3-235B-A22B",
+        "id": "Qwen/Qwen2.5-Coder-32B-Instruct",
+        "name": "Qwen/Qwen2.5-Coder-32B-Instruct",
         "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
+          "off"
         ],
         "supportsImages": false,
         "supportsFastMode": false
@@ -7472,6 +8069,15 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "medium",
           "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+        "name": "Qwen/Qwen3-30B-A3B-Instruct-2507",
+        "thinkingLevels": [
+          "off"
         ],
         "supportsImages": false,
         "supportsFastMode": false
@@ -7542,17 +8148,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "name": "Qwen/Qwen3-VL-235B-A22B-Instruct",
         "thinkingLevels": [
           "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "Qwen/Qwen3-VL-235B-A22B-Thinking",
-        "name": "Qwen/Qwen3-VL-235B-A22B-Thinking",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -7679,6 +8274,41 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "Qwen/Qwen3.8-Flash-Next",
+        "name": "Qwen/Qwen3.8-Flash-Next",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "Qwen/Qwen3.8-Flash-Next-FP8",
+        "name": "Qwen/Qwen3.8-Flash-Next-FP8",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "reflection/Beam-1.0-501B-A23B",
+        "name": "reflection/Beam-1.0-501B-A23B",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
         "id": "stepfun-ai/Step-3.5-Flash",
         "name": "stepfun-ai/Step-3.5-Flash",
         "thinkingLevels": [
@@ -7714,6 +8344,26 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "tencent/Hy4",
+        "name": "tencent/Hy4",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "tencent/Hy4-flash",
+        "name": "tencent/Hy4-flash",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "tencent/Hy4-preview",
         "name": "tencent/Hy4-preview",
         "thinkingLevels": [
@@ -7730,6 +8380,34 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "medium",
           "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "thinkingmachines/Inkling-2-Mini",
+        "name": "thinkingmachines/Inkling-2-Mini",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "thinkingmachines/Inkling-2-Small",
+        "name": "thinkingmachines/Inkling-2-Small",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "max"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -7774,6 +8452,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "zai-org/GLM-4.5",
+        "name": "zai-org/GLM-4.5",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
         "id": "zai-org/GLM-4.5-Air",
         "name": "zai-org/GLM-4.5-Air",
         "thinkingLevels": [
@@ -7810,6 +8501,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high"
         ],
         "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "zai-org/GLM-4.6V",
+        "name": "zai-org/GLM-4.6V",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
         "supportsFastMode": false
       },
       {
@@ -8019,34 +8723,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high",
           "max"
         ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "devstral-2512",
-        "name": "devstral-2512",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "devstral-latest",
-        "name": "devstral-latest",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "devstral-medium-latest",
-        "name": "devstral-medium-latest",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
+        "supportsImages": true,
         "supportsFastMode": false
       },
       {
@@ -8058,25 +8735,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "max"
         ],
         "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "labs-devstral-small-2512",
-        "name": "labs-devstral-small-2512",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "labs-leanstral-1-5-1",
-        "name": "labs-leanstral-1-5-1",
-        "thinkingLevels": [
-          "off",
-          "high"
-        ],
-        "supportsImages": true,
         "supportsFastMode": false
       },
       {
@@ -8092,6 +8750,15 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "ministral-14b-2512",
         "name": "ministral-14b-2512",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "ministral-14b-latest",
+        "name": "ministral-14b-latest",
         "thinkingLevels": [
           "off"
         ],
@@ -8155,39 +8822,12 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "mistral-large-4-0-8",
-        "name": "mistral-large-4-0-8",
+        "id": "mistral-large-latest",
+        "name": "mistral-large-latest",
         "thinkingLevels": [
           "low",
           "medium",
           "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "mistral-large-latest",
-        "name": "mistral-large-latest",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "mistral-medium-2505",
-        "name": "mistral-medium-2505",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "mistral-medium-2508",
-        "name": "mistral-medium-2508",
-        "thinkingLevels": [
-          "off"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -8203,30 +8843,11 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "mistral-medium-3.5",
-        "name": "mistral-medium-3.5",
-        "thinkingLevels": [
-          "off",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "mistral-medium-latest",
         "name": "mistral-medium-latest",
         "thinkingLevels": [
           "off",
           "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "mistral-small-2506",
-        "name": "mistral-small-2506",
-        "thinkingLevels": [
-          "off"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -8247,24 +8868,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "thinkingLevels": [
           "off",
           "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "open-mistral-nemo",
-        "name": "open-mistral-nemo",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "pixtral-12b",
-        "name": "pixtral-12b",
-        "thinkingLevels": [
-          "off"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -8419,30 +9022,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "validationSupported": false,
     "models": [
       {
-        "id": "deepseek-ai/deepseek-v4.1-flash",
-        "name": "deepseek-ai/deepseek-v4.1-flash",
-        "thinkingLevels": [
-          "off",
-          "high",
-          "max"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "google/diffusiongemma-26b-a4b-it",
-        "name": "google/diffusiongemma-26b-a4b-it",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "google/gemma-3-12b-it",
         "name": "google/gemma-3-12b-it",
         "thinkingLevels": [
@@ -8461,52 +9040,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "meta/llama-3.2-90b-vision-instruct",
-        "name": "meta/llama-3.2-90b-vision-instruct",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "meta/muse-glimmer-30b",
-        "name": "meta/muse-glimmer-30b",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "minimaxai/minimax-m3.1-flash",
         "name": "minimaxai/minimax-m3.1-flash",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "mistralai/mistral-7b-instruct-v0.3",
-        "name": "mistralai/mistral-7b-instruct-v0.3",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "moonshotai/kimi-k2.6",
-        "name": "moonshotai/kimi-k2.6",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -8528,28 +9063,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high"
         ],
         "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "nvidia/llama-3.1-nemotron-70b-instruct",
-        "name": "nvidia/llama-3.1-nemotron-70b-instruct",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "nvidia/llama-3.1-nemotron-ultra-253b-v1",
-        "name": "nvidia/llama-3.1-nemotron-ultra-253b-v1",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
         "supportsFastMode": false
       },
       {
@@ -8605,19 +9118,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "openai/gpt-oss-20b",
-        "name": "openai/gpt-oss-20b",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "poolside/laguna-xs-2.1",
         "name": "poolside/laguna-xs-2.1",
         "thinkingLevels": [
@@ -8663,7 +9163,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "label": "OpenAI",
     "authType": "apiKey",
     "baseUrl": "https://api.openai.com/v1",
-    "defaultModel": "gpt-6.1-sol",
+    "defaultModel": "gpt-6.2-sol",
     "keyHint": localized($r('app.string.agent_use_an_openai_api_key_account_permissions_and_quotas_100')),
     "baseUrlRequired": false,
     "baseUrlHint": localized($r('app.string.agent_optionally_enter_a_complete_https_url_for_a_proxy_57')),
@@ -8679,24 +9179,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "medium",
           "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-4",
-        "name": "gpt-4",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-4-turbo",
-        "name": "gpt-4-turbo",
-        "thinkingLevels": [
-          "off"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -8720,26 +9202,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "gpt-4.1-nano",
-        "name": "gpt-4.1-nano",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "gpt-4o",
         "name": "gpt-4o",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-4o-2024-05-13",
-        "name": "gpt-4o-2024-05-13",
         "thinkingLevels": [
           "off"
         ],
@@ -8781,15 +9245,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "medium",
           "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-5-chat-latest",
-        "name": "gpt-5-chat-latest",
-        "thinkingLevels": [
-          "off"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -8868,18 +9323,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "name": "gpt-5.3-codex",
         "thinkingLevels": [
           "off",
-          "low",
-          "medium",
-          "high",
-          "xhigh"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gpt-5.3-codex-spark",
-        "name": "gpt-5.3-codex-spark",
-        "thinkingLevels": [
           "low",
           "medium",
           "high",
@@ -9031,6 +9474,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": true
       },
       {
+        "id": "gpt-6-cyber",
+        "name": "gpt-6-cyber",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "gpt-6-luna",
         "name": "gpt-6-luna",
         "thinkingLevels": [
@@ -9086,6 +9542,32 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "gpt-6.2-astra",
+        "name": "gpt-6.2-astra",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "name": "gpt-6.2-sol",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "gpt-daybreak-blue-latest",
         "name": "gpt-daybreak-blue-latest",
         "thinkingLevels": [
@@ -9114,28 +9596,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "o1",
-        "name": "o1",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "o1-pro",
-        "name": "o1-pro",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "o3",
         "name": "o3",
         "thinkingLevels": [
@@ -9147,30 +9607,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "o3-mini",
-        "name": "o3-mini",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "o3-pro",
         "name": "o3-pro",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "o4-mini",
-        "name": "o4-mini",
         "thinkingLevels": [
           "low",
           "medium",
@@ -9261,6 +9699,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "qwen4-max",
+        "name": "qwen4-max",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "gemini-4-argon",
         "name": "gemini-4-argon",
         "thinkingLevels": [
@@ -9307,16 +9758,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "glm-5.2",
-        "name": "glm-5.2",
-        "thinkingLevels": [
-          "high",
-          "max"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "glm-5.3",
         "name": "glm-5.3",
         "thinkingLevels": [
@@ -9339,6 +9780,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "hungerg-free",
+        "name": "hungerg-free",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "hy3",
         "name": "hy3",
         "thinkingLevels": [
@@ -9352,6 +9806,16 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "hy4",
         "name": "hy4",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "hy4-flash-free",
+        "name": "hy4-flash-free",
         "thinkingLevels": [
           "off",
           "high"
@@ -9416,21 +9880,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "longcat-2.0",
-        "name": "longcat-2.0",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "longcat-2.5-free",
-        "name": "longcat-2.5-free",
+        "id": "longcat-2.5",
+        "name": "longcat-2.5",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -9439,32 +9890,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high"
         ],
         "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "mimo-v2.5",
-        "name": "mimo-v2.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "mimo-v2.5-pro",
-        "name": "mimo-v2.5-pro",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
         "supportsFastMode": false
       },
       {
@@ -9848,29 +10273,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "gemini-3-flash",
-        "name": "gemini-3-flash",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "gemini-3.1-pro",
-        "name": "gemini-3.1-pro",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "gemini-3.5-flash",
         "name": "gemini-3.5-flash",
         "thinkingLevels": [
@@ -9935,6 +10337,41 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "medium",
           "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-carbon",
+        "name": "gemini-4-carbon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-hydrogen",
+        "name": "gemini-4-hydrogen",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gemini-4-neon",
+        "name": "gemini-4-neon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -10011,42 +10448,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "glm-5",
-        "name": "glm-5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "glm-5.1",
-        "name": "glm-5.1",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "glm-5.2",
-        "name": "glm-5.2",
-        "thinkingLevels": [
-          "high",
-          "max"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "glm-5.3",
         "name": "glm-5.3",
         "thinkingLevels": [
@@ -10069,12 +10470,11 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "glm-5.3-flash-free",
-        "name": "glm-5.3-flash-free",
+        "id": "hy4-flash-free",
+        "name": "hy4-flash-free",
         "thinkingLevels": [
-          "low",
-          "high",
-          "max"
+          "off",
+          "high"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -10090,46 +10490,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high"
         ],
         "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "inkling-2-small-free",
-        "name": "inkling-2-small-free",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high",
-          "max"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "kimi-k2.5",
-        "name": "kimi-k2.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "kimi-k2.6",
-        "name": "kimi-k2.6",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
         "supportsFastMode": false
       },
       {
@@ -10157,14 +10517,12 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "longcat-2.5-free",
-        "name": "longcat-2.5-free",
+        "id": "kimi-k3.1-pro",
+        "name": "kimi-k3.1-pro",
         "thinkingLevels": [
-          "off",
-          "minimal",
           "low",
-          "medium",
-          "high"
+          "high",
+          "max"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -10222,19 +10580,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "minimax-m3.1-flash-free",
-        "name": "minimax-m3.1-flash-free",
-        "thinkingLevels": [
-          "low",
-          "medium",
-          "high",
-          "xhigh",
-          "max"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "mistral-large-4",
         "name": "mistral-large-4",
         "thinkingLevels": [
@@ -10280,6 +10625,20 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "xhigh"
         ],
         "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "tidepool-alpha-free",
+        "name": "tidepool-alpha-free",
+        "thinkingLevels": [
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": false,
         "supportsFastMode": false
       },
       {
@@ -10551,6 +10910,32 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "gpt-6.1-sol",
         "name": "gpt-6.1-sol",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gpt-6.2-astra",
+        "name": "gpt-6.2-astra",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "gpt-6.2-sol",
+        "name": "gpt-6.2-sol",
         "thinkingLevels": [
           "low",
           "medium",
@@ -10981,7 +11366,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "thinkingLevels": [
           "low",
           "medium",
-          "high"
+          "high",
+          "xhigh"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -11453,29 +11839,24 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "bytedance-seed/seed-1.6",
-        "name": "bytedance-seed/seed-1.6",
+        "id": "baidu/ernie-5.5-flash-preview:free",
+        "name": "baidu/ernie-5.5-flash-preview:free",
         "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
           "high"
         ],
-        "supportsImages": true,
+        "supportsImages": false,
         "supportsFastMode": false
       },
       {
-        "id": "bytedance-seed/seed-1.6-flash",
-        "name": "bytedance-seed/seed-1.6-flash",
+        "id": "baidu/ernie-light-dt-1.0-intl",
+        "name": "baidu/ernie-light-dt-1.0-intl",
         "thinkingLevels": [
           "off",
-          "minimal",
           "low",
-          "medium",
-          "high"
+          "high",
+          "max"
         ],
-        "supportsImages": true,
+        "supportsImages": false,
         "supportsFastMode": false
       },
       {
@@ -11484,18 +11865,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "thinkingLevels": [
           "off",
           "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "bytedance-seed/seed-2.0-code",
-        "name": "bytedance-seed/seed-2.0-code",
-        "thinkingLevels": [
-          "off",
           "low",
           "medium",
           "high"
@@ -11574,19 +11943,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "name": "cohere/command-r7b-12-2024",
         "thinkingLevels": [
           "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "cohere/north-mini-code:free",
-        "name": "cohere/north-mini-code:free",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
         ],
         "supportsImages": false,
         "supportsFastMode": false
@@ -11787,19 +12143,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "high",
           "max"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "dots-studio/dots-3-note-preview:free",
-        "name": "dots-studio/dots-3-note-preview:free",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -12128,6 +12471,76 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "google/gemini-4-carbon",
+        "name": "google/gemini-4-carbon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "google/gemini-4-carbon:batch",
+        "name": "google/gemini-4-carbon:batch",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "google/gemini-4-hydrogen",
+        "name": "google/gemini-4-hydrogen",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "google/gemini-4-hydrogen:batch",
+        "name": "google/gemini-4-hydrogen:batch",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "google/gemini-4-neon",
+        "name": "google/gemini-4-neon",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "google/gemini-4-neon:batch",
+        "name": "google/gemini-4-neon:batch",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "google/gemini-nano-banana-2.1",
         "name": "google/gemini-nano-banana-2.1",
         "thinkingLevels": [
@@ -12272,21 +12685,23 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "liquid/lfm-2.5-2.6b",
-        "name": "liquid/lfm-2.5-2.6b",
+        "id": "inclusionai/ling-3.2-flash:free",
+        "name": "inclusionai/ling-3.2-flash:free",
         "thinkingLevels": [
+          "off",
           "minimal",
           "low",
           "medium",
           "high"
         ],
-        "supportsImages": false,
+        "supportsImages": true,
         "supportsFastMode": false
       },
       {
-        "id": "liquid/lfm-2.5-2.6b:free",
-        "name": "liquid/lfm-2.5-2.6b:free",
+        "id": "kt/midm-k-3.0-pro",
+        "name": "kt/midm-k-3.0-pro",
         "thinkingLevels": [
+          "off",
           "minimal",
           "low",
           "medium",
@@ -12332,14 +12747,10 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "meituan/longcat-2.0",
-        "name": "meituan/longcat-2.0",
+        "id": "meta-llama/llama-3.1-70b-instruct",
+        "name": "meta-llama/llama-3.1-70b-instruct",
         "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
+          "off"
         ],
         "supportsImages": false,
         "supportsFastMode": false
@@ -12657,15 +13068,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "mistralai/mistral-medium-3",
-        "name": "mistralai/mistral-medium-3",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "mistralai/mistral-medium-3-5",
         "name": "mistralai/mistral-medium-3-5",
         "thinkingLevels": [
@@ -12681,15 +13083,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "thinkingLevels": [
           "off",
           "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "mistralai/mistral-medium-3.1",
-        "name": "mistralai/mistral-medium-3.1",
-        "thinkingLevels": [
-          "off"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -12754,36 +13147,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "name": "mistralai/voxtral-small-24b-2507",
         "thinkingLevels": [
           "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "moonshotai/kimi-k2",
-        "name": "moonshotai/kimi-k2",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "moonshotai/kimi-k2-0905",
-        "name": "moonshotai/kimi-k2-0905",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "moonshotai/kimi-k2-thinking",
-        "name": "moonshotai/kimi-k2-thinking",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high"
         ],
         "supportsImages": false,
         "supportsFastMode": false
@@ -12860,6 +13223,31 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "max"
         ],
         "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "moonshotai/kimi-k3.1-pro:batch",
+        "name": "moonshotai/kimi-k3.1-pro:batch",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "motif-technologies/motif-3",
+        "name": "motif-technologies/motif-3",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
         "supportsFastMode": false
       },
       {
@@ -13973,6 +14361,110 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "openai/gpt-6.2-astra",
+        "name": "openai/gpt-6.2-astra",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-astra-pro",
+        "name": "openai/gpt-6.2-astra-pro",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-astra-pro:batch",
+        "name": "openai/gpt-6.2-astra-pro:batch",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-astra:batch",
+        "name": "openai/gpt-6.2-astra:batch",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-sol",
+        "name": "openai/gpt-6.2-sol",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-sol-pro",
+        "name": "openai/gpt-6.2-sol-pro",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-sol-pro:batch",
+        "name": "openai/gpt-6.2-sol-pro:batch",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-sol:batch",
+        "name": "openai/gpt-6.2-sol:batch",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "openai/gpt-audio",
         "name": "openai/gpt-audio",
         "thinkingLevels": [
@@ -14209,6 +14701,21 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "particle-ai/particle-1:free",
+        "name": "particle-ai/particle-1:free",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "perceptron/perceptron-mk1.5",
         "name": "perceptron/perceptron-mk1.5",
         "thinkingLevels": [
@@ -14248,15 +14755,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "qwen/qwen-2.5-72b-instruct",
         "name": "qwen/qwen-2.5-72b-instruct",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "qwen/qwen-2.5-7b-instruct",
-        "name": "qwen/qwen-2.5-7b-instruct",
         "thinkingLevels": [
           "off"
         ],
@@ -14400,18 +14898,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "name": "qwen/qwen3-vl-30b-a3b-instruct",
         "thinkingLevels": [
           "off"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "qwen/qwen3-vl-30b-a3b-thinking",
-        "name": "qwen/qwen3-vl-30b-a3b-thinking",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -14734,6 +15220,30 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "qwen/qwen4-max",
+        "name": "qwen/qwen4-max",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "radixark/daisyrose-27b",
+        "name": "radixark/daisyrose-27b",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "recursive/flint-v1.0:free",
         "name": "recursive/flint-v1.0:free",
         "thinkingLevels": [
@@ -14833,18 +15343,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "stepfun/step-3.5-flash",
-        "name": "stepfun/step-3.5-flash",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "stepfun/step-3.7-flash",
         "name": "stepfun/step-3.7-flash",
         "thinkingLevels": [
@@ -14878,22 +15376,24 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "tencent/hy3-preview",
-        "name": "tencent/hy3-preview",
-        "thinkingLevels": [
-          "off",
-          "low",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "tencent/hy4",
         "name": "tencent/hy4",
         "thinkingLevels": [
           "off",
           "low",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "tencent/hy4-flash",
+        "name": "tencent/hy4-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
           "high"
         ],
         "supportsImages": true,
@@ -14925,8 +15425,22 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "thinkingmachines/inkling-2-small:free",
-        "name": "thinkingmachines/inkling-2-small:free",
+        "id": "thinkingmachines/inkling-2-mini",
+        "name": "thinkingmachines/inkling-2-mini",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "thinkingmachines/inkling-2-small",
+        "name": "thinkingmachines/inkling-2-small",
         "thinkingLevels": [
           "minimal",
           "low",
@@ -14988,6 +15502,15 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "unbiased/pareto-26.10-preview",
+        "name": "unbiased/pareto-26.10-preview",
+        "thinkingLevels": [
+          "off"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "unbiased/pareto-26.9",
         "name": "unbiased/pareto-26.9",
         "thinkingLevels": [
@@ -14997,8 +15520,38 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "upstage/solar-mini-4-5",
+        "name": "upstage/solar-mini-4-5",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
         "id": "upstage/solar-mini4",
         "name": "upstage/solar-mini4",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh",
+          "max"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "upstage/solar-pro-4-contributor",
+        "name": "upstage/solar-pro-4-contributor",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -15123,46 +15676,21 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "x-ai/grok-build-0.1",
-        "name": "x-ai/grok-build-0.1",
-        "thinkingLevels": [
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "xiaomi/mimo-v2.5",
-        "name": "xiaomi/mimo-v2.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "xiaomi/mimo-v2.5-pro",
-        "name": "xiaomi/mimo-v2.5-pro",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "xiaomi/mimo-v2.6-flash",
         "name": "xiaomi/mimo-v2.6-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "xiaomi/mimo-v2.6-flash-mopd",
+        "name": "xiaomi/mimo-v2.6-flash-mopd",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -15197,19 +15725,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high"
         ],
         "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "xingchen-agi/xing4.0-29b-a4b:free",
-        "name": "xingchen-agi/xing4.0-29b-a4b:free",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
         "supportsFastMode": false
       },
       {
@@ -15460,7 +15975,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "id": "qwen-token-plan",
     "label": "Qwen Token Plan",
     "authType": "apiKey",
-    "baseUrl": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "baseUrl": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
     "defaultModel": "qwen3.7-plus",
     "keyHint": localized($r('app.string.agent_use_a_qwen_token_plan_api_key_account_permissions_104')),
     "baseUrlRequired": false,
@@ -15468,29 +15983,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "configFields": [],
     "validationSupported": false,
     "models": [
-      {
-        "id": "deepseek-v3.2",
-        "name": "deepseek-v3.2",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "deepseek-v4-flash",
-        "name": "deepseek-v4-flash",
-        "thinkingLevels": [
-          "high",
-          "max"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
       {
         "id": "deepseek-v4-flash-0731",
         "name": "deepseek-v4-flash-0731",
@@ -15711,6 +16203,29 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         ],
         "supportsImages": true,
         "supportsFastMode": false
+      },
+      {
+        "id": "qwen4-max",
+        "name": "qwen4-max",
+        "thinkingLevels": [
+          "off",
+          "low",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "qwen4-max-preview",
+        "name": "qwen4-max-preview",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
       }
     ]
   },
@@ -15718,7 +16233,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "id": "qwen-token-plan-individual",
     "label": "Qwen Token Plan Individual",
     "authType": "apiKey",
-    "baseUrl": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "baseUrl": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
     "defaultModel": "qwen3.7-plus",
     "keyHint": localized($r('app.string.agent_use_a_qwen_token_plan_individual_api_key_account_105')),
     "baseUrlRequired": false,
@@ -15754,6 +16269,28 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "max"
         ],
         "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "deepseek-v4.1-flash",
+        "name": "deepseek-v4.1-flash",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "deepseek-v4.1-flash-1017",
+        "name": "deepseek-v4.1-flash-1017",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
         "supportsFastMode": false
       },
       {
@@ -15837,6 +16374,17 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         ],
         "supportsImages": true,
         "supportsFastMode": false
+      },
+      {
+        "id": "qwen4-max-preview",
+        "name": "qwen4-max-preview",
+        "thinkingLevels": [
+          "low",
+          "medium",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
       }
     ]
   },
@@ -15866,7 +16414,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
     "label": "Together",
     "authType": "apiKey",
     "baseUrl": "https://api.together.ai/v1",
-    "defaultModel": "MiniMaxAI/MiniMax-M3",
+    "defaultModel": "MiniMaxAI/MiniMax-M3.1-Flash",
     "keyHint": localized($r('app.string.agent_use_a_together_api_key_account_permissions_and_quotas_108')),
     "baseUrlRequired": false,
     "baseUrlHint": localized($r('app.string.agent_optionally_enter_a_complete_https_url_for_a_proxy_57')),
@@ -15894,6 +16442,46 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "name": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
+        "name": "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "elorian-labs/glimpse-1.0",
+        "name": "elorian-labs/glimpse-1.0",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "meta-models/Muse-Glimmer-30B",
+        "name": "meta-models/Muse-Glimmer-30B",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "meta-models/Muse-Spark-Open-816B-A42B",
         "name": "meta-models/Muse-Spark-Open-816B-A42B",
         "thinkingLevels": [
@@ -15904,8 +16492,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "MiniMaxAI/MiniMax-M3",
-        "name": "MiniMaxAI/MiniMax-M3",
+        "id": "MiniMaxAI/MiniMax-M3.1-Flash",
+        "name": "MiniMaxAI/MiniMax-M3.1-Flash",
         "thinkingLevels": [
           "off",
           "high"
@@ -15955,6 +16543,16 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "Prism-ML/Ternary-Bonsai-27B",
+        "name": "Prism-ML/Ternary-Bonsai-27B",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "Qwen/Qwen3.5-9B",
         "name": "Qwen/Qwen3.5-9B",
         "thinkingLevels": [
@@ -15985,6 +16583,36 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "Qwen/Qwen3.7-Plus",
+        "name": "Qwen/Qwen3.7-Plus",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "Qwen/Qwen3.8-Flash",
+        "name": "Qwen/Qwen3.8-Flash",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "Qwen/Qwen4-Max",
+        "name": "Qwen/Qwen4-Max",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "reflection/Beam-1.0-501B-A23B",
         "name": "reflection/Beam-1.0-501B-A23B",
         "thinkingLevels": [
@@ -15995,8 +16623,28 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "thinkingmachines/Inkling",
-        "name": "thinkingmachines/Inkling",
+        "id": "ricursive-ai/Ripple-65B-Preview",
+        "name": "ricursive-ai/Ripple-65B-Preview",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "tencent/Hy4",
+        "name": "tencent/Hy4",
+        "thinkingLevels": [
+          "off",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "thinkingmachines/Inkling-2-Small",
+        "name": "thinkingmachines/Inkling-2-Small",
         "thinkingLevels": [
           "off",
           "high"
@@ -16062,15 +16710,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "alibaba/qwen-3-235b",
-        "name": "alibaba/qwen-3-235b",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "alibaba/qwen-3-30b",
         "name": "alibaba/qwen-3-30b",
         "thinkingLevels": [
@@ -16097,15 +16736,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "alibaba/qwen3-coder",
-        "name": "alibaba/qwen3-coder",
-        "thinkingLevels": [
-          "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "alibaba/qwen3-coder-30b-a3b",
         "name": "alibaba/qwen3-coder-30b-a3b",
         "thinkingLevels": [
@@ -16124,36 +16754,10 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "alibaba/qwen3-max-thinking",
-        "name": "alibaba/qwen3-max-thinking",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "alibaba/qwen3-next-80b-a3b-instruct",
         "name": "alibaba/qwen3-next-80b-a3b-instruct",
         "thinkingLevels": [
           "off"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "alibaba/qwen3-next-80b-a3b-thinking",
-        "name": "alibaba/qwen3-next-80b-a3b-thinking",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
         ],
         "supportsImages": false,
         "supportsFastMode": false
@@ -16196,6 +16800,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "alibaba/qwen3.6-27b",
         "name": "alibaba/qwen3.6-27b",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "alibaba/qwen3.6-35b-a3b",
+        "name": "alibaba/qwen3.6-35b-a3b",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -16339,6 +16956,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "alibaba/qwen3.8-omni-flash",
         "name": "alibaba/qwen3.8-omni-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "alibaba/qwen4-max",
+        "name": "alibaba/qwen4-max",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -16721,7 +17351,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "anthropic/claude-opus-5.5",
         "name": "anthropic/claude-opus-5.5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -16736,7 +17365,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "anthropic/claude-opus-5.5-batch",
         "name": "anthropic/claude-opus-5.5-batch",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -16751,7 +17379,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "anthropic/claude-opus-5.5-fast",
         "name": "anthropic/claude-opus-5.5-fast",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -16765,19 +17392,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "anthropic/claude-sonnet-4.5",
         "name": "anthropic/claude-sonnet-4.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "anthropic/claude-sonnet-4.5-batch",
-        "name": "anthropic/claude-sonnet-4.5-batch",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -16850,7 +17464,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "anthropic/claude-sonnet-5.5",
         "name": "anthropic/claude-sonnet-5.5",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
@@ -16865,39 +17478,12 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "id": "anthropic/claude-sonnet-5.5-batch",
         "name": "anthropic/claude-sonnet-5.5-batch",
         "thinkingLevels": [
-          "off",
           "minimal",
           "low",
           "medium",
           "high",
           "xhigh",
           "max"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "bytedance/seed-1.6",
-        "name": "bytedance/seed-1.6",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "bytedance/seed-1.8",
-        "name": "bytedance/seed-1.8",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
         ],
         "supportsImages": true,
         "supportsFastMode": false
@@ -17385,6 +17971,58 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "google/gemini-4-carbon",
+        "name": "google/gemini-4-carbon",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "google/gemini-4-hydrogen",
+        "name": "google/gemini-4-hydrogen",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "google/gemini-4-neon",
+        "name": "google/gemini-4-neon",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "google/gemini-4-neon-fast",
+        "name": "google/gemini-4-neon-fast",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "google/gemma-4-26b-a4b-it",
         "name": "google/gemma-4-26b-a4b-it",
         "thinkingLevels": [
@@ -17424,32 +18062,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "inception/mercury-2",
-        "name": "inception/mercury-2",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "inception/mercury-2.5",
-        "name": "inception/mercury-2.5",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "inception/mercury-3",
         "name": "inception/mercury-3",
         "thinkingLevels": [
@@ -17458,15 +18070,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "low",
           "medium",
           "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "inception/mercury-coder-small",
-        "name": "inception/mercury-coder-small",
-        "thinkingLevels": [
-          "off"
         ],
         "supportsImages": false,
         "supportsFastMode": false
@@ -17751,34 +18354,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "minimax/minimax-m2",
-        "name": "minimax/minimax-m2",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "minimax/minimax-m2.1",
         "name": "minimax/minimax-m2.1",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "minimax/minimax-m2.1-lightning",
-        "name": "minimax/minimax-m2.1-lightning",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -17803,34 +18380,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "minimax/minimax-m2.5-highspeed",
-        "name": "minimax/minimax-m2.5-highspeed",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
         "id": "minimax/minimax-m2.7",
         "name": "minimax/minimax-m2.7",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
-        "supportsFastMode": false
-      },
-      {
-        "id": "minimax/minimax-m2.7-highspeed",
-        "name": "minimax/minimax-m2.7-highspeed",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -18076,19 +18627,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high"
         ],
         "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
-        "id": "nvidia/nemotron-3-nano-30b-a3b",
-        "name": "nvidia/nemotron-3-nano-30b-a3b",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": false,
         "supportsFastMode": false
       },
       {
@@ -19121,6 +19659,62 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "openai/gpt-6.2-astra",
+        "name": "openai/gpt-6.2-astra",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-astra-fast",
+        "name": "openai/gpt-6.2-astra-fast",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-sol",
+        "name": "openai/gpt-6.2-sol",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "openai/gpt-6.2-sol-fast",
+        "name": "openai/gpt-6.2-sol-fast",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high",
+          "xhigh"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "openai/gpt-oss-120b",
         "name": "openai/gpt-oss-120b",
         "thinkingLevels": [
@@ -19251,8 +19845,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "particle/particle-1",
-        "name": "particle/particle-1",
+        "id": "paperinstruments/ultramarine-1-flash",
+        "name": "paperinstruments/ultramarine-1-flash",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -19264,8 +19858,8 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "poolside/laguna-s-2.1",
-        "name": "poolside/laguna-s-2.1",
+        "id": "particle/particle-1",
+        "name": "particle/particle-1",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -19273,7 +19867,7 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "medium",
           "high"
         ],
-        "supportsImages": false,
+        "supportsImages": true,
         "supportsFastMode": false
       },
       {
@@ -19300,6 +19894,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "high"
         ],
         "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "recursive/flint-v1.0",
+        "name": "recursive/flint-v1.0",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": false,
         "supportsFastMode": false
       },
       {
@@ -19551,19 +20158,6 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
-        "id": "spacexai/grok-build-0.1",
-        "name": "spacexai/grok-build-0.1",
-        "thinkingLevels": [
-          "off",
-          "minimal",
-          "low",
-          "medium",
-          "high"
-        ],
-        "supportsImages": true,
-        "supportsFastMode": false
-      },
-      {
         "id": "spacexai/grok-voice-3.0",
         "name": "spacexai/grok-voice-3.0",
         "thinkingLevels": [
@@ -19642,6 +20236,19 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
         "supportsFastMode": false
       },
       {
+        "id": "tencent/hy4-flash",
+        "name": "tencent/hy4-flash",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
         "id": "tencent/hy4-preview",
         "name": "tencent/hy4-preview",
         "thinkingLevels": [
@@ -19657,6 +20264,32 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
       {
         "id": "thinkingmachines/inkling",
         "name": "thinkingmachines/inkling",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "thinkingmachines/inkling-2-mini",
+        "name": "thinkingmachines/inkling-2-mini",
+        "thinkingLevels": [
+          "off",
+          "minimal",
+          "low",
+          "medium",
+          "high"
+        ],
+        "supportsImages": true,
+        "supportsFastMode": false
+      },
+      {
+        "id": "thinkingmachines/inkling-2-small",
+        "name": "thinkingmachines/inkling-2-small",
         "thinkingLevels": [
           "off",
           "minimal",
@@ -20177,6 +20810,17 @@ function createProviderProfiles(): AgentProviderProfile[] { return [
           "max"
         ],
         "supportsImages": false,
+        "supportsFastMode": false
+      },
+      {
+        "id": "glm-5.4",
+        "name": "glm-5.4",
+        "thinkingLevels": [
+          "low",
+          "high",
+          "max"
+        ],
+        "supportsImages": true,
         "supportsFastMode": false
       }
     ]

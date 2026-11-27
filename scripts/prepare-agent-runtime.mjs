@@ -12,7 +12,7 @@ import { prepareSubscriptionParser } from './prepare-subscription-parser.mjs';
 import { clientRuntimeManifest, RUNTIME_ARCHIVE, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 import { prepareCuratedCatalog } from './prepare-curated-catalog.mjs';
 
-export const VERSION = '0.1.41';
+export const VERSION = '0.1.42';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
@@ -148,7 +148,7 @@ export async function prepareTargetDependencies(directory, platform, lock) {
       if (name !== wanted) await remove(relative);
     }
     if (name === '@earendil-works/pi-tui') {
-      if (entry.version !== '1.5.2') throw Error('Pi TUI native pruning recipe needs review');
+      if (entry.version !== '1.6.1') throw Error('Pi TUI native pruning recipe needs review');
       // The reviewed loader branches on process.platform/arch before constructing these paths.
       for (const candidate of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) {
         if (candidate !== platform) await remove(relative + '/native/' + candidate.split('-')[0] + '/prebuilds/' + candidate);

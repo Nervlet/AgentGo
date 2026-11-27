@@ -170,7 +170,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
       };
       const streamSimple = (m, modelContext, options) => {
         const scoped = fastModeOptions(m, selection.fastMode, { ...options, apiKey: token, env: environment(selection), transport: 'sse' });
-        if (m.api !== 'google-generative-ai') scoped.fetch = transport.fetch;
+        scoped.fetch = transport.fetch;
         return m.provider === 'openai-codex' ? streamCodex(m, modelContext, scoped) : models.streamSimple(m, modelContext, scoped);
       };
       const agent = await openDurableSession({ storage: await openNativeDurableStorage((kind, payload) => request(scope, kind, payload)),

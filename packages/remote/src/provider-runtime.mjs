@@ -6,8 +6,8 @@ import { fastModeOptions } from './fast-mode.mjs';
 export function radiusGateway(selection) { return selection.baseUrl || findAgentProvider('radius').baseUrl; }
 
 let fetchGuard;
-// Google SDK adapters require the exact global fetch function. The guard holds
-// no key/account state and lives for the entire worker run, including streams.
+// Cover SDK/background requests that use global fetch. The guard holds no
+// key/account state and lives for the entire worker run, including streams.
 export function installProviderFetchGuard(radiusGateway) {
   if (!fetchGuard || globalThis.fetch !== fetchGuard.guarded) {
     const original=globalThis.fetch;
@@ -99,13 +99,8 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credent
         await options.onResponse?.(metadata,requestModel);
       };
     }
-    if (requestModel.api==='google-generative-ai' || requestModel.api==='google-vertex') {
-      // These SDKs reject any custom options.fetch, then use globalThis.fetch.
-      delete scoped.fetch;
-    } else {
-      const fetchImpl=options.fetch ?? globalThis.fetch;
-      scoped.fetch=(input,init)=>fetchImpl(input,{...init,redirect:'error'});
-    }
+    const fetchImpl=options.fetch ?? globalThis.fetch;
+    scoped.fetch=(input,init)=>fetchImpl(input,{...init,redirect:'error'});
     return nativeStreamSimple(requestModel,context,fastModeOptions(requestModel,selection.fastMode,scoped));
   };
   return {modelRuntime,model,thinkingLevel};

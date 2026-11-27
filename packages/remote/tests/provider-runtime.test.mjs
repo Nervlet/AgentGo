@@ -84,7 +84,7 @@ for (const id of ['google','google-vertex','azure','cloudflare-workers-ai','clou
     assert.ok(requests.every(request=>request.init?.redirect==='error'));
     const request=requests[0];
     if(id==='qwen-token-plan-individual-cn') {
-      assert.equal(request.url,'https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/chat/completions');
+      assert.equal(request.url,'https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/chat/completions');
       assert.equal(request.headers.get('authorization'),'Bearer '+key);
       assert.equal(JSON.parse(request.init.body).model,'qwen3.8-max');
     }
@@ -105,6 +105,32 @@ for (const id of ['google','google-vertex','azure','cloudflare-workers-ai','clou
     }
   });
 }
+
+for (const id of ['google','google-vertex']) {
+  test(id+' honors an explicit request transport without falling back to global fetch',async t=>{
+    mockFetch(t,async()=>{assert.fail('Provider must use the supplied request transport');});
+    const {sdk,ai}=await loadPi();
+    const {modelRuntime,model}=await prepareProviderRuntime(selection(id),key,sdk,ai);
+    let requests=0;
+    const answer=await modelRuntime.streamSimple(model,{messages:[{role:'user',content:'synthetic request',timestamp:1}]},{
+      maxTokens:32,maxRetries:0,fetch:async(input,init)=>{
+        requests++;assert.equal(init.redirect,'error');assert.equal(headers(input,init).get('x-goog-api-key'),key);
+        return new Response(JSON.stringify({error:{message:'synthetic error',status:'INVALID_ARGUMENT'}}),{status:400});
+      }
+    }).result();
+    assert.equal(answer.stopReason,'error');assert.ok(requests>0,answer.errorMessage);
+  });
+}
+
+test('retired saved model IDs fail explicitly without substituting provider defaults',async t=>{
+  mockFetch(t,async()=>{assert.fail('A retired selection must not make a model request');});
+  const {sdk,ai}=await loadPi();
+  for (const [id,modelId] of [['groq','llama-3.1-8b-instant'],['together','MiniMaxAI/MiniMax-M3'],['qwen-token-plan-cn','deepseek-v3.2'],['openai','gpt-5-chat-latest']]) {
+    const choice=selection(id,{modelId}),saved=structuredClone(choice);
+    await assert.rejects(prepareProviderRuntime(choice,key,sdk,ai),{code:'MODEL_NOT_FOUND'});
+    assert.deepEqual(choice,saved,'saved selection is unchanged');
+  }
+});
 
 test('fetch guard covers asynchronous SDK calls and restores the previous function only after all runs release',t=>{
   const original=mockFetch(t,async()=>new Response('ok'));

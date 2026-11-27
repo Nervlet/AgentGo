@@ -1,4 +1,4 @@
-// Providers from pinned Pi 1.5.2. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 1.6.1. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
 {
@@ -18,7 +18,7 @@ export const AGENT_PROVIDERS = [
     "label": "OpenAI Codex",
     "authType": "oauth",
     "baseUrl": "https://chatgpt.com/backend-api",
-    "defaultModel": "gpt-5.6-sol",
+    "defaultModel": "gpt-6.2-sol",
     "keyHint": "使用 ChatGPT 账号登录授权；短期访问令牌由本机管理，不支持填写 API Key。",
     "modelsPath": "",
     "validationApi": "none",
@@ -89,7 +89,7 @@ export const AGENT_PROVIDERS = [
   {
     "id": "qwen-token-plan-cn",
     "label": "阿里百炼 Token Plan · 国内",
-    "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "baseUrl": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
     "defaultModel": "qwen3.7-plus",
     "keyHint": "使用北京地域 Token Plan 专用 Key；不能使用普通 DashScope 按量或 Coding Plan Key。",
     "modelsPath": "",
@@ -101,7 +101,7 @@ export const AGENT_PROVIDERS = [
   {
     "id": "qwen-token-plan-individual-cn",
     "label": "阿里百炼 Token Plan 个人版 · 国内",
-    "baseUrl": "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+    "baseUrl": "https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1",
     "defaultModel": "qwen3.8-max",
     "keyHint": "使用北京地域 Token Plan 个人版专用 API Key；请确认套餐包含所选模型。",
     "modelsPath": "",
@@ -182,7 +182,7 @@ export const AGENT_PROVIDERS = [
     "id": "azure",
     "label": "Azure OpenAI",
     "baseUrl": "",
-    "defaultModel": "gpt-6.1-sol",
+    "defaultModel": "gpt-6.2-sol",
     "keyHint": "使用 Azure OpenAI 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",
@@ -328,7 +328,7 @@ export const AGENT_PROVIDERS = [
     "id": "groq",
     "label": "Groq",
     "baseUrl": "https://api.groq.com/openai/v1",
-    "defaultModel": "llama-3.1-8b-instant",
+    "defaultModel": "openai/gpt-oss-120b",
     "keyHint": "使用 Groq 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "/models",
     "validationApi": "bearer",
@@ -400,7 +400,7 @@ export const AGENT_PROVIDERS = [
     "id": "openai",
     "label": "OpenAI",
     "baseUrl": "https://api.openai.com/v1",
-    "defaultModel": "gpt-6.1-sol",
+    "defaultModel": "gpt-6.2-sol",
     "keyHint": "使用 OpenAI 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "/models",
     "validationApi": "bearer",
@@ -447,7 +447,7 @@ export const AGENT_PROVIDERS = [
   {
     "id": "qwen-token-plan",
     "label": "Qwen Token Plan",
-    "baseUrl": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "baseUrl": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
     "defaultModel": "qwen3.7-plus",
     "keyHint": "使用 Qwen Token Plan 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
@@ -459,7 +459,7 @@ export const AGENT_PROVIDERS = [
   {
     "id": "qwen-token-plan-individual",
     "label": "Qwen Token Plan Individual",
-    "baseUrl": "https://token-plan.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1",
+    "baseUrl": "https://token-plan.maas.qwencloudapi.com/compatible-mode/v1",
     "defaultModel": "qwen3.7-plus",
     "keyHint": "使用 Qwen Token Plan Individual 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
@@ -484,7 +484,7 @@ export const AGENT_PROVIDERS = [
     "id": "together",
     "label": "Together",
     "baseUrl": "https://api.together.ai/v1",
-    "defaultModel": "MiniMaxAI/MiniMax-M3",
+    "defaultModel": "MiniMaxAI/MiniMax-M3.1-Flash",
     "keyHint": "使用 Together 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",
