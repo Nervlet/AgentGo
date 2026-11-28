@@ -1,3 +1,4 @@
+import { localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { nativeSshMessage } from '../../../core/ssh/NativeSshMessages';
 import { localized } from '../../../shared/i18n/Localization';
@@ -83,7 +84,8 @@ export struct SshConnectionPane {
           }
           Text(this.state.keyType + '\n' + this.state.fingerprint).id('ssh-fingerprint').fontSize(ComponentMetrics.typeCaption).fontFamily('monospace')
             .lineHeight(20).wordBreak(WordBreak.BREAK_ALL).fontColor($r('app.color.text_primary'))
-            .padding(10).backgroundColor($r('app.color.raised_background')).borderRadius(ComponentMetrics.controlRadius).width('100%').copyOption(CopyOptions.InApp)
+            .padding(10).backgroundColor($r('app.color.raised_background')).borderRadius(ComponentMetrics.controlRadius).width('100%').copyOption(CopyOptions.LocalDevice)
+            .attributeModifier(localSelectionCopy)
           FormAction({ actionId: 'ssh-trust', label: this.localized($r('app.string.workspace_trust_fingerprint_and_continue')), primary: true, onAction: this.onTrust })
         } else if (this.state.phase === 'auth' && !this.credentialBusy) {
           Row({ space: 8 }) {

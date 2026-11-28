@@ -1,3 +1,4 @@
+import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { ChatMessageState } from '../model/MarkdownPresentation';
 import { FeedbackAction } from '../../settings/components/FeedbackAction';
@@ -8,6 +9,7 @@ import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 /** Error ownership follows the message, so pagination and session switches cannot move it into the composer. */
 @Component
 export struct ConversationError {
+  @Prop groupedSelection: boolean = false;
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -37,7 +39,8 @@ export struct ConversationError {
       }
       if (!this.message.errorCollapsed || this.message.errorExpanded) {
         Text(this.message.error).width('100%').fontSize(M.typeCaption).lineHeight(M.lineCaption)
-          .fontColor($r('app.color.error_color')).copyOption(CopyOptions.InApp)
+          .fontColor($r('app.color.error_color')).copyOption(CopyOptions.LocalDevice)
+          .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
         FeedbackAction({ reportId: this.reportId(), sendingId: this.sendingId, sentIds: this.sentIds,
           onSubmit: () => this.onFeedback({ id: this.reportId(), message: this.message.error }) })
       }

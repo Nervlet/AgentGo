@@ -1,3 +1,4 @@
+import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ToolDiffView } from './ToolDiffView';
@@ -11,6 +12,7 @@ import { FormFeedback } from '../../../shared/components/FormFeedback';
 /** Detail pages are disposable UI state. The complete value stays in Pi's session file. */
 @Component
 export struct ConversationDetail {
+  @Prop groupedSelection: boolean = false;
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -95,11 +97,14 @@ export struct ConversationDetail {
           .accessibilityText(this.localized($r('app.string.chat_image_in_chat')))
       } else if (this.diffChunks.length > 0) {
         Text(this.diffPath).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
-        ForEach(this.diffChunks, (chunk: ToolDiffChunk) => { ToolDiffView({ chunk }) }, (chunk: ToolDiffChunk) => chunk.id)
+        ForEach(this.diffChunks, (chunk: ToolDiffChunk) => {
+          ToolDiffView({ groupedSelection: this.groupedSelection, chunk })
+        }, (chunk: ToolDiffChunk) => chunk.id)
       } else if (this.text) {
         Text(this.text, { controller: this.selections.controller() }).width('100%')
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
-          .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
+          .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.LocalDevice)
+          .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
       } else if (!this.busy) Text($r('app.string.chat_no_text_content')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
       if (this.pageOffset > 0 || this.hasMore) {

@@ -1,3 +1,4 @@
+import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { ConversationDetail } from './ConversationDetail';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
@@ -13,6 +14,7 @@ import { ChatImageAttachment } from './ChatImageAttachment';
 
 @Component
 export struct ConversationContentBlock {
+  @Prop groupedSelection: boolean = false;
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -86,7 +88,8 @@ export struct ConversationContentBlock {
 
   @Builder private selectableText(text: string, key: string) {
     Text(text, { controller: this.selections.controller(key) }).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
-      .fontFamily('monospace').fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
+      .fontFamily('monospace').fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.LocalDevice)
+      .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
       .onTextSelectionChange((start: number, end: number) => this.selections.changed(key, start, end))
       .onDisAppear(() => this.selections.release(key))
   }
@@ -125,12 +128,15 @@ export struct ConversationContentBlock {
         .backgroundColor(Color.Transparent).accessibilityText(this.accessibilityLabel())
         .onClick(() => this.toggle())
       if (this.block.expanded && this.detailsInline && this.block.detailRef) {
-        ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
+        ConversationDetail({ block: this.block, groupedSelection: this.groupedSelection, onRead: this.onReadDetail,
+          onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
       } else if (this.block.expanded && this.detailsInline) {
         Column({ space: 6 }) {
           if (this.block.diff) {
             Text((this.diffPresentation().truncated ? (this.block.diff.patch.trim() ? this.localized($r('app.string.chat_partial_diff')) : this.localized($r('app.string.chat_diff_preview_unavailable'))) : '') + this.block.diff.path).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).wordBreak(WordBreak.BREAK_ALL)
-            ForEach(this.diffChunks(), (chunk: ToolDiffChunk) => { ToolDiffView({ chunk }) }, (chunk: ToolDiffChunk) => chunk.id)
+            ForEach(this.diffChunks(), (chunk: ToolDiffChunk) => {
+              ToolDiffView({ chunk, groupedSelection: this.groupedSelection })
+            }, (chunk: ToolDiffChunk) => chunk.id)
             if (this.diffNotice()) Text(this.diffNotice()).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted'))
           } else if ((this.block.toolName === 'write' || this.block.toolName === 'edit') && this.diffNotice()) {
             Text(this.diffNotice()).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted'))
@@ -168,8 +174,12 @@ export struct ConversationContentBlock {
       }.id('conversation-thinking-' + this.block.id).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding(0)
         .backgroundColor(Color.Transparent).accessibilityText(this.block.expanded ? this.localized($r('app.string.chat_collapse_reasoning')) : this.localized($r('app.string.chat_expand_reasoning')))
         .onClick(() => this.toggle())
-      if (this.block.expanded && this.detailsInline && this.block.detailRef) ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
-      else if (this.block.expanded && this.detailsInline) MarkdownMessage({ source: this.block.text })
+      if (this.block.expanded && this.detailsInline && this.block.detailRef) {
+        ConversationDetail({ block: this.block, groupedSelection: this.groupedSelection, onRead: this.onReadDetail,
+          onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
+      } else if (this.block.expanded && this.detailsInline) {
+        MarkdownMessage({ source: this.block.text, groupedSelection: this.groupedSelection })
+      }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -192,8 +202,12 @@ export struct ConversationContentBlock {
         .backgroundColor(Color.Transparent).accessibilityText(this.previewVisible ? (this.block.expanded ? this.localized($r('app.string.chat_collapse_full_content')) : this.localized($r('app.string.chat_view_full_content'))) :
           this.block.expanded ? this.localized($r('app.string.chat_collapse_progress_details')) : this.localized($r('app.string.chat_expand_progress_details')))
         .onClick(() => this.toggle())
-      if (this.block.expanded && this.detailsInline && this.block.detailRef) ConversationDetail({ block: this.block, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
-      else if (this.block.expanded && !this.block.detailRef) MarkdownMessage({ source: this.block.text })
+      if (this.block.expanded && this.detailsInline && this.block.detailRef) {
+        ConversationDetail({ block: this.block, groupedSelection: this.groupedSelection, onRead: this.onReadDetail,
+          onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
+      } else if (this.block.expanded && !this.block.detailRef) {
+        MarkdownMessage({ source: this.block.text, groupedSelection: this.groupedSelection })
+      }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -207,7 +221,7 @@ export struct ConversationContentBlock {
     } else if (this.block.text) {
       if (this.block.status === 'failed') {
         Text(this.block.text).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color')).width('100%')
-      } else MarkdownMessage({ source: this.block.text })
+      } else MarkdownMessage({ source: this.block.text, groupedSelection: this.groupedSelection })
     }
   }
 }

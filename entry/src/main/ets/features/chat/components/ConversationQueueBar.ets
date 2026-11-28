@@ -1,3 +1,4 @@
+import { localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { AgentQueuedMessage } from '../../../core/agent/AgentProtocol';
@@ -69,7 +70,8 @@ export struct ConversationQueueBar {
     Column({ space: ComponentMetrics.spaceSm }) {
       Text(item.prompt).id('queue-message-' + item.requestId)
         .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
-        .fontColor($r('app.color.text_primary')).width('100%').copyOption(CopyOptions.InApp)
+        .fontColor($r('app.color.text_primary')).width('100%').copyOption(CopyOptions.LocalDevice)
+        .attributeModifier(localSelectionCopy)
       Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
         StatusChip({ label: this.statusLabel(item), tone: item.status === 'failed' ? 'error' : 'neutral' })
         Row({ space: ComponentMetrics.spaceLg }) {

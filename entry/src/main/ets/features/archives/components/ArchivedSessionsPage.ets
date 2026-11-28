@@ -1,3 +1,4 @@
+import { localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { LengthMetrics } from '@kit.ArkUI';
 import { localized } from '../../../shared/i18n/Localization';
@@ -250,7 +251,9 @@ export struct ArchivedSessionsPage {
         Column({space:6}) {
           Text(this.selectedName).fontSize(ComponentMetrics.typeHeading).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis})
           Text(this.localized($r('app.string.chat_archive_location_count'), this.selectedHost, this.sessions().length)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%')
-          if (this.selectedDirectory) Text(this.selectedDirectory).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis}).copyOption(CopyOptions.InApp)
+          if (this.selectedDirectory) Text(this.selectedDirectory).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+            .width('100%').maxLines(2).textOverflow({overflow:TextOverflow.Ellipsis}).copyOption(CopyOptions.LocalDevice)
+            .attributeModifier(localSelectionCopy)
           if (this.sessions().length > 1) {
             Flex({ direction: FlexDirection.Row, wrap: FlexWrap.Wrap,
               space: { main: LengthMetrics.vp(ComponentMetrics.spaceSm), cross: LengthMetrics.vp(ComponentMetrics.spaceSm) } }) {

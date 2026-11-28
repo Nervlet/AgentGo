@@ -4,6 +4,7 @@ import { MarkdownBlockView } from './MarkdownBlockView';
 
 @Component
 export struct MarkdownMessage {
+  @Prop groupedSelection: boolean = false;
   @Prop @Watch('scheduleParse') source: string = '';
   @State private blocks: MarkdownBlockState[] = [];
   private renderedSource: string = '';
@@ -24,7 +25,7 @@ export struct MarkdownMessage {
   build() {
     Column({ space: 5 }) {
       ForEach(this.blocks, (block: MarkdownBlockState) => {
-        MarkdownBlockView({ block: block })
+        MarkdownBlockView({ groupedSelection: this.groupedSelection, block: block })
       }, (block: MarkdownBlockState) => block.id)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }

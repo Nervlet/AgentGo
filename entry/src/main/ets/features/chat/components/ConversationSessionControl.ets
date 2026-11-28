@@ -1,3 +1,4 @@
+import { localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { remoteAuthoredMessage } from '../../../core/agent/RemoteAgentMessages';
 import { localized } from '../../../shared/i18n/Localization';
@@ -116,7 +117,8 @@ export struct ConversationSessionControl {
           }
           if (this.activity?.message) {
             Text(this.activityMessage()).fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_secondary'))
-              .width('100%').margin({ bottom: 12 }).copyOption(CopyOptions.InApp)
+              .width('100%').margin({ bottom: 12 }).copyOption(CopyOptions.LocalDevice)
+              .attributeModifier(localSelectionCopy)
           }
           Text($r('app.string.chat_tokens_and_costs_are_totals_for_this_chat_your_provider_s_bill_is')).fontSize(ComponentMetrics.typeCaption).lineHeight(17)
             .fontColor($r('app.color.text_muted')).width('100%')

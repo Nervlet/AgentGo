@@ -1,3 +1,4 @@
+import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { ChatMessageState, ChatContentBlockState, assistantReplyText } from '../model/MarkdownPresentation';
@@ -16,6 +17,7 @@ import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 
 @Component
 export struct ConversationMessage {
+  @Prop groupedSelection: boolean = false;
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -90,7 +92,8 @@ export struct ConversationMessage {
           Column({ space: 0 }) {
             if (this.message.text) Text(this.message.text, { controller: this.selections.controller() }).fontSize(ComponentMetrics.typeBody).lineHeight(21)
               .constraintSize({ maxWidth: '100%' })
-              .fontColor($r('app.color.message_user_text')).copyOption(CopyOptions.InApp)
+              .fontColor($r('app.color.message_user_text')).copyOption(CopyOptions.LocalDevice)
+              .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
               .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
             if (this.message.attachments.length > 0) this.attachments()
           }.constraintSize({ maxWidth: '100%' }).alignItems(HorizontalAlign.Start).padding({ left: 12, right: 12, top: 10, bottom: 10 })
@@ -121,7 +124,8 @@ export struct ConversationMessage {
       }.width('100%').justifyContent(FlexAlign.End)
     } else if (this.message.role === 'system') {
       Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
-        .padding({ top: 3, bottom: 3 }).copyOption(CopyOptions.InApp)
+        .padding({ top: 3, bottom: 3 }).copyOption(CopyOptions.LocalDevice)
+        .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
         .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
     } else if (this.message.blocks.length > 0 || this.message.error || this.message.status === 'interrupted') {
       Column({ space: 7 }) {
@@ -136,10 +140,10 @@ export struct ConversationMessage {
           Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
         }.width('100%')
         ForEach(this.message.blocks, (block: ChatContentBlockState) => {
-          ConversationContentBlock({ block: block, onBeforeResize: () => this.onBeforeResize() })
+          ConversationContentBlock({ groupedSelection: this.groupedSelection, block: block, onBeforeResize: () => this.onBeforeResize() })
         }, (block: ChatContentBlockState) => block.id)
         if (this.message.error) {
-          ConversationError({ message: this.message, taskId: this.taskId, sendingId: this.feedbackSendingId,
+          ConversationError({ groupedSelection: this.groupedSelection, message: this.message, taskId: this.taskId, sendingId: this.feedbackSendingId,
             sentIds: this.feedbackSentIds, onFeedback: this.onFeedback, onBeforeResize: this.onBeforeResize })
         } else if (this.message.status === 'interrupted')
           Text($r('app.string.chat_this_turn_was_interrupted')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))

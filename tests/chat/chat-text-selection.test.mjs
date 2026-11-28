@@ -1,6 +1,67 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
+
+test('native text selection in chat can copy to other apps on the same device', () => {
+  for (const name of ['ConversationMessage', 'MarkdownBlockView', 'ConversationError', 'AgentConnectionPane']) {
+    const source = readFileSync(new URL(`../../entry/src/main/ets/features/chat/components/${name}.ets`, import.meta.url), 'utf8');
+    assert.match(source, /\.copyOption\(CopyOptions\.LocalDevice\)\s*\.attributeModifier\((?:this\.groupedSelection \? groupedSelectionCopy : )?localSelectionCopy\)/, name);
+    assert.doesNotMatch(source, /\.copyOption\(CopyOptions\.(?:InApp|CROSS_DEVICE)\)/, name);
+  }
+});
+
+function clipboardHarness(sdkApiVersion = 26, grouped = false) {
+  const writes = [];
+  const selectionModes = [];
+  const property = { shareOption: 'default' };
+  let onWillCopy;
+  let fail = false;
+  const pasteboard = {
+    MIMETYPE_TEXT_PLAIN: 'text/plain', ShareOption: { LOCALDEVICE: 'local-device' },
+    createData: (type, text) => ({ type, text, getProperty: () => property, setProperty(value) { this.property = value; } }),
+    getSystemPasteboard: () => ({ setDataSync(data) {
+      if (fail) throw Error('clipboard busy');
+      writes.push({ type: data.type, text: data.text, shareOption: data.property.shareOption });
+    } })
+  };
+  const { localSelectionCopy, groupedSelectionCopy, copySelectionAsPlainText } = loadEts('entry/src/main/ets/shared/components/LocalSelectionCopy.ets', {
+    '@kit.BasicServicesKit': { deviceInfo: { sdkApiVersion }, pasteboard }
+  }, { TextSelectableMode: { SELECTABLE_FOCUSABLE: 'focusable' } });
+  const modifier = grouped ? groupedSelectionCopy : localSelectionCopy;
+  modifier.applyNormalAttribute({
+    textSelectable: mode => selectionModes.push(mode),
+    onWillCopy: callback => { onWillCopy = callback; }
+  });
+  return { onWillCopy, copySelectionAsPlainText, writes, selectionModes, fail: () => { fail = true; } };
+}
+
+test('selectable text can take focus for native Ctrl+C across supported SDKs', () => {
+  for (const version of [12, 25, 26]) assert.deepEqual(clipboardHarness(version).selectionModes, ['focusable']);
+});
+
+test('copying a native selection writes exactly the selected plain text and prevents a second native write', () => {
+  const h = clipboardHarness();
+  assert.equal(h.onWillCopy('  选中内容\n📋'), false);
+  assert.deepEqual(h.writes, [{ type: 'text/plain', text: '  选中内容\n📋', shareOption: 'local-device' }]);
+});
+
+test('grouped children take focus but only the container writes the joined selection', () => {
+  const h = clipboardHarness(26, true);
+  assert.deepEqual(h.selectionModes, ['focusable']);
+  assert.equal(h.onWillCopy, undefined);
+  assert.equal(h.copySelectionAsPlainText('上一段结尾\n下一段开头'), false);
+  assert.deepEqual(h.writes, [{ type: 'text/plain', text: '上一段结尾\n下一段开头', shareOption: 'local-device' }]);
+});
+
+test('older SDKs and an empty selection or failed write retain the native copy path', () => {
+  assert.equal(clipboardHarness(25).onWillCopy, undefined);
+  const h = clipboardHarness();
+  assert.equal(h.onWillCopy(''), true);
+  h.fail();
+  assert.equal(h.onWillCopy('selected'), true);
+  assert.deepEqual(h.writes, []);
+});
 
 function harness() {
   class TextController {
@@ -15,6 +76,24 @@ function harness() {
     TextController, MenuPolicy: { HIDE: 'hide' }
   }) };
 }
+
+test('virtualized text disposal does not dismiss grouped selection; only its owner can release it', () => {
+  const { TextController, ChatTextSelection } = harness();
+  const child = new TextController();
+  let clearCount = 0;
+  const clearGroup = () => { clearCount++; };
+  ChatTextSelection.groupChanged(clearGroup, true);
+  ChatTextSelection.changed(child, 0, 5);
+  ChatTextSelection.release(child);
+  ChatTextSelection.releaseGroup(() => assert.fail('stale owner'));
+  assert.equal(ChatTextSelection.hasSelection(), true);
+  assert.equal(clearCount, 0);
+  assert.deepEqual(child.calls, []);
+  ChatTextSelection.releaseGroup(clearGroup);
+  ChatTextSelection.dismiss();
+  assert.equal(ChatTextSelection.hasSelection(), false);
+  assert.equal(clearCount, 1);
+});
 
 test('dismiss clears native selection and handles once even with synchronous native callbacks', () => {
   const { TextController, ChatTextSelection } = harness();

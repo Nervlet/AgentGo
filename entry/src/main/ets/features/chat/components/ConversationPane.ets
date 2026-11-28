@@ -1,3 +1,5 @@
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { copySelectionAsPlainText, groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { WorkbenchToolsMenu } from '../../workbench/components/WorkbenchToolsMenu';
 import { plainEscape } from '../../../shared/model/AppKeyboard';
 import { WindowChrome, emptyWindowChrome } from '../../../shared/model/WindowChrome';
@@ -51,7 +53,7 @@ import { ChatMessageState, ChatContentBlockState, updateChatMessages } from '../
 import { ConversationListItem } from './ConversationListItem';
 import { ConversationListData, ConversationListRow } from '../model/ConversationListData';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
-import { LengthMetrics } from '@kit.ArkUI';
+import { LengthMetrics, SelectionContainer, SelectionContainerAttribute, SelectionContainerController } from '@kit.ArkUI';
 import { conversationDisplayMessages, ConversationDisplayMessage } from '../model/ConversationPresentation';
 import { ConversationNavigator } from './ConversationNavigator';
 import { ConversationAnchor, ConversationNavigationCache, conversationAnchors, indexedConversationAnchors } from '../model/ConversationNavigation';
@@ -230,6 +232,17 @@ export struct ConversationPane {
 
   private messageScroller: Scroller = new Scroller();
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
+  private transcriptSelection?: SelectionContainerController;
+  private clearTranscriptSelection = (): void => { this.transcriptSelection?.clearTextSelection(); };
+
+  private transcriptSelectionController(): SelectionContainerController {
+    if (!this.transcriptSelection) this.transcriptSelection = new SelectionContainerController();
+    return this.transcriptSelection;
+  }
+
+  private onTranscriptSelection(parts: string[]): void {
+    ChatTextSelection.groupChanged(this.clearTranscriptSelection, parts.some((part: string): boolean => part.length > 0));
+  }
   private visibleTaskId: string = '';
   private auxiliaryContent: string = '';
   private auxiliaryBaseline: boolean = false;
@@ -310,6 +323,7 @@ export struct ConversationPane {
     this.replySeenEpoch += 1; this.cancelReplySeen();
     this.rememberContentDisclosure();
     this.clearBranchContext();
+    if (this.transcriptSelection) ChatTextSelection.releaseGroup(this.clearTranscriptSelection);
     this.selections.dispose();
     this.cancelMeasurements();
     this.cancelListRefresh();
@@ -332,6 +346,7 @@ export struct ConversationPane {
     const switched = this.visibleTaskId !== this.task.id;
     if (switched || this.running()) this.recoveryError = '';
     if (switched) {
+      if (this.transcriptSelection) ChatTextSelection.releaseGroup(this.clearTranscriptSelection);
       // Remember live processes that finish while the user is in another session; returning must not pop them open.
       this.displayedMessages.forEach((message: ChatMessageState) => {
         if (message.kind === 'process' && message.running) this.awayProcesses.add(this.visibleTaskId + ':' + message.id);
@@ -1420,7 +1435,7 @@ export struct ConversationPane {
     }
   }
 
-  @Builder private executionRecords() {
+  @Builder private executionRecords(groupedSelection: boolean) {
     Column({ space: 4 }) {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 9 }) {
@@ -1439,7 +1454,8 @@ export struct ConversationPane {
         Column({ space: 6 }) {
           ForEach(this.executionHistory, (record: string, index: number) => {
             Text(record, { controller: this.selections.controller('record-' + index + ':' + record) }).fontSize(ComponentMetrics.typeCaption).fontFamily('monospace').lineHeight(ComponentMetrics.lineCaption).width('100%')
-              .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.InApp)
+              .fontColor($r('app.color.text_secondary')).copyOption(CopyOptions.LocalDevice)
+              .attributeModifier(groupedSelection ? groupedSelectionCopy : localSelectionCopy)
               .onTextSelectionChange((start: number, end: number) => this.selections.changed('record-' + index + ':' + record, start, end))
               .onDisAppear(() => this.selections.release('record-' + index + ':' + record))
           }, (record: string, index: number) => index + ':' + record)
@@ -1737,6 +1753,84 @@ export struct ConversationPane {
     }
   }
 
+  @Builder private transcriptList(groupedSelection: boolean) {
+    List({ scroller: this.messageScroller }) {
+      ListItem() {
+        Column({ space: 0 }) {
+          this.historyEdge('before')
+          if (!this.inForkPreview() && this.executionHistory.length > 0 && !this.hasStructuredProcess()) {
+            Column() { this.executionRecords(groupedSelection) }.width('100%').padding({ bottom: 8 })
+          }
+        }.width('100%')
+      }.id('conversation-history-earlier').width('100%')
+      LazyForEach(this.listData, (row: ConversationListRow) => {
+        ListItem() {
+          ConversationListItem({ row: row, taskId: this.task.id, groupedSelection: groupedSelection,
+            feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
+            recovery: row.message.id === this.recoveryMessageId(), recoveryEnabled: this.canContinue(),
+            onContinue: () => { this.continueExecution(); },
+            onFeedback: this.onFeedback, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), editVisible: row.message.role === 'user' && row.message.id === this.latestUserId(), editEnabled: this.canEdit(row.message), onEdit: () => this.onEdit(row.message.id),
+            forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
+            onToggleProcess: () => this.toggleProcess(row.message), onToggleFiles: () => this.toggleFiles(row.message),
+            onLoadFiles: () => this.loadFileChanges(row.message),
+            onOpenProcessFile: (path: string) => this.openProcessFile(row.message, path), onContentChanged: () => this.contentDisclosureChanged() })
+        }.id('conversation-row-' + row.id).width('100%')
+          .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.measureRow(this.task.id, row.id, Number(size.height)))
+      }, (row: ConversationListRow) => row.id)
+      ListItem() {
+      Column() {
+        this.historyEdge('after')
+        if (this.historyError && (this.historyDirection === 'around' || this.historyDirection === 'latest')) {
+          Row({ space: ComponentMetrics.spaceSm }) {
+            FormFeedback({ message: this.historyError, error: true }).layoutWeight(1)
+            FormAction({ label: this.localized($r('app.string.chat_retry')), quiet: true, available: !this.historyLoading && this.agentConnected,
+              onAction: () => { this.loadHistory(this.historyDirection, this.historyEntry); } }).flexShrink(0)
+          }.width('100%').padding({ left: 8, right: 8 })
+        }
+        if (this.navigationError && !this.inForkPreview()) {
+          Row({ space: ComponentMetrics.spaceSm }) {
+            Text(this.navigationReady ? this.localized($r('app.string.chat_could_not_refresh_navigation')) : this.localized($r('app.string.chat_could_not_load_navigation_showing_loaded_messages'))).fontSize(ComponentMetrics.typeCaption)
+              .fontColor($r('app.color.text_muted')).layoutWeight(1)
+            FormAction({ label: this.localized($r('app.string.chat_retry_navigation')), quiet: true, available: !this.navigationLoading && this.agentConnected,
+              onAction: () => this.retryNavigation() }).flexShrink(0)
+          }.width('100%').padding({ left: 8, right: 8 })
+        }
+        if (this.history?.after && !this.inForkPreview()) {
+          Row() {
+            FormAction({ label: this.localized($r('app.string.chat_jump_to_latest')), quiet: true, icon: 'chevron-down',
+              available: !this.historyLoading && this.agentConnected, onAction: () => { this.loadHistory('latest'); } })
+          }.width('100%').justifyContent(FlexAlign.Center)
+        }
+        if (!this.inForkPreview() && this.agentConnected && this.running() && (activityLabel(this.activity) || !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running))) {
+          Row({ space: 6 }) {
+            LoadingProgress().width(16).height(16)
+            Text(this.runStatusText()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+          }.constraintSize({ minHeight: 28 }).width('100%')
+        }
+      }
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+      .padding({ bottom: 4 })
+      }.id('conversation-list-footer').width('100%')
+        .onSizeChange(() => this.scheduleMeasurements())
+    }
+    .id('conversation-list').cachedCount(3).maintainVisibleContentPosition(true)
+    .padding({ left: 16, right: this.showNavigator() ? 0 : 16, top: 8 })
+    .height('100%')
+    .layoutWeight(1)
+    .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
+    .scrollBar(this.showNavigator() ? BarState.Off : BarState.Auto)
+    .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
+    .onWillScroll((offset: number, state: ScrollState, source: ScrollSource) => this.userWillScroll(source, offset, state))
+    .onScrollIndex((start: number, end: number) => this.visibleRowsChanged(start - 1, end - 1))
+    .onReachStart(() => this.scheduleEdgeHistory()).onReachEnd(() => this.scheduleEdgeHistory())
+    .onDidScroll((): void => {
+      this.recordUserScroll();
+      this.scheduleMeasurements(); this.scheduleEdgeHistory();
+    })
+    .onScrollStop((): void => this.scrollStopped())
+  }
+
   build() {
     Column({ space: 0 }) {
       this.chatHeader()
@@ -1745,80 +1839,18 @@ export struct ConversationPane {
         onStop: (): void => this.stopRun() })
       Stack({ alignContent: Alignment.TopStart }) {
       Row({ space: 0 }) {
-        List({ scroller: this.messageScroller }) {
-          ListItem() {
-            Column({ space: 0 }) {
-              this.historyEdge('before')
-              if (!this.inForkPreview() && this.executionHistory.length > 0 && !this.hasStructuredProcess()) {
-                Column() { this.executionRecords() }.width('100%').padding({ bottom: 8 })
-              }
-            }.width('100%')
-          }.id('conversation-history-earlier').width('100%')
-          LazyForEach(this.listData, (row: ConversationListRow) => {
-            ListItem() {
-              ConversationListItem({ row: row, taskId: this.task.id, feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
-                recovery: row.message.id === this.recoveryMessageId(), recoveryEnabled: this.canContinue(),
-                onContinue: () => { this.continueExecution(); },
-                onFeedback: this.onFeedback, onReadDetail: (ref: string, field: string, offset: number) => this.onReadDetail(this.task.id, ref, field, offset), editVisible: row.message.role === 'user' && row.message.id === this.latestUserId(), editEnabled: this.canEdit(row.message), onEdit: () => this.onEdit(row.message.id),
-                forkEnabled: this.canFork(row.message), onFork: () => this.onFork(row.message.id), onBeforeResize: () => this.beforeDisclosure(),
-                onToggleProcess: () => this.toggleProcess(row.message), onToggleFiles: () => this.toggleFiles(row.message),
-                onLoadFiles: () => this.loadFileChanges(row.message),
-                onOpenProcessFile: (path: string) => this.openProcessFile(row.message, path), onContentChanged: () => this.contentDisclosureChanged() })
-            }.id('conversation-row-' + row.id).width('100%')
-              .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.measureRow(this.task.id, row.id, Number(size.height)))
-          }, (row: ConversationListRow) => row.id)
-          ListItem() {
-          Column() {
-            this.historyEdge('after')
-            if (this.historyError && (this.historyDirection === 'around' || this.historyDirection === 'latest')) {
-              Row({ space: ComponentMetrics.spaceSm }) {
-                FormFeedback({ message: this.historyError, error: true }).layoutWeight(1)
-                FormAction({ label: this.localized($r('app.string.chat_retry')), quiet: true, available: !this.historyLoading && this.agentConnected,
-                  onAction: () => { this.loadHistory(this.historyDirection, this.historyEntry); } }).flexShrink(0)
-              }.width('100%').padding({ left: 8, right: 8 })
-            }
-            if (this.navigationError && !this.inForkPreview()) {
-              Row({ space: ComponentMetrics.spaceSm }) {
-                Text(this.navigationReady ? this.localized($r('app.string.chat_could_not_refresh_navigation')) : this.localized($r('app.string.chat_could_not_load_navigation_showing_loaded_messages'))).fontSize(ComponentMetrics.typeCaption)
-                  .fontColor($r('app.color.text_muted')).layoutWeight(1)
-                FormAction({ label: this.localized($r('app.string.chat_retry_navigation')), quiet: true, available: !this.navigationLoading && this.agentConnected,
-                  onAction: () => this.retryNavigation() }).flexShrink(0)
-              }.width('100%').padding({ left: 8, right: 8 })
-            }
-            if (this.history?.after && !this.inForkPreview()) {
-              Row() {
-                FormAction({ label: this.localized($r('app.string.chat_jump_to_latest')), quiet: true, icon: 'chevron-down',
-                  available: !this.historyLoading && this.agentConnected, onAction: () => { this.loadHistory('latest'); } })
-              }.width('100%').justifyContent(FlexAlign.Center)
-            }
-            if (!this.inForkPreview() && this.agentConnected && this.running() && (activityLabel(this.activity) || !this.displayedMessages.some((message: ChatMessageState) => message.kind === 'process' && message.running))) {
-              Row({ space: 6 }) {
-                LoadingProgress().width(16).height(16)
-                Text(this.runStatusText()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-              }.constraintSize({ minHeight: 28 }).width('100%')
-            }
+        if (deviceInfo.sdkApiVersion >= 26) {
+          SelectionContainer({ controller: this.transcriptSelectionController() }) {
+            Column() { this.transcriptList(true) }.width('100%').height('100%')
           }
-          .width('100%')
-          .alignItems(HorizontalAlign.Start)
-          .padding({ bottom: 4 })
-          }.id('conversation-list-footer').width('100%')
-            .onSizeChange(() => this.scheduleMeasurements())
+          // Only explicitly selectable text participates; controls and labels keep their own interactions.
+          .copyOption(CopyOptions.None)
+          .onTextSelectionChange((parts: string[]) => this.onTranscriptSelection(parts))
+          .onWillCopy(copySelectionAsPlainText)
+          .height('100%').layoutWeight(1)
+        } else {
+          this.transcriptList(false)
         }
-        .id('conversation-list').cachedCount(3).maintainVisibleContentPosition(true)
-        .padding({ left: 16, right: this.showNavigator() ? 0 : 16, top: 8 })
-        .height('100%')
-        .layoutWeight(1)
-        .onSizeChange((_old: SizeOptions, size: SizeOptions) => this.viewportSizeChanged(size))
-        .scrollBar(this.showNavigator() ? BarState.Off : BarState.Auto)
-        .edgeEffect(EdgeEffect.Spring, { alwaysEnabled: true })
-        .onWillScroll((offset: number, state: ScrollState, source: ScrollSource) => this.userWillScroll(source, offset, state))
-        .onScrollIndex((start: number, end: number) => this.visibleRowsChanged(start - 1, end - 1))
-        .onReachStart(() => this.scheduleEdgeHistory()).onReachEnd(() => this.scheduleEdgeHistory())
-        .onDidScroll((): void => {
-          this.recordUserScroll();
-          this.scheduleMeasurements(); this.scheduleEdgeHistory();
-        })
-        .onScrollStop((): void => this.scrollStopped())
         if (this.showNavigator()) {
           ConversationNavigator({ anchors: this.anchors, activeIndex: this.activeAnchor, visibleEndIndex: this.visibleAnchorEnd,
             availableWidth: this.historyWidth, unseen: this.hasUnseenOutput && !this.followLatest,

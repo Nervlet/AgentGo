@@ -1,3 +1,4 @@
+import { localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FeedbackAction } from '../../settings/components/FeedbackAction';
@@ -64,7 +65,8 @@ export struct AgentConnectionPane {
       if (this.failed() && this.detailsOpen) {
         Text(this.error).id('agent-connection-error').width('100%')
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
-          .fontColor($r('app.color.error_color')).copyOption(CopyOptions.InApp)
+          .fontColor($r('app.color.error_color')).copyOption(CopyOptions.LocalDevice)
+          .attributeModifier(localSelectionCopy)
         FeedbackAction({ reportId: this.feedbackId, sendingId: this.feedbackSendingId, sentIds: this.feedbackSentIds,
           onSubmit: () => this.onFeedback({ id: this.feedbackId, message: this.error }) })
       }

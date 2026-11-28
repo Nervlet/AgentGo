@@ -1,3 +1,4 @@
+import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { MarkdownTableColumn, markdownTableColumns, markdownTableWidths } from '../model/MarkdownTableLayout';
@@ -20,6 +21,7 @@ interface MarkdownInlineContent {
 
 @Component
 export struct MarkdownBlockView {
+  @Prop groupedSelection: boolean = false;
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -109,7 +111,8 @@ export struct MarkdownBlockView {
           .onClick(() => { if (part.href) this.openLink(part.href); })
       }, (part: MarkdownRun, index: number) => index + ':' + JSON.stringify(part))
     }.width('100%').fontSize(this.textSize()).lineHeight(this.textSize() + 7)
-      .fontColor($r('app.color.text_primary')).textAlign(this.cellAlignment(content.align)).copyOption(CopyOptions.InApp)
+      .fontColor($r('app.color.text_primary')).textAlign(this.cellAlignment(content.align)).copyOption(CopyOptions.LocalDevice)
+      .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
       .onTextSelectionChange((start: number, end: number) => this.selections.changed(content.key, start, end))
       .onDisAppear(() => this.selections.release(content.key))
   }
@@ -133,7 +136,8 @@ export struct MarkdownBlockView {
           ForEach(this.block.highlight, (token: MarkdownHighlight) => {
             Span(token.text).fontColor(this.syntaxColor(token.kind))
           }, (token: MarkdownHighlight, index: number) => index + ':' + token.kind + ':' + token.text)
-        }.fontFamily('monospace').fontSize(12).lineHeight(19).copyOption(CopyOptions.InApp)
+        }.fontFamily('monospace').fontSize(12).lineHeight(19).copyOption(CopyOptions.LocalDevice)
+          .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
           .fontColor($r('app.color.text_primary')).padding({ left: 10, right: 10, top: 8, bottom: 8 })
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('code', start, end))
           .onDisAppear(() => this.selections.release('code'))

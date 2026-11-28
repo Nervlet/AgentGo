@@ -60,7 +60,8 @@ test('resizing does not hide an authorized preview; long values are bounded with
   const h = fixture(); h.behavior.read = async () => 'x'.repeat(70000); await h.view.toggle();
   assert.equal(h.view.content.length, 65536); assert.equal(h.view.truncated, true);
   // Saved secrets must never reach drafts, the clipboard or logs.
-  assert.doesNotMatch(source, /SettingsDrafts|pasteboard|console\.|hilog\./); assert.match(source, /CopyOptions\.None/);
+  assert.doesNotMatch(source, /SettingsDrafts|pasteboard|console\.|hilog\./);
+  assert.match(source, /\.copyOption\(this\.secret \? CopyOptions\.None : CopyOptions\.LocalDevice\)/);
 });
 
 test('empty saved values and read failures keep the reveal action retryable without leaking failure contents', async () => {

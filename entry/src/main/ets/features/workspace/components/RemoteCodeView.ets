@@ -1,3 +1,4 @@
+import { localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { WorkspaceListData } from '../model/WorkspaceListData';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -96,7 +97,8 @@ export struct RemoteCodeView {
                   Text(undefined, { controller: this.selections.controller(row.number) }) {
                     ForEach(row.runs, (run: MarkdownHighlight) => { Span(run.text).fontColor(this.color(run.kind)) })
                     if (row.runs.length === 0) Span(' ')
-                  }.fontSize(12).fontFamily('monospace').lineHeight(21).layoutWeight(1).copyOption(CopyOptions.InApp)
+                  }.fontSize(12).fontFamily('monospace').lineHeight(21).layoutWeight(1).copyOption(CopyOptions.LocalDevice)
+                  .attributeModifier(localSelectionCopy)
                     .onTextSelectionChange((start: number, end: number) => this.selections.changed(row.number, start, end))
                     .onDisAppear(() => this.selections.release(row.number))
                 }.width('100%').constraintSize({ minHeight: 21 }).alignItems(VerticalAlign.Top)

@@ -94,7 +94,7 @@ export struct SavedSecretView {
       if (this.content) {
         Scroll() {
           Text(this.content).id(this.viewId + '-content').width('100%').fontSize(M.typeBody).lineHeight(M.lineBody)
-            .fontColor($r('app.color.text_primary')).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).copyOption(this.secret ? CopyOptions.None : CopyOptions.InApp)
+            .fontColor($r('app.color.text_primary')).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).copyOption(this.secret ? CopyOptions.None : CopyOptions.LocalDevice)
         }.constraintSize({ maxHeight: 240 }).width('100%').padding(M.spaceMd).backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
         if (this.secret || this.truncated) Text(this.truncated ? this.localized($r('app.string.settings_large_content_only_the_first_65_536_characters_are_shown_saved_co_598')) : this.localized($r('app.string.settings_read_only_does_not_change_configuration_hidden_automatically_when_599')))
           .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))

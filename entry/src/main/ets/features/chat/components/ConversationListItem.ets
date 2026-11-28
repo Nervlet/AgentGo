@@ -1,3 +1,4 @@
+import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { StatusChip } from '../../../shared/components/StatusChip';
 import { localized } from '../../../shared/i18n/Localization';
@@ -18,6 +19,7 @@ import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 
 @Component
 export struct ConversationListItem {
+  @Prop groupedSelection: boolean = false;
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
   private localized(resource: Resource, ...args: Array<string | number>): string {
     this.appLanguageRevision;
@@ -49,7 +51,8 @@ export struct ConversationListItem {
   build() {
     Column() {
       if (this.row.kind === 'message') {
-        ConversationMessage({ message: this.row.message, editVisible: this.editVisible, editEnabled: this.editEnabled, onEdit: this.onEdit, forkEnabled: this.forkEnabled, onFork: () => this.onFork(),
+        ConversationMessage({ groupedSelection: this.groupedSelection, message: this.row.message,
+          editVisible: this.editVisible, editEnabled: this.editEnabled, onEdit: this.onEdit, forkEnabled: this.forkEnabled, onFork: () => this.onFork(),
           taskId: this.taskId, feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
           onFeedback: this.onFeedback, onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
       } else if (this.row.kind === 'header') {
@@ -73,27 +76,28 @@ export struct ConversationListItem {
       } else if (this.row.kind === 'changedFile' && this.row.changedFile) {
         ConversationChangedFile({ file: this.row.changedFile, onOpen: () => this.onOpenProcessFile(this.row.changedFile!.path) })
       } else if (this.row.kind === 'markdown' && this.row.markdown) {
-        MarkdownBlockView({ block: this.row.markdown })
+        MarkdownBlockView({ groupedSelection: this.groupedSelection, block: this.row.markdown })
       } else if (this.row.kind === 'toolDiff' && this.row.diff) {
-        ToolDiffView({ chunk: this.row.diff })
+        ToolDiffView({ groupedSelection: this.groupedSelection, chunk: this.row.diff })
       } else if (this.row.kind === 'toolNote') {
         Text(this.row.text).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(17).fontColor($r('app.color.text_muted'))
           .padding({ left: 8, right: 8, top: 2, bottom: 2 }).wordBreak(WordBreak.BREAK_ALL)
       } else if (this.row.kind === 'detail' && this.row.content) {
-        ConversationDetail({ block: this.row.content, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
+        ConversationDetail({ groupedSelection: this.groupedSelection, block: this.row.content, onRead: this.onReadDetail, onBeforeResize: this.onBeforeResize, onContentChanged: this.onContentChanged })
       } else if ((this.row.kind === 'content' || this.row.kind === 'textDetail') && this.row.content) {
-        ConversationContentBlock({ block: this.row.content, onReadDetail: this.onReadDetail, detailsInline: false,
+        ConversationContentBlock({ groupedSelection: this.groupedSelection, block: this.row.content, onReadDetail: this.onReadDetail, detailsInline: false,
           previewVisible: this.row.kind === 'textDetail',
           onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
       } else if (this.row.kind === 'error') {
-        ConversationError({ message: this.row.message, taskId: this.taskId, sendingId: this.feedbackSendingId,
+        ConversationError({ groupedSelection: this.groupedSelection, message: this.row.message, taskId: this.taskId, sendingId: this.feedbackSendingId,
           sentIds: this.feedbackSentIds, onFeedback: this.onFeedback, onBeforeResize: this.onBeforeResize,
           onContentChanged: this.onContentChanged })
       } else if (this.row.text) {
         Text(this.row.text, { controller: this.selections.controller() }).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption)
           .fontFamily(this.row.kind === 'toolText' ? 'monospace' : 'HarmonyOS Sans')
           .fontColor(this.row.kind === 'error' ? $r('app.color.error_color') : $r('app.color.text_secondary'))
-          .copyOption(CopyOptions.InApp)
+          .copyOption(CopyOptions.LocalDevice)
+          .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)

@@ -1,3 +1,4 @@
+import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { ToolDiffChunk, ToolDiffLine } from '../model/ToolDiffPresentation';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
@@ -8,6 +9,7 @@ import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 /** One small, lazy-mounted hunk slice. Horizontal scrolling never captures vertical transcript scrolling. */
 @Component
 export struct ToolDiffView {
+  @Prop groupedSelection: boolean = false;
   // Parsed chunks are immutable snapshots, replaced only when this tool result changes.
   @Prop chunk: ToolDiffChunk = new ToolDiffChunk('', '', []);
   @State private availableWidth: number = 280;
@@ -56,7 +58,8 @@ export struct ToolDiffView {
                 .fontFamily('monospace').fontColor(this.lineColor(line.kind)).textAlign(TextAlign.Center)
               Text(line.text || ' ', { controller: this.selections.controller(line.id) }).fontSize(12).lineHeight(20)
                 .fontFamily('monospace').fontColor(this.lineColor(line.kind)).maxLines(1).layoutWeight(1)
-                .copyOption(CopyOptions.InApp)
+                .copyOption(CopyOptions.LocalDevice)
+                .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
                 .onTextSelectionChange((start: number, end: number) => this.selections.changed(line.id, start, end))
                 .onDisAppear(() => this.selections.release(line.id))
             }.width('100%').constraintSize({ minHeight: 22 }).padding({ right: 8 })
