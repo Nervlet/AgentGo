@@ -104,17 +104,20 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   if (visible.length === 0) return;
   const last = visible[visible.length - 1];
   const toolImage = (block: AgentContentBlock): boolean => block.type === 'image' && !!block.toolCallId;
-  const lastBlocks = visibleMessageBlocks(last).filter((block: AgentContentBlock): boolean => !toolImage(block));
+  const lastBlocks = visibleMessageBlocks(last);
   let split = 0;
   lastBlocks.forEach((block: AgentContentBlock, index: number) => {
     if (block.type !== 'text' && block.type !== 'image') split = index + 1;
   });
-  let answer = lastBlocks.slice(split);
+  // Only an existing process absorbs the live candidate answer. Keep source order even when a tool image arrives late.
+  if (running && (split > 0 || lastBlocks.some(toolImage) || visible.slice(0, -1).some((message: ChatMessage): boolean =>
+    !!message.error || visibleMessageBlocks(message).length > 0))) split = lastBlocks.length;
+  const answer = lastBlocks.slice(split).filter((block: AgentContentBlock): boolean => !toolImage(block));
   const items: ConversationProcessItem[] = [];
   visible.forEach((message: ChatMessage) => {
-    const blocks = visibleMessageBlocks(message).filter((block: AgentContentBlock): boolean => !toolImage(block));
-    const count = message === last ? split : blocks.length;
-    blocks.slice(0, count).forEach((block: AgentContentBlock) => {
+    const blocks = message === last ? lastBlocks : visibleMessageBlocks(message);
+    blocks.forEach((block: AgentContentBlock, index: number) => {
+      if (message === last && index >= split && !toolImage(block)) return;
       const blockIndex = message.content!.indexOf(block);
       items.push({ id: block.type === 'toolCall' ? (message.runId ?? anchorId) + ':tool:' + block.toolCallId :
         message.id + ':' + blockIndex, block, time: message.time });
@@ -123,28 +126,12 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
       items.push({ id: message.id + ':error', block: { type: 'text', text: remoteAuthoredMessage(message.error), status: 'failed' }, time: message.time });
     }
   });
-  // A trailing text block is only a candidate answer until the whole run settles.
-  // Keep live narration in the same ordered process, without manufacturing a process for plain chat.
-  if (running && items.length > 0) {
-    answer.forEach((block: AgentContentBlock): void => {
-      items.push({ id: last.id + ':' + last.content!.indexOf(block), block, time: last.time });
-    });
-    answer = [];
-  }
   const status = running ? 'streaming' : interrupted ? 'interrupted' : last.error ? 'failed' : last.status === 'interrupted' ||
     (answer.length === 0 && items.some((item: ConversationProcessItem): boolean => item.block.status === 'interrupted')) ?
     'interrupted' : last.status ?? 'completed';
   const changes = messages.find((message: ChatMessage): boolean => !!message.turnChanges)?.turnChanges;
   if (items.length > 0 || (changes?.fileCount ?? 0) > 0) result.push({ id: 'process-' + anchorId, role: 'assistant', text: '',
     time: visible[0].time, kind: 'process', items, running, status, runId: last.runId, turnChanges: changes });
-  visible.forEach((message: ChatMessage): void => {
-    const images = visibleMessageBlocks(message).filter(toolImage);
-    if (images.length > 0) {
-      const shown = displayMessage(message, images);
-      shown.id = message.id + ':tool-images'; shown.error = undefined;
-      result.push(shown);
-    }
-  });
   if (answer.length > 0 || last.error || last.status === 'interrupted' || interrupted) {
     const shown = displayMessage(last, answer);
     if (interrupted && !last.error) shown.status = 'interrupted';

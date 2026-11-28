@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {loadEts} from '../helpers/ets-loader.mjs';
-import { conversationPresentation } from '../helpers/conversation-list-model.mjs';
+import { conversationListModel, conversationPresentation, presentationModel } from '../helpers/conversation-list-model.mjs';
 const {readConversationImage}=loadEts('entry/src/main/ets/features/chat/service/ConversationImage.ets');
 const {validAgentContent}=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
 const {updateComposerAttachments}=loadEts('entry/src/main/ets/features/chat/model/ComposerAttachmentState.ets',{}, {Observed:value=>value});
 const page=(field,text,offset,hasMore=false,extra={})=>({detailRef:'entry:1',field,text,nextOffset:offset+text.length,hasMore,mimeType:'image/png',...extra});
 
-test('tool image events survive late assistant envelopes, stay outside collapsed execution steps and do not duplicate',()=>{
+test('tool image events survive late assistant envelopes, stay in execution steps and do not duplicate',()=>{
  const {applyAgentEvent}=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
  const {conversationDisplayMessages}=conversationPresentation;
  let state={sessionId:'s',cwd:'/work',projectId:'p',title:'Images',status:'running',activeRunId:'r',latestSeq:0,updatedAt:'',messages:[]};
@@ -22,11 +22,49 @@ test('tool image events survive late assistant envelopes, stay outside collapsed
  assert.equal(state.messages[0].content[1].detailRef,'result:1');
  send('message.completed',{messageId:'answer',text:'Scan this code',status:'completed',content:[{type:'text',text:'Scan this code'}]});
  const before=JSON.stringify(state.messages),shown=conversationDisplayMessages(state.messages);
- assert.deepEqual(Array.from(shown,message=>message.kind),['process','message','message']);
- assert.equal(shown[0].items.some(item=>item.block.type==='image'),false);
- assert.deepEqual(JSON.parse(JSON.stringify(shown[1].content)),[image]);assert.equal(shown[2].text,'Scan this code');
+ assert.deepEqual(Array.from(shown,message=>message.kind),['process','message']);
+ assert.deepEqual(Array.from(shown[0].items, item => item.block.type), ['toolCall', 'image']);
+ assert.deepEqual(JSON.parse(JSON.stringify(shown[0].items[1].block)), image);
+ assert.equal(shown[1].text,'Scan this code');
  assert.equal(JSON.stringify(state.messages),before);
  assert.throws(()=>send('tool.completed',{toolCallId:'picture',content:[{...image,toolCallId:'other'}]}),/工具内容无效/);
+});
+
+test('tool images follow the process disclosure without hiding final reply images or uploaded images', () => {
+  const { ConversationListData } = conversationListModel();
+  const { updateChatMessages } = presentationModel;
+  const screenshot = { type: 'image', mimeType: 'image/png', detailRef: 'tool:1', toolCallId: 'screenshot' };
+  const finalImage = { type: 'image', mimeType: 'image/png', detailRef: 'final:3' };
+  const uploaded = { type: 'image', mimeType: 'image/png', detailRef: 'user:1' };
+  const source = [
+    { id: 'user', role: 'user', text: '', time: '', content: [uploaded] },
+    { id: 'final', role: 'assistant', text: '', time: '', runId: 'run', status: 'completed', content: [
+      { type: 'toolCall', toolName: 'browser_screenshot', toolCallId: 'screenshot', status: 'completed' },
+      { type: 'text', text: 'Result' }, screenshot, finalImage
+    ] }
+  ];
+  const data = new ConversationListData();
+  const display = running => conversationPresentation.conversationDisplayMessages(source, running, 'run');
+  const rows = () => Array.from({ length: data.totalCount() }, (_, index) => data.getData(index));
+  const images = () => rows().filter(row => row.content?.type === 'image').map(row => row.content.detailRef);
+  const live = updateChatMessages([], display(true));
+  const process = live.find(message => message.kind === 'process');
+  assert.deepEqual(Array.from(process.items, item => item.type), ['toolCall', 'text', 'image', 'image']);
+  process.expanded = false;
+  data.update('task', live);
+  assert.deepEqual(images(), [], 'a screenshot arriving while folded does not create a standalone row');
+  process.expanded = true;
+  data.update('task', live);
+  assert.deepEqual(images(), ['tool:1', 'final:3']);
+  const settled = updateChatMessages(live, display(false));
+  process.expanded = false;
+  data.update('task', settled);
+  assert.deepEqual(images(), ['final:3']);
+  assert.equal(rows().find(row => row.message.role === 'user').message.attachments[0].detailRef, 'user:1');
+  process.expanded = true;
+  data.update('task', settled);
+  assert.deepEqual(images(), ['tool:1', 'final:3']);
+  assert.equal(rows().find(row => row.content?.detailRef === 'tool:1').message.kind, 'process');
 });
 
 test('a bounded thumbnail is read once; the full image is fetched only by an explicit preview request',async()=>{
