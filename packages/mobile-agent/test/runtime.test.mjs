@@ -297,6 +297,22 @@ test('Pi submission state treats provider hard exits as failures without retryin
   runtime.receive({...scope,kind:'name',context:JSON.stringify([{role:'user',text:'修复登录超时'}]),selection:{provider:'test',modelId:'fake'}});await tick();await tick();
   assert.equal(packets.find(p=>p.kind==='name.result').title,'修复登录超时');assert.equal(packets.some(p=>['tool','storage','event'].includes(p.kind)),false);assert.equal(typeof optionsSeen.fetch,'function');assert.match(optionsSeen.apiKey,/agentgo-key/);
  });
+test('phone next-prompt generation is separate from naming and never invokes tools or saves a message', async () => {
+ const packets=[]; const seen=[];
+ const runtime=createPhoneRuntime(p=>packets.push(p),{models:{getModel:()=>model,streamSimple:(_model,ctx)=>{
+   assert.equal(ctx.tools,undefined); seen.push(ctx.messages[0].content[0].text);
+   return stream(answer([{type:'text',text:'请运行测试'}]));
+ }}});
+ const context=JSON.stringify([{role:'user',text:'修复编辑器'},{role:'assistant',text:'已修复。'}]);
+ const request={...scope,kind:'name',context,selection:{provider:'test',modelId:'fake'}};
+ runtime.receive(request);
+ runtime.receive({...request,runId:'suggestion-job',suggestPrompt:true});
+ await tick(); await tick();
+ assert.match(seen[1],/Predict the one short message/);
+ assert.equal(packets.find(p=>p.runId==='suggestion-job'&&p.kind==='name.result').suggestion,'请运行测试');
+ assert.equal(packets.filter(p=>['tool','storage','event'].includes(p.kind)).length,0);
+});
+
  test('new prompt cancels background naming without blocking the actual Agent',async()=>{
   const packets=[];let calls=0,namingSignal,runtime;runtime=createPhoneRuntime(p=>{packets.push(p);},{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_m,_c,options)=>{if(++calls===1){namingSignal=options.signal;return {result:()=>new Promise(()=>{})};}return stream(answer([{type:'text',text:'正常回复'}]));}}});
   runtime.receive({...scope,kind:'name',context:JSON.stringify([{role:'user',text:'修复登录超时'}]),selection:{provider:'test',modelId:'fake'}});await tick();

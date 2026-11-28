@@ -99,6 +99,19 @@ test('composer Ctrl+Enter uses its existing send callback once, preserving IME c
   page.handleKey(keyEvent(K.KEYCODE_ENTER, ['Ctrl'])); assert.deepEqual(sent, ['draft']);
   page.handleKey(keyEvent(K.KEYCODE_ENTER, [], KeyType.Up));
   page.readOnly = true; assert.equal(page.handleKey(keyEvent(K.KEYCODE_ENTER, ['Ctrl'])), false);
+  page.readOnly = false;
+  assert.equal(page.handleKey(keyEvent(K.KEYCODE_TAB)), false, 'keep ordinary focus navigation without a suggestion');
+  page.suggestion = 'Run the tests';
+  const accepted = [];
+  page.onAcceptSuggestion = (id, text) => accepted.push({ id, text });
+  assert.equal(page.handleKey(keyEvent(K.KEYCODE_TAB, ['Shift'])), false);
+  page.composing = true; assert.equal(page.handleKey(keyEvent(K.KEYCODE_TAB)), false);
+  page.composing = false; page.value = 'existing draft'; assert.equal(page.handleKey(keyEvent(K.KEYCODE_TAB)), false);
+  page.value = '';
+  assert.equal(page.handleKey(keyEvent(K.KEYCODE_TAB)), true);
+  assert.equal(page.handleKey(keyEvent(K.KEYCODE_TAB)), true, 'held Tab is consumed but does not accept twice');
+  assert.deepEqual(accepted, [{ id: 'draft', text: 'Run the tests' }]);
+  assert.deepEqual(sent, ['draft'], 'acceptance did not submit');
 });
 
 test('quick switch searches machine, project and chat context, keeps recency and never mutates the source state', () => {

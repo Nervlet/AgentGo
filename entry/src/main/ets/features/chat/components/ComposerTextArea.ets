@@ -1,8 +1,11 @@
-import { AppKeyboardFocus, ShortcutKeyLatch, submitShortcut } from '../../../shared/model/AppKeyboard';
+import { AppKeyboardFocus, ShortcutKeyLatch, acceptSuggestionShortcut, submitShortcut } from '../../../shared/model/AppKeyboard';
 import { localized } from '../../../shared/i18n/Localization';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { FormAction } from '../../../shared/components/FormAction';
+
+const EDITOR_PADDING_X = 10;
 
 /** Own the editor's geometry so typing/IME layout does not invalidate the conversation tree. */
 @Component
@@ -18,6 +21,8 @@ export struct ComposerTextArea {
   @Prop @Watch('onValueChanged') value: string = '';
   @Prop placeholder: string = '';
   @Prop readOnly: boolean = false;
+  @Prop suggestion: string = '';
+  onAcceptSuggestion: (taskId: string, text: string) => void = (): void => {};
   onSubmit: (taskId: string) => void = (): void => {};
   private keyboardOwner: number = AppKeyboardFocus.nextOwner();
   private keyboardKeys: ShortcutKeyLatch = new ShortcutKeyLatch();
@@ -28,7 +33,7 @@ export struct ComposerTextArea {
   private controller: TextAreaController = new TextAreaController();
   private measurement: FrameUpdate = new FrameUpdate(true);
   private mounted: boolean = false;
-  private composing: boolean = false;
+  @State private composing: boolean = false;
 
   aboutToAppear(): void { this.mounted = true; this.measure(); }
   aboutToDisappear(): void {
@@ -39,7 +44,12 @@ export struct ComposerTextArea {
   private handleKey(event: KeyEvent): boolean {
     if (event.type === KeyType.Up) return this.keyboardKeys.release(event.keyCode);
     if (this.keyboardKeys.has(event.keyCode)) return true;
-    if (this.readOnly || this.composing || !submitShortcut(event)) return false;
+    if (this.readOnly || this.composing) return false;
+    if (this.showSuggestion() && acceptSuggestionShortcut(event)) {
+      if (event.type === KeyType.Down && this.keyboardKeys.press(event.keyCode)) this.acceptSuggestion();
+      return true;
+    }
+    if (!submitShortcut(event)) return false;
     if (event.type === KeyType.Down && this.keyboardKeys.press(event.keyCode)) this.onSubmit(this.taskId);
     return true;
   }
@@ -68,6 +78,10 @@ export struct ComposerTextArea {
     // Read after native text layout, including soft wraps and IME preview text. Never count '\n'.
     this.measurement.request(context, (): void => {
       if (!this.mounted) return;
+      if (!this.value && !this.composing) {
+        if (this.inputHeight !== 36) this.inputHeight = 36;
+        return;
+      }
       const rect = this.controller.getTextContentRect();
       if (!rect || !Number.isFinite(rect.height) || rect.height < 0) return;
       const height = Math.min(116, Math.max(36, Math.ceil(context.px2vp(rect.height)) + 12));
@@ -75,11 +89,23 @@ export struct ComposerTextArea {
     });
   }
 
-  build() {
-    TextArea({ text: this.value, placeholder: this.placeholder, controller: this.controller })
+  private showSuggestion(): boolean { return !this.value && !this.readOnly && !this.composing && !!this.suggestion; }
+
+  private nativePlaceholder(): string { return this.showSuggestion() ? this.suggestion : this.placeholder; }
+
+  private acceptSuggestion(focus: boolean = false): void {
+    if (!this.showSuggestion()) return;
+    this.onAcceptSuggestion(this.taskId, this.suggestion);
+    if (focus) {
+      try { this.getUIContext().getFocusController().requestFocus('session-draft-input'); } catch (_) {}
+    }
+  }
+
+  @Builder private editor() {
+    TextArea({ text: this.value, placeholder: this.nativePlaceholder(), controller: this.controller })
       .width('100%')
       .height(this.inputHeight)
-      .padding({ left: 10, right: 10, top: 6, bottom: 6 })
+      .padding({ left: EDITOR_PADDING_X, right: EDITOR_PADDING_X, top: 6, bottom: 6 })
       .fontSize(ComponentMetrics.typeBody)
       .lineHeight(20)
       .fontColor($r('app.color.text_primary'))
@@ -104,5 +130,21 @@ export struct ComposerTextArea {
       .onBlur(() => { AppKeyboardFocus.release(this.keyboardOwner); this.keyboardKeys.clear(); this.onFocusChanged(this.taskId, false); })
       .onKeyPreIme((event: KeyEvent): boolean => this.handleKey(event))
       .id('session-draft-input').accessibilityText(this.localized($r('app.string.chat_agent_task_input')))
+  }
+
+  @Builder private suggestionAction() {
+    if (this.showSuggestion()) {
+      // The native placeholder draws the text. This overlay is only a tap/accessibility target and does not size the editor.
+      FormAction({ actionId: 'composer-prompt-suggestion', label: this.suggestion, quiet: true, labelVisible: false,
+        accessibilityLabel: this.localized($r('app.string.chat_use_prompt_suggestion'), this.suggestion),
+        onAction: () => this.acceptSuggestion(true) })
+        .responseRegion({ x: 0, y: 0, width: '100%', height: this.inputHeight })
+    }
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      this.editor()
+    }.width('100%').overlay(this.suggestionAction, { align: Alignment.TopStart, offset: { x: EDITOR_PADDING_X } })
   }
 }

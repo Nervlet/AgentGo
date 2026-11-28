@@ -50,6 +50,7 @@ import { ApplicationWorkbench, WorkbenchPersistence } from '../core/application/
 import { ApplicationService } from '../core/application/ApplicationService';
 import { ApplicationSettings } from '../core/application/ApplicationSettings';
 import { PluginService } from '../core/application/PluginService';
+import { PromptSuggestionPreferences } from '../core/application/PromptSuggestionPreferences';
 import { SessionNamingCoordinator } from '../core/application/SessionNamingCoordinator';
 import { CloudSyncRuntime } from '../core/sync/CloudSyncRuntime';
 
@@ -156,6 +157,7 @@ export class ApplicationRuntime {
       if (AppIdentityRuntime.signedIn()) LocalAgentRuntime.manager().executionChanged(true);
     });
     FeedbackRuntime.configure(context);
+    PromptSuggestionPreferences.initialize(context);
     const state = new ApplicationWorkbench(new WorkbenchStorageAdapter(context));
     const settings = new ApplicationSettings(context);
     LocalFilesRuntime.configure(context);

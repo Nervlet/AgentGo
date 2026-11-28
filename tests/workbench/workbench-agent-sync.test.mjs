@@ -81,6 +81,77 @@ test('background-task snapshots preserve the selected connection view and unknow
   assert.equal(h.index.tasks, tasks); assert.equal(h.index.agentView, selected); assert.deepEqual(h.calls.saves, []);
 });
 
+test('the opted-in workbench restores the same next prompt after clearing a draft without sending or generating again', async () => {
+  const h = harness(); h.open();
+  const id = h.index.selectedTaskId;
+  h.index.setDraft('', id);
+  h.index.promptSuggestionsEnabled = true;
+  const settled = { ...agentViewFixture(id), capabilities: ['session.suggestion'], queue: [] };
+  const running = { ...settled, snapshot: { ...settled.snapshot, status: 'running', activeRunId: 'run' } };
+  let generated = 0;
+  h.agentManager.generatePromptSuggestion = async (task, run, current) => {
+    assert.equal(task.id, id);
+    assert.equal(run, 'run');
+    assert.equal(current(), true);
+    generated++;
+    return 'Run the tests';
+  };
+  h.index.onAgentView(settled);
+  await settleCommands();
+  assert.equal(generated, 0);
+  h.index.onAgentView(running);
+  h.index.onAgentView(settled);
+  await settleCommands();
+  assert.equal(generated, 1);
+  assert.equal(h.index.visiblePromptSuggestion(id), 'Run the tests');
+  h.index.acceptPromptSuggestion('another-chat', 'Run the tests');
+  assert.equal(h.index.task().draft, '');
+  h.index.acceptPromptSuggestion(id, 'Run the tests');
+  assert.equal(h.index.task().draft, 'Run the tests');
+  assert.equal(h.index.visiblePromptSuggestion(id), '');
+  h.index.setDraft('Different text', id);
+  assert.equal(h.index.visiblePromptSuggestion(id), '');
+  h.index.setDraft('', id);
+  assert.equal(h.index.visiblePromptSuggestion(id), 'Run the tests');
+  await settleCommands();
+  assert.equal(generated, 1);
+  assert.equal(h.calls.agentSends.length, 0);
+  h.index.onAgentView({ ...running, snapshot: { ...running.snapshot, activeRunId: 'next' } });
+  assert.equal(h.index.promptSuggestion, '', 'a new run retires the old suggestion');
+});
+
+test('switching sessions restores a matching suggestion without another model request or a draft change', async () => {
+  const h = harness(); const state = h.open();
+  h.index.promptSuggestionsEnabled = true;
+  const original = state.selectedTaskId, other = state.tasks.find(task => task.id !== original).id;
+  const settled = { ...agentViewFixture(original), capabilities: ['session.suggestion'], queue: [] };
+  const otherView = { ...agentViewFixture(other), capabilities: ['session.suggestion'], queue: [] };
+  h.agentManager.view = id => id === original ? settled : otherView;
+  let generated = 0;
+  h.agentManager.generatePromptSuggestion = async () => { generated++; return 'Run the tests'; };
+  h.index.setDraft('', original);
+  h.index.setDraft('', other);
+  h.index.onAgentView({ ...settled, snapshot: { ...settled.snapshot, status: 'running', activeRunId: 'run' } });
+  h.index.onAgentView(settled);
+  await settleCommands();
+  assert.equal(generated, 1);
+  const select = id => { h.index.selectedTaskId = id; h.index.onSelectedTaskChanged(); };
+  select(other);
+  assert.equal(h.index.visiblePromptSuggestion(other), '');
+  select(original);
+  assert.equal(h.index.visiblePromptSuggestion(original), 'Run the tests');
+  assert.equal(h.index.task().draft, '');
+  h.index.setDraft('unsent', original);
+  select(other);
+  select(original);
+  assert.equal(h.index.visiblePromptSuggestion(original), '');
+  assert.equal(h.index.task().draft, 'unsent');
+  h.index.setDraft('', original);
+  assert.equal(h.index.visiblePromptSuggestion(original), 'Run the tests');
+  await settleCommands();
+  assert.equal(generated, 1);
+});
+
 test('authentication visibility depends only on explicit interaction state', () => {
   const h = harness(); h.open();
   for (const phase of ['idle', 'connecting', 'verify', 'auth', 'ready', 'error']) {

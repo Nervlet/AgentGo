@@ -1,6 +1,14 @@
 {
   "string": [
     {
+      "name": "settings_prompt_suggestions",
+      "value": "Next message suggestions"
+    },
+    {
+      "name": "settings_prompt_suggestions_description",
+      "value": "After a reply, use the current model and recent messages to suggest what to type next. Uses additional model quota and never sends automatically."
+    },
+    {
       "name": "settings_getting_verification_code_0",
       "value": "Getting verification code"
     },

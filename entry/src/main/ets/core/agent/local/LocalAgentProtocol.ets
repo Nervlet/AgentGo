@@ -18,7 +18,7 @@ export interface AppToolArgs extends IntegrationToolArgs, ConfigurationArgs, App
 }
 export interface LocalAgentPacket extends LocalStorageRequest {
   kind: string; taskId?: string; runId?: string; id?: string; type?: string; data?: AgentEventData;
-  title?: string | null; context?: string; toolCallId?: string; name?: string; args?: AppToolArgs; result?: string; error?: boolean; serverId?: string; expectedRevision?: string;
+  title?: string | null; suggestion?: string | null; context?: string; toolCallId?: string; name?: string; args?: AppToolArgs; result?: string; error?: boolean; serverId?: string; expectedRevision?: string;
   url?: string; method?: string; headers?: Record<string, string>; body?: string;
 }
 export interface LocalToolReceipt { id: string; state: 'started' | 'completed'; result?: string; error?: boolean; }
@@ -41,7 +41,7 @@ export interface LocalAgentCommand extends LocalViewQuery {
   recovery?: 'continue' | 'retry'; recoveryRevision?: string;
   replaceEntryId?: string;
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel;
-  mcpServers?: McpServerInfo[]; title?: string; credentialReference?: string; machineInstructions?: string; resume?: boolean;
+  mcpServers?: McpServerInfo[]; title?: string; suggestPrompt?: boolean; credentialReference?: string; machineInstructions?: string; resume?: boolean;
   requestId?: string; abortPrevious?: boolean; accountId?: string; receiptIds?: string[];
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }

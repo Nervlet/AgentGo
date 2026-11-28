@@ -3,6 +3,7 @@ import { localized } from '../../../shared/i18n/Localization';
 import { PageHeader } from '../../../shared/components/PageHeader';
 import { SettingsLanguagePicker } from './SettingsLanguagePicker';
 import { SessionNamingSetting } from './SessionNamingSetting';
+import { PromptSuggestionSetting } from './PromptSuggestionSetting';
 
 @Component
 export struct GeneralSettingsPage {
@@ -26,6 +27,7 @@ export struct GeneralSettingsPage {
         Column() {
           SettingsLanguagePicker()
           SessionNamingSetting()
+          PromptSuggestionSetting()
         }.width('100%').padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceXl })
           .alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)

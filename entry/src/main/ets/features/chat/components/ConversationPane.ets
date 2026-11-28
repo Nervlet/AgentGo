@@ -89,6 +89,8 @@ export struct ConversationPane {
   @StorageProp('defaultAgentModel') private defaultModelPreference: DefaultModelPreference = {};
   @Prop selectedModel: AgentModel | undefined = undefined;
   @Prop modelSelectionError: string = '';
+  @Prop promptSuggestion: string = '';
+  onAcceptPromptSuggestion: (id: string, text: string) => void = (): void => {};
   @Prop agentStatus: string = '';
   @Prop agentError: string = '';
   @Prop agentErrorKind: AgentErrorKind = 'connection';
@@ -1646,7 +1648,8 @@ export struct ConversationPane {
         if ((this.task.attachments?.length ?? 0) > 0) this.composerAttachments()
         ForEach([this.task.id], (taskId: string) => {
           ComposerTextArea({ taskId, value: this.task.draft, placeholder: this.voiceActive() ? this.localized($r('app.string.chat_speak_now_transcribed_text_will_appear_here')) : this.placeholder(),
-            readOnly: this.voiceActive(),
+            readOnly: this.voiceActive(), suggestion: this.promptSuggestion,
+            onAcceptSuggestion: this.onAcceptPromptSuggestion,
             onSubmit: (id: string): void => { if (id === this.task.id) this.send(); },
             onDraft: (id: string, value: string) => this.onDraft(value, id),
             onFocusChanged: (id: string, focused: boolean) => { if (id === this.task.id) this.composerFocused = focused; },

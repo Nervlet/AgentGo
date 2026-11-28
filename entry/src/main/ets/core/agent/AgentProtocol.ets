@@ -104,7 +104,7 @@ export interface AgentResult {
   curatedPlugin?: CuratedPluginState; pluginTools?: CuratedToolDefinition[]; pluginJob?: CuratedToolJob;
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;
-  title?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
+  title?: string | null; suggestion?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   pid?: number; inspectionOnly?: boolean;
   apiVersion?: number; protocolVersion?: number; version?: string; runtimeSha256?: string; capabilities?: string[]; snapshot?: AgentSnapshot;
   stopping?: boolean;

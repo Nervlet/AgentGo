@@ -30,7 +30,8 @@ import { localImagePreview } from './LocalImagePreview';
 import { findCapabilityDefinition } from '../../application/CapabilityDefinitions';
 interface LocalNamingMessage { role: string; text: string; }
 class LocalNamingJob {
-  taskId: string = ''; runId: string = ''; account?: AgentAccountInfo; timer: number = -1;
+  taskId: string = ''; runId: string = ''; key: string = ''; suggestion: boolean = false;
+  account?: AgentAccountInfo; timer: number = -1;
   resolve: (title: string | null) => void = () => {};
 }
 class LocalSessionAccess {
@@ -133,7 +134,7 @@ export class LocalAgentRuntime {
   }
   retryEngine(): void { if (!this.engineReady) this.restart?.(); }
   detach(): void {
-    this.naming.forEach((job: LocalNamingJob) => this.cancelTitle(job.taskId));
+    this.naming.forEach((job: LocalNamingJob) => this.cancelAuxiliaryText(job.key));
     this.access.forEach((job: LocalSessionAccess) => { clearTimeout(job.timer); job.reject(new Error(localized($r('app.string.agent_on_device_engine_disconnected_try_again_357')))); });
     this.access.clear();
     this.imagePreviews.clear();
@@ -144,7 +145,7 @@ export class LocalAgentRuntime {
   }
   setForeground(active: boolean): void {
     this.foreground = active;
-    if (!active) this.naming.forEach((job: LocalNamingJob) => this.cancelTitle(job.taskId));
+    if (!active) this.naming.forEach((job: LocalNamingJob) => this.cancelAuxiliaryText(job.key));
     if(active){if(!this.engineReady)this.retryEngine();this.resumePending();}
     else if(!this.executable())this.executionChanged(false);
   }
@@ -336,13 +337,15 @@ export class LocalAgentRuntime {
     return detail;
   }
   private finishTitle(job: LocalNamingJob, title: string | null): void {
-    if (this.naming.get(job.taskId) !== job) return;
-    this.naming.delete(job.taskId); clearTimeout(job.timer); this.http.cancelRun(job.runId); job.resolve(title);
+    if (this.naming.get(job.key) !== job) return;
+    this.naming.delete(job.key); clearTimeout(job.timer); this.http.cancelRun(job.runId); job.resolve(title);
   }
-  cancelTitle(taskId: string): void {
-    const job = this.naming.get(taskId); if (!job) return;
+  cancelTitle(taskId: string): void { this.cancelAuxiliaryText(taskId); }
+  cancelPromptSuggestion(taskId: string): void { this.cancelAuxiliaryText('suggestion:' + taskId); }
+  private cancelAuxiliaryText(key: string): void {
+    const job = this.naming.get(key); if (!job) return;
     this.finishTitle(job, null);
-    this.sendCommand({kind: 'name.stop', taskId, runId: job.runId}).catch(() => {});
+    this.sendCommand({kind: 'name.stop', taskId: job.taskId, runId: job.runId}).catch(() => {});
   }
   async syncTitle(task: TaskSession): Promise<void> {
     this.cancelTitle(task.id);
@@ -350,34 +353,43 @@ export class LocalAgentRuntime {
     session.snapshot.title = task.title; session.snapshot.titleRevision = task.titleRevision ?? 0;
     this.publish(session);
   }
-  async generateTitle(task: TaskSession): Promise<string | null> {
+  generateTitle(task: TaskSession): Promise<string | null> { return this.generateAuxiliaryText(task); }
+  generatePromptSuggestion(task: TaskSession, runId: string, current: () => boolean): Promise<string | null> {
+    return this.generateAuxiliaryText(task, runId, current);
+  }
+  private async generateAuxiliaryText(task: TaskSession, runId?: string, current: () => boolean = (): boolean => true): Promise<string | null> {
     const identity = AppIdentityRuntime.access();
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
+    if (!current() || (runId && session.snapshot.status !== 'idle')) return null;
     if (!this.foreground || !this.engineReady) throw new Error(localized($r('app.string.agent_open_agentgo_in_the_foreground_before_generating_a_title_382')));
-    if (this.naming.has(task.id)) throw new Error(localized($r('app.string.agent_generating_title_383')));
+    const key = runId ? 'suggestion:' + task.id : task.id;
+    if (this.naming.has(key)) throw new Error(localized($r('app.string.agent_generating_title_383')));
     const job = new LocalNamingJob(); job.taskId = task.id; job.runId = 'naming-' + util.generateRandomUUID();
+    job.key = key; job.suggestion = !!runId;
     const pending = new Promise<string | null>((resolve) => { job.resolve = resolve; });
-    this.naming.set(task.id, job); job.timer = setTimeout(() => this.cancelTitle(task.id), 22000);
+    this.naming.set(key, job); job.timer = setTimeout(() => this.cancelAuxiliaryText(key), runId ? 10000 : 22000);
     try {
       const account = (await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo) => value.id === session.accountId);
       if (!account || !supportsLocalProvider(account.provider)) throw new Error(localized($r('app.string.agent_select_an_available_on_device_model_first_384')));
       const credential = await AgentAccountRuntime.credentialForConnection(account.id); credential.apiKey = '';
-      if (this.naming.get(task.id) !== job || !this.foreground || session.runId) { this.cancelTitle(task.id); return null; }
+      if (this.naming.get(key) !== job) return null;
+      if (!current() || !this.foreground || session.runId) { this.cancelAuxiliaryText(key); return null; }
       job.account = account;
       const messages = task.messages.filter((m) => ['user', 'assistant'].includes(m.role) && m.text && m.status !== 'failed' && m.status !== 'interrupted');
-      const selected = messages.length > 6 ? [messages[0]].concat(messages.slice(-5)) : messages;
+      const selected = runId ? messages.slice(-4) : messages.length > 6 ? [messages[0]].concat(messages.slice(-5)) : messages;
       identity();
-      await this.sendCommand({ kind: 'name', taskId: task.id, runId: job.runId, title: task.title,
+      await this.sendCommand({ kind: 'name', taskId: task.id, runId: job.runId, title: task.title, suggestPrompt: !!runId,
         context: JSON.stringify(selected.map((m): LocalNamingMessage => ({role: m.role, text: m.text.slice(0,1800)}))),
         credentialReference: localCredentialReference(job.runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
         selection: {provider: account.provider, modelId: session.modelId, baseUrl: account.baseUrl, config: account.config} });
-    } catch (_) { this.cancelTitle(task.id); }
+    } catch (_) { if (this.naming.get(key) === job) this.cancelAuxiliaryText(key); }
     return pending;
   }
   private async handleNaming(packet: LocalAgentPacket, job: LocalNamingJob): Promise<void> {
     if (packet.kind === 'name.result') {
-      const title = typeof packet.title === 'string' && packet.title.trim().length > 0 && packet.title.length <= 80 ? packet.title.trim() : null;
-      this.finishTitle(job, title); return;
+      const value = job.suggestion ? packet.suggestion : packet.title;
+      const clean = typeof value === 'string' && value.trim().length > 0 && value.length <= (job.suggestion ? 160 : 80) ? value.trim() : null;
+      this.finishTitle(job, clean); return;
     }
     if (packet.kind === 'http.cancel') { if (packet.id?.startsWith(job.runId + '-http-')) this.http.cancel(packet.id); return; }
     if (packet.kind !== 'http') return;
@@ -387,10 +399,10 @@ export class LocalAgentRuntime {
       if (!account || account.updatedAt !== job.account.updatedAt) throw new Error(localized($r('app.string.agent_model_configuration_updated_386')));
       const credential = await AgentAccountRuntime.credentialForConnection(account.id);
       try {
-        if (this.naming.get(job.taskId) !== job) return;
+        if (this.naming.get(job.key) !== job) return;
         await this.http.request(packet, account, credential, (value: LocalAgentCommand) => { this.sendCommand(value).catch(() => {}); });
       } finally { credential.apiKey = ''; }
-    } catch (_) { if (this.naming.get(job.taskId) === job) await this.sendCommand({kind: 'http.error', taskId: job.taskId, runId: job.runId, id: packet.id, error: localized($r('app.string.agent_title_request_incomplete_387'))}); }
+    } catch (_) { if (this.naming.get(job.key) === job) await this.sendCommand({kind: 'http.error', taskId: job.taskId, runId: job.runId, id: packet.id, error: localized($r('app.string.agent_title_request_incomplete_387'))}); }
   }
   async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): Promise<void> {
     const session = this.session(taskId); await this.load(session); this.assertIdle(session, true);
@@ -415,7 +427,7 @@ export class LocalAgentRuntime {
   }
   async send(task: TaskSession, preserveDraft: boolean = false, replaceEntryId?: string, recovery?: 'continue' | 'retry'): Promise<void> {
     const identity = AppIdentityRuntime.access();
-    this.cancelTitle(task.id);
+    this.cancelTitle(task.id); this.cancelPromptSuggestion(task.id);
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
     if (task.archived || task.deletion || !this.foreground) throw new Error(localized($r('app.string.agent_open_an_unarchived_global_session_in_the_foreground_393')));
     const prompt = recovery ? '' : attachmentPrompt(task.draft, task.attachments ?? [], LOCAL_ATTACHMENT_TARGET); if (!recovery && !prompt) return;
@@ -491,7 +503,7 @@ export class LocalAgentRuntime {
   }
   assertCanForget(taskId: string): void { const session = this.sessions.get(taskId); if (session) this.assertIdle(session); }
   async forget(taskId: string): Promise<void> {
-    this.assertCanForget(taskId); this.cancelTitle(taskId);
+    this.assertCanForget(taskId); this.cancelTitle(taskId); this.cancelPromptSuggestion(taskId);
     await this.durable.remove(taskId); this.store.remove(taskId); this.sessions.delete(taskId);
   }
   private event(session: LocalSession, runId: string, type: string, data: AgentEventData): void {
@@ -517,7 +529,8 @@ export class LocalAgentRuntime {
       if (epoch !== this.engineEpoch) return;
       this.engineReady = true; this.sessions.forEach((s: LocalSession) => { this.publish(s); this.restore(s); }); return;
     }
-    const naming = this.naming.get(packet.taskId ?? '');
+    const titleJob = this.naming.get(packet.taskId ?? '');
+    const naming = titleJob?.runId === packet.runId ? titleJob : this.naming.get('suggestion:' + (packet.taskId ?? ''));
     if (naming && packet.runId === naming.runId) { await this.handleNaming(packet, naming); return; }
     const session = this.sessions.get(packet.taskId ?? ''); const runId = packet.runId ?? '';
     const access = this.access.get(packet.taskId ?? '');

@@ -18,7 +18,7 @@ import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from 
 import { API_VERSION } from './protocol.mjs';
 import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
 import { RuntimeUpdateGate } from './runtime-update.mjs';
-export const VERSION = '0.1.42';
+export const VERSION = '0.1.43';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -93,7 +93,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
           const runAdmission=['run.start','run.continue','run.retry','session.compact','workspace.integrate','workspace.revert'].includes(request.method)||
             (request.method==='run.enqueue'&&p.mode!=='steer');
           const commandAdmission=request.method==='command.start';
-          const otherAdmission=['session.fork','session.title.generate','workspace.initializeGit','workspace.configure','plugins.curated.install','credentials.check'].includes(request.method);
+          const otherAdmission=['session.fork','session.title.generate','session.suggestion.generate','workspace.initializeGit','workspace.configure','plugins.curated.install','credentials.check'].includes(request.method);
           const duplicate=runAdmission?runs.lookup(p).accepted:commandAdmission?commands.has(p.jobId):false;
           if((runAdmission||commandAdmission||otherAdmission)&&!duplicate){updateGate.admit();admissions++;admitted=true;}
           let result;
@@ -102,7 +102,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               if(p.inspect!==true&&p.apiVersion!==API_VERSION)fail('CLIENT_API_MISMATCH','The app and remote Agent APIs are incompatible. Existing connections and tasks were left running. Update the app or use a compatible remote runtime.');
               inspected=p.inspect===true;initialized=!inspected;if(inspected)subscribed.clear();
-              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model','plugins.network-proxy.revisions','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
+              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model','plugins.network-proxy.revisions','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;
@@ -134,8 +134,10 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             }
             case 'session.title.generate':await plugins.prepare();result=await titles.generate(p);break;
             case 'session.title.cancel':titles.cancel(p.sessionId);result={cancelled:true};break;
+            case 'session.suggestion.generate':await plugins.prepare();result=await titles.generate(p,'suggestion');break;
+            case 'session.suggestion.cancel':titles.cancel(p.sessionId,'suggestion');result={cancelled:true};break;
             case 'session.title.set':titles.cancel(p.sessionId);result=store.setTitle(p);break;
-            case 'session.delete':titles.cancel(p.sessionId);result=await runs.deleteSession(p);subscribed.delete(p.sessionId);break;
+            case 'session.delete':titles.cancelAll(p.sessionId);result=await runs.deleteSession(p);subscribed.delete(p.sessionId);break;
             case 'session.list':result={sessions:store.list()};break;
             case 'session.read':result=store.snapshot(p.sessionId);break;
             case 'session.history':result={snapshot:store.snapshot(p.sessionId,p)};break;
@@ -156,12 +158,12 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               result=store.setModel(p);break;
             }
             case 'session.resources':{const snapshot=store.snapshot(p.sessionId);result=await sessionResources({cwd:snapshot.cwd,resourceHome:scope.resourceHome,sessionDir:store.directory(snapshot.sessionId)});break;}
-            case 'run.continue': case 'run.retry':titles.cancel(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p,request.method==='run.retry'?'retry':'continue');break;
-            case 'run.start':titles.cancel(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p);break;
+            case 'run.continue': case 'run.retry':titles.cancelAll(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p,request.method==='run.retry'?'retry':'continue');break;
+            case 'run.start':titles.cancelAll(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p);break;
             case 'run.enqueue':result=runs.enqueue(p);break;
             case 'run.queueCancel':result=runs.cancelQueued(p);break;
             case 'run.queueDismiss':result=runs.dismissQueued(p);break;
-            case 'session.compact':titles.cancel(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.compact(p);break;
+            case 'session.compact':titles.cancelAll(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.compact(p);break;
             case 'session.fork':result=await runs.forkSessionAt(p);break;
             case 'run.lookup':result=runs.lookup(p);break;
             case 'run.stop':result=runs.stop(p);break;
@@ -187,8 +189,8 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
       // JSON escaping can expand a valid 512 KiB subscription beyond 1 MiB.
       // Match the App frame budget; individual methods retain their own limits.
       const decoder=new JsonLineDecoder(request=>{queue=queue.then(()=>{
-        // Naming must not serialize the next user prompt behind a model request.
-        if(request?.method==='session.title.generate'){void handle(request);return;}
+        // Auxiliary requests must not serialize the next user prompt behind model generation.
+        if(['session.title.generate','session.suggestion.generate'].includes(request?.method)){void handle(request);return;}
         return handle(request);
       }).catch(()=>socket.destroy());},error=>{sendFrame(socket,{v:3,id:null,error:publicError(error)});if(error.code==='FRAME_TOO_LARGE')socket.end();},4*1024*1024);
       socket.on('data',data=>decoder.push(data));

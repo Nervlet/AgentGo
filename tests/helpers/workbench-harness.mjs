@@ -133,6 +133,7 @@ export function harness(connectedForSends = false, nativeOverrides = {}) {
   const application = {};
   const sentFeedback = new Set();
   const dependencies = {
+    '../core/application/PromptSuggestionFlow': loadEts('entry/src/main/ets/core/application/PromptSuggestionFlow.ets'),
     '../features/settings/service/FeedbackRuntime': { FeedbackRuntime: { sentKeys: () => [...sentFeedback], reportError: async (...args) => {
       if (behavior.feedbackFailure) throw Error('反馈未能发送');
       calls.feedback.push(['reportError', ...args]); await behavior.feedbackWait; sentFeedback.add(args[6]); return '诊断信息已提交';

@@ -1,4 +1,5 @@
 import { generateSessionTitle } from '../../../plugins/packages/session-naming/src/core.mjs';
+import { generatePromptSuggestion } from '../../../plugins/packages/session-naming/src/prompt-suggestion.mjs';
 import { clampThinkingLevel } from '@earendil-works/pi-ai';
 import { builtinModels } from '@earendil-works/pi-ai/providers/all';
 import { streamSimple as streamCodex } from '@earendil-works/pi-ai/api/openai-codex-responses';
@@ -52,26 +53,29 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
   }
   async function nameSession(command) {
     const {taskId,runId,selection}=command,scope={taskId,runId};
-    if(naming.has(taskId)||runs.has(taskId))throw new Error('会话仍在执行');
+    const key=command.suggestPrompt?'suggestion:'+taskId:taskId;
+    if(naming.has(key)||runs.has(taskId))throw new Error('会话仍在执行');
     if(unsupportedProviders.includes(selection.provider))throw new Error('模型不支持手机命名');
     if(selection.provider==='openai-codex'&&(!command.credentialReference?.endsWith('.agentgo-reference')||
       (selection.baseUrl&&selection.baseUrl!=='https://chatgpt.com/backend-api')))throw new Error('Codex 授权无效');
     let model=models.getModel(selection.provider,selection.modelId);if(!model)throw new Error('模型不可用');
     if(selection.baseUrl)model={...model,baseUrl:selection.baseUrl};
     const transport=createNativeFetch(send,scope),token=command.credentialReference||'agentgo-key-'+runId,controller=new AbortController();
-    const job={runId,transport,token,controller};naming.set(taskId,job);
+    const job={runId,transport,token,controller};naming.set(key,job);
+    const generate=command.suggestPrompt?generatePromptSuggestion:generateSessionTitle;
     try {
-      const title=await generateSessionTitle(JSON.parse(command.context||'[]'),{currentTitle:command.title,signal:controller.signal,timeoutMs:namingTimeoutMs,
+      const value=await generate(JSON.parse(command.context||'[]'),{currentTitle:command.title,signal:controller.signal,
+        timeoutMs:command.suggestPrompt?Math.min(namingTimeoutMs,7000):namingTimeoutMs,
         complete:async(prompt,signal)=>{
-          const options={sessionId:taskId,apiKey:token,env:environment(selection),transport:'sse',signal,maxTokens:1024,reasoning:clampThinkingLevel(model,'off')};
+          const options={sessionId:taskId,apiKey:token,env:environment(selection),transport:'sse',signal,maxTokens:command.suggestPrompt?256:1024,reasoning:clampThinkingLevel(model,'off')};
           if(model.api!=='google-generative-ai')options.fetch=transport.fetch;
           const context={messages:[{role:'user',content:[{type:'text',text:prompt}],timestamp:Date.now()}]};
           const response=await (model.provider==='openai-codex'?streamCodex(model,context,options):models.streamSimple(model,context,options)).result();
           if(response.stopReason==='error'||response.stopReason==='aborted')return '';
           return plain(response.content);
         }});
-      if(naming.get(taskId)===job)send({...scope,kind:'name.result',title});
-    } finally {transport.close();if(naming.get(taskId)===job)naming.delete(taskId);}
+      if(naming.get(key)===job)send({...scope,kind:'name.result',...(command.suggestPrompt?{suggestion:value}:{title:value})});
+    } finally {transport.close();if(naming.get(key)===job)naming.delete(key);}
   }
   async function viewSession(command) {
     const { taskId, runId } = command, scope = { taskId, runId };
@@ -100,7 +104,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
   }
   async function start(command) {
     const { taskId, runId, selection } = command; const scope = { taskId, runId };
-    cancelName(taskId);
+    cancelName(taskId); cancelName('suggestion:'+taskId);
     if (runs.has(taskId) || viewers.has(taskId)) throw new Error('全局会话正在运行或读取');
     if (unsupportedProviders.includes(selection.provider)) throw new Error('该供应商暂不支持手机执行，请选择其他模型服务');
     if (selection.provider === 'openai-codex' && (!command.credentialReference?.endsWith('.agentgo-reference') ||
@@ -257,8 +261,9 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
       clearTimeout(p.timer); pending.delete(value.id); value.error ? p.reject(Error(value.error)) : p.resolve(value.result ?? ''); return;
     }
     if (value.kind === 'name') { nameSession(value).catch(() => send({taskId:value.taskId,runId:value.runId,kind:'name.result',title:null})); return; }
-    if (value.kind === 'name.stop') { if(naming.get(value.taskId)?.runId===value.runId)cancelName(value.taskId); return; }
-    const titleJob=naming.get(value.taskId);
+    const namingKey=naming.get(value.taskId)?.runId===value.runId?value.taskId:'suggestion:'+value.taskId;
+    const titleJob=naming.get(namingKey);
+    if (value.kind === 'name.stop') { if(titleJob?.runId===value.runId)cancelName(namingKey); return; }
     if(titleJob?.runId===value.runId){titleJob.transport.receive(value);return;}
     if (value.kind === 'start') { start(value).catch(e => send({ taskId: value.taskId, runId: value.runId, kind: 'event', type: 'run.failed', data: { message: e.message } })); return; }
     const run = runs.get(value.taskId); if (!run || run.runId !== value.runId) return;

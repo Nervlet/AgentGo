@@ -89,6 +89,21 @@ test('leaving an editor invalidates pending measurement and retains the originat
   h.input.measure(); assert.equal(h.frames.length, 0);
 });
 
+test('ghost text uses the native placeholder and cannot enlarge an empty editor', () => {
+  const h = harness();
+  h.input.placeholder = 'Ask anything';
+  h.input.suggestion = 'Run the tests';
+  assert.equal(h.input.nativePlaceholder(), 'Run the tests');
+  h.layout(220); h.input.measure(); h.flush();
+  assert.equal(h.input.inputHeight, 36);
+  assert.deepEqual(h.drafts, []);
+  h.input.changed('typing');
+  assert.equal(h.input.nativePlaceholder(), 'Ask anything');
+  assert.match(source, /TextArea\(\{ text: this\.value, placeholder: this\.nativePlaceholder\(\)/);
+  assert.match(source, /labelVisible: false/);
+  assert.match(source, /\.overlay\(this\.suggestionAction,/);
+});
+
 test('unavailable and invalid native measurements cannot corrupt editor geometry', () => {
   const h = harness();
   for (const invalid of [undefined, NaN, Infinity, -1]) {

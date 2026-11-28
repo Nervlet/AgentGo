@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "chat_use_prompt_suggestion",
+      "value": "填入输入建议：%1$s"
+    },
+    {
       "name": "chat_queue_title",
       "value": "消息队列"
     },

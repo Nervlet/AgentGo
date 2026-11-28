@@ -9,6 +9,7 @@ import { WindowHeader } from '../shared/components/WindowHeader';
 import { localized, localizedQuantity } from '../shared/i18n/Localization';
 import { ConfigurationInteraction } from '../core/application/ApplicationConfiguration';
 import { AgentTurnChanges } from '../core/agent/AgentProtocol';
+import { PromptSuggestionFlow, promptSuggestionCompletedRun } from '../core/application/PromptSuggestionFlow';
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { FeedbackTarget } from '../features/settings/model/FeedbackTarget';
 import { PortForwardPanelState } from '../features/workspace/model/PortForwardPanelState';
@@ -280,6 +281,9 @@ struct Index {
   private dragStart: number = 0;
   @State private settingsScrollRequest: number = 0;
   private saveErrorShown: boolean = false;
+  @StorageProp('promptSuggestionsEnabled') @Watch('onPromptSuggestionPreferenceChanged') private promptSuggestionsEnabled: boolean = false;
+  @State private promptSuggestion: string = '';
+  private promptSuggestionFlow = new PromptSuggestionFlow((text: string): void => { this.promptSuggestion = text; });
   @State private agentAccounts: AgentAccountInfo[] = [];
   @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: this.localized($r('app.string.app_agent_not_connected_32')), error: '', accountId: '', modelId: '', thinkingLevel: '', tools: [], capabilities: [], queue: [],
     sshState: { phase: 'idle', message: this.localized($r('app.string.app_not_connected_33')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
@@ -389,6 +393,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.promptSuggestionFlow.reset();
     this.shortcutKeys.clear(); this.shortcutFrame.cancel();
     if (this.configurationRequestTimer !== -1) clearTimeout(this.configurationRequestTimer);
     this.configurationRequestTimer = -1;
@@ -416,6 +421,7 @@ struct Index {
     this.shortcutKeys.clear();
     // Execution lifecycle is owned by ApplicationRuntime, independent of this page.
     if (!this.workbenchForeground) {
+      this.promptSuggestionFlow.reset();
       if (this.uploads.busy) this.cancelAttachmentUploads();
       this.resetSplitResize();
       ChatTextSelection.dismiss();
@@ -1355,6 +1361,7 @@ struct Index {
     this.terminalFocusTarget = '';
     const original = this.tasks.find((task: TaskSession) => task.id === taskId);
     if (!original || original.draft === value || (this.forkBusy && original.forkDraft !== undefined)) return;
+    if (value.length > 0 && taskId === this.selectedTaskId) this.promptSuggestionFlow.cancelPending();
     const task = copyTaskSession(original); task.draft = value; this.updateTask(task);
   }
 
@@ -1513,6 +1520,7 @@ struct Index {
     if (this.voiceInput.taskId && this.voiceInput.taskId !== this.selectedTaskId) this.voiceController?.cancel();
     if (this.splitDragTaskId && this.splitDragTaskId !== this.selectedTaskId) this.resetSplitResize();
     this.onFocusLayoutChanged();
+    this.promptSuggestionFlow.select(this.selectedTaskId);
     if (!this.ready || !this.selectedTaskId) return;
     if (this.ensureTaskWorkspace()) this.saveSoon();
     const entered = this.lastAgentEntryTaskId !== this.selectedTaskId;
@@ -1573,6 +1581,42 @@ struct Index {
       }
     }
     if (view.forkDraft !== undefined) this.acknowledgeRecoveredFork(view);
+    this.observePromptSuggestion(task, view);
+  }
+
+  private onPromptSuggestionPreferenceChanged(): void { this.promptSuggestionFlow.reset(); }
+
+  private canShowPromptSuggestion(taskId: string): boolean {
+    const task = this.task();
+    return this.ready && this.promptSuggestionsEnabled && task?.id === taskId && this.conversationVisible() && !task.draft &&
+      !task.archived && !task.deletion && !task.forkDraft && !task.attachments?.length && !this.voiceInput.busy &&
+      this.agentView.taskId === taskId && this.agentView.connected && !this.agentView.busy && !this.agentView.synchronizing &&
+      !this.agentView.pendingOperation && this.agentView.snapshot?.status === 'idle' && !this.agentView.snapshot.lastError &&
+      !this.agentView.snapshot.activeRunId && !this.agentView.queue.some((item) => ['queued', 'sending', 'unknown'].includes(item.status));
+  }
+
+  private observePromptSuggestion(task: TaskSession, view: AgentView): void {
+    if (!this.promptSuggestionsEnabled || !this.workbenchForeground || !view.connected ||
+      (!isGlobalTask(task) && !view.capabilities.includes('session.suggestion'))) return;
+    const selected = task.id === this.selectedTaskId;
+    if (selected) this.promptSuggestionFlow.select(task.id);
+    const active = view.snapshot?.activeRunId ?? '';
+    this.promptSuggestionFlow.track(task.id, active);
+    if (!selected || active || view.busy || view.synchronizing || view.pendingOperation) return;
+    const runId = promptSuggestionCompletedRun(view.snapshot);
+    const eligible = (): boolean => this.canShowPromptSuggestion(task.id) && promptSuggestionCompletedRun(this.agentView.snapshot) === runId;
+    const runtime = isGlobalTask(task) ? LocalAgentRuntime.manager() : AgentRuntime.manager();
+    this.promptSuggestionFlow.finish(task.id, runId, eligible, (current: () => boolean) => runtime.generatePromptSuggestion(task, runId, current),
+      (): void => runtime.cancelPromptSuggestion(task.id));
+  }
+
+  private visiblePromptSuggestion(id: string): string {
+    if (!this.promptSuggestion || !this.canShowPromptSuggestion(id)) return '';
+    return this.promptSuggestionFlow.isOfferedFor(id, promptSuggestionCompletedRun(this.agentView.snapshot)) ? this.promptSuggestion : '';
+  }
+
+  private acceptPromptSuggestion(id: string, text: string): void {
+    if (text && text === this.visiblePromptSuggestion(id)) this.setDraft(text, id);
   }
 
   private forkDraftSaving: Set<string> = new Set<string>();
@@ -2103,6 +2147,8 @@ struct Index {
             accounts: this.conversationAccounts(), selectedModel: this.agentView.model, modelSelectionError: this.modelSelectionMessage(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel, selectedFastMode: this.agentView.fastMode ?? false,
             executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
             paneVisible: this.conversationVisible(),
+            promptSuggestion: this.visiblePromptSuggestion(this.selectedTaskId),
+            onAcceptPromptSuggestion: (id: string, text: string) => this.acceptPromptSuggestion(id, text),
             onReplySeen: (taskId: string, replyId: string) => this.acknowledgeReply(taskId, replyId),
             onConnectAgent: () => this.connectAgent(), onAccounts: () => this.openAgentAccounts(),
             onSelectModel: (id: string, modelId: string, thinkingLevel?: string, fastMode?: boolean) => this.selectAgentModel(id, modelId, thinkingLevel, fastMode), onStop: () => { this.stopAgent(); },

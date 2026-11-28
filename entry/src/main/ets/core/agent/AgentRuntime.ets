@@ -224,15 +224,25 @@ export class AgentRuntime {
     if (session?.connected && session.rpc && session.capabilities.includes('session.title'))
       session.rpc.request('session.title.cancel', { sessionId: taskId }).catch(() => {});
   }
+  cancelPromptSuggestion(taskId: string): void {
+    const session = this.sessions.get(taskId);
+    if (session?.connected && session.rpc && session.capabilities.includes('session.suggestion'))
+      session.rpc.request('session.suggestion.cancel', { sessionId: taskId }).catch(() => {});
+  }
   async syncTitle(task: TaskSession): Promise<void> {
     const session = this.sessions.get(task.id);
     if (!session?.connected || !session.rpc || !session.capabilities.includes('session.title') || sessionDeletionPending(task.id)) return;
     await session.rpc.request('session.title.set', { sessionId: task.id, title: task.title, titleRevision: task.titleRevision ?? 0 });
   }
-  async generateTitle(task: TaskSession): Promise<string | null> {
+  generateTitle(task: TaskSession): Promise<string | null> { return this.generateAuxiliaryText(task); }
+  generatePromptSuggestion(task: TaskSession, runId: string, current: () => boolean): Promise<string | null> {
+    return this.generateAuxiliaryText(task, runId, current);
+  }
+  private async generateAuxiliaryText(task: TaskSession, runId?: string, current: () => boolean = (): boolean => true): Promise<string | null> {
     const identity = AppIdentityRuntime.access();
     const session = this.sessions.get(task.id);
-    if (!session?.connected || !session.rpc || !session.capabilities.includes('session.title')) throw new Error(localized($r('app.string.agent_connect_a_remote_agent_that_supports_automatic_naming_first_136')));
+    const capability = runId ? 'session.suggestion' : 'session.title';
+    if (!session?.connected || !session.rpc || !session.capabilities.includes(capability)) throw new Error(localized($r('app.string.agent_connect_a_remote_agent_that_supports_automatic_naming_first_136')));
     if (session.busy || session.sending || session.snapshot?.activeRunId || sessionDeletionPending(task.id)) throw new Error(localized($r('app.string.agent_wait_for_the_current_response_before_generating_a_title_137')));
     const generation = session.generation; const rpc = session.rpc;
     const accounts = await AgentAccountRuntime.store().list();
@@ -242,11 +252,12 @@ export class AgentRuntime {
     let credential: AgentCredential | undefined;
     try {
       credential = await this.connectionCredential(session, account);
-      if (session.generation !== generation || session.rpc !== rpc || session.snapshot?.activeRunId) return null;
+      if (!current() || session.generation !== generation || session.rpc !== rpc || session.snapshot?.activeRunId) return null;
       identity();
-      const result = await rpc.request('session.title.generate', { sessionId: task.id,
-        model: choice ?? modelForAccount(account, agentSessionModelId(account, session.modelId)), credential }, 25000);
-      return session.generation === generation && session.rpc === rpc ? result.title ?? null : null;
+      const result = await rpc.request(capability + '.generate', { sessionId: task.id, runId,
+        model: choice ?? modelForAccount(account, agentSessionModelId(account, session.modelId)), credential }, runId ? 12000 : 25000);
+      if (!current() || session.generation !== generation || session.rpc !== rpc) return null;
+      return (runId ? result.suggestion : result.title) ?? null;
     } finally { if (credential) credential.apiKey = ''; }
   }
   async selectModel(taskId: string, accountId: string, modelId: string, thinkingLevel?: string, fastMode?: boolean): Promise<void> {

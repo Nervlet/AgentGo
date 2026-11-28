@@ -30,6 +30,11 @@ export function plainEscape(event: KeyEvent): boolean {
     !event.getModifierKeyState?.(['Ctrl']) && !event.getModifierKeyState?.(['Alt']) && !event.getModifierKeyState?.(['Shift']);
 }
 
+export function acceptSuggestionShortcut(event: KeyEvent): boolean {
+  return event.keyCode === KeyCode.KEYCODE_TAB && !event.metaKey && !event.getModifierKeyState?.(['Ctrl']) &&
+    !event.getModifierKeyState?.(['Alt']) && !event.getModifierKeyState?.(['Shift']);
+}
+
 export function submitShortcut(event: KeyEvent): boolean {
   return (event.keyCode === KeyCode.KEYCODE_ENTER || event.keyCode === KeyCode.KEYCODE_NUMPAD_ENTER) &&
     !!event.getModifierKeyState?.(['Ctrl']) && !event.getModifierKeyState?.(['Alt']) &&

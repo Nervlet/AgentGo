@@ -13,6 +13,8 @@ export struct FormAction {
   @Prop primary: boolean = false;
   @Prop fullWidth: boolean = false;
   @Prop quiet: boolean = false;
+  /** Keep the tap target when a native control is already drawing this label. */
+  @Prop labelVisible: boolean = true;
   @Prop destructive: boolean = false;
   @Prop available: boolean = true;
   @Prop busy: boolean = false;
@@ -33,7 +35,8 @@ export struct FormAction {
         if (this.busy) LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline).color(this.contentColor())
         else if (this.icon) WorkbenchIcon({ name: this.icon, iconSize: ComponentMetrics.iconInline, color: this.contentColor() })
         Text(this.label).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
-          .fontWeight(FontWeight.Medium).fontColor(this.contentColor())
+          .fontWeight(this.labelVisible ? FontWeight.Medium : FontWeight.Normal)
+          .fontColor(this.labelVisible ? this.contentColor() : Color.Transparent)
       }
     }.id(this.actionId).constraintSize({ minHeight: ComponentMetrics.touchSize,
       minWidth: this.fullWidth ? '100%' : ComponentMetrics.touchSize, maxWidth: '100%' })
