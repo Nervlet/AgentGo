@@ -6,10 +6,12 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const catalog = loadEts('entry/src/main/ets/core/agent/AgentProviderCatalog.ets');
 const models = loadEts('entry/src/main/ets/core/agent/AgentAccount.ets', { './AgentProviderCatalog': catalog });
 const credentials = loadEts('entry/src/main/ets/core/credentials/Credential.ets');
+const providerPolicy = loadEts('entry/src/main/ets/core/agent/AgentProviderPolicy.ets',
+  { BuildProfile: { PRODUCT_NAME: 'dev', BUILD_MODE_NAME: 'debug' } });
 const { CredentialVault } = loadEts('entry/src/main/ets/core/credentials/CredentialVault.ets', { './Credential': credentials });
 const { AgentAccountStore } = loadEts('entry/src/main/ets/core/agent/AgentAccountStore.ets', {
   './AgentAccount': models, './oauth/OAuthCredential': loadEts('entry/src/main/ets/core/agent/oauth/OAuthCredential.ets'),
-  './AgentErrorKind': loadEts('entry/src/main/ets/core/agent/AgentErrorKind.ets')
+  './AgentErrorKind': loadEts('entry/src/main/ets/core/agent/AgentErrorKind.ets'), './AgentProviderPolicy': providerPolicy
 });
 const { ApplicationConfiguration } = loadEts('entry/src/main/ets/core/application/ApplicationConfiguration.ets', {
   '../agent/AgentAccount': models,

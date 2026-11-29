@@ -28,7 +28,9 @@ function account(provider = 'deepseek') {
     model: model.defaultAgentModel(provider), credentialId: 'credential-existing',
     validation: 'unverified', validatedAt: 0, createdAt: 1000, updatedAt: 1000 };
 }
-function harness(initial = []) {
+const policyFor = buildMode => loadEts('entry/src/main/ets/core/agent/AgentProviderPolicy.ets',
+  { BuildProfile: { PRODUCT_NAME: 'default', BUILD_MODE_NAME: buildMode } });
+function harness(initial = [], policy = policyFor('debug')) {
   let items = structuredClone(initial), nextId = 0, readError = '';
   const calls = { saves: [], verifies: [], validations: [], deletes: [], editor: [], closes: 0, leaveAllowed: [], leaveCancelled: [] };
   const store = {
@@ -49,6 +51,7 @@ function harness(initial = []) {
     '../../../core/storage/SettingsDrafts': { SettingsDrafts: drafts },
     '../../../core/application/ApplicationConfiguration': { ApplicationConfiguration: { manager: () => new ApplicationConfiguration({ accounts: store }) } },
     '../model/CodexAccountEditor': codexEditor, '../../../core/agent/AgentAccount': model, '../../../core/agent/AgentProviderCatalog': catalog, '../../../shared/model/EditorStatus': editor,
+    '../../../core/agent/AgentProviderPolicy': policy,
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
     '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, codexLoginStatus: () => ({ status: 'idle', verificationUri: '', userCode: '', expiresAt: 0, message: '', accountId: '' }), subscribe: () => () => {}, subscribeCodexLogin: () => () => {}, store: () => store, newId: () => 'new-' + ++nextId } }
   };
@@ -89,6 +92,28 @@ test('native model requests open the exact saved account and preserve a public d
   page.applyConfigurationRequest(); assert.equal(acknowledgements.length, 1);
   await page.save(); assert.equal(calls.saves[0].credentialId, 'replacement-reference'); assert.equal(calls.saves[0].key, '');
   assert.equal(page.requestedCredentialId, '');
+});
+
+test('reviewed builds list no Codex account, row or login page', async () => {
+  const release = policyFor('release'), saved = account();
+  assert.equal(release.CODEX_SERVICE_AVAILABLE, false);
+  const { page } = harness([saved, { ...account(), id: 'saved-codex', provider: 'openai-codex' }], release);
+  page.page = 'catalog';
+  assert.equal(page.showCodexCard(), false);
+  page.page = 'list'; const provider = page.provider; page.open('openai-codex');
+  assert.equal(page.page, 'list'); assert.equal(page.provider, provider);
+  await page.initialize();
+  assert.deepEqual(page.items.map(item => item.provider), ['deepseek']);
+  assert.equal(page.page, 'list');
+});
+
+const devPolicy = policyFor('debug');
+test('dev builds keep the Codex sign-in entry and its saved account', async () => {
+  assert.equal(devPolicy.CODEX_SERVICE_AVAILABLE, true);
+  const { page } = harness([{ ...account(), id: 'saved-codex', provider: 'openai-codex' }], devPolicy);
+  page.page = 'catalog'; assert.equal(page.showCodexCard(), true);
+  page.page = 'list'; page.open('openai-codex'); assert.equal(page.page, 'codex');
+  await page.initialize(); assert.deepEqual(page.items.map(item => item.provider), ['openai-codex']);
 });
 
 test('native login requests open Codex sign-in, defer until foreground and refuse API-key providers', () => {

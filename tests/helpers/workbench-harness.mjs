@@ -36,6 +36,7 @@ export const models = {
   '../features/settings/model/HostEditorState': hostEditorModel,
   '../features/settings/model/SettingsEditorState': settingsEditorModel,
   '../core/agent/AgentAccount': agentAccountModel,
+  '../core/agent/AgentProviderPolicy': { CODEX_SERVICE_AVAILABLE: true },
   '../core/workspace/AgentConversationProjection': loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     '../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') }),
   '../core/workspace/WorkbenchModels': model,

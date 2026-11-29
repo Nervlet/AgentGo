@@ -23,6 +23,7 @@ import {
   normalizeAgentAccountBaseUrl, normalizeAgentProviderConfig
 } from '../../../core/agent/AgentAccount';
 import { agentProviderProfiles, AgentProviderProfile, AgentProviderConfigField } from '../../../core/agent/AgentProviderCatalog';
+import { CODEX_SERVICE_AVAILABLE, selectableAccounts } from '../../../core/agent/AgentProviderPolicy';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { AgentAccountRuntime } from '../../../core/agent/AgentAccountRuntime';
 import { ApplicationConfiguration, ConfigurationInteraction } from '../../../core/application/ApplicationConfiguration';
@@ -184,7 +185,7 @@ export struct AgentAccountsPage {
     const location = SettingsDrafts.read<AccountDraftLocation>('accounts/location');
     if (!location || this.configurationRequest) return;
     if (location.page === 'detail') this.open(location.provider, location.selectedId);
-    else if (location.page === 'codex') this.open('openai-codex');
+    else if (location.page === 'codex' && CODEX_SERVICE_AVAILABLE) this.open('openai-codex');
   }
   private discardDraft(): void {
     SettingsDrafts.remove(this.draftKey());
@@ -211,11 +212,16 @@ export struct AgentAccountsPage {
     this.page = this.page === 'catalog' ? 'list' : this.detailOrigin; this.selectedId = ''; this.apiKey = '';
     this.error = ''; this.notice = ''; this.deleting = false; this.restoringDraft = false; this.reportEditorState();
   }
+  /** Reviewed AppGallery builds omit the Codex service, so it never reaches a selectable account. */
+  private async accountList(): Promise<AgentAccountInfo[]> {
+    const items = await ApplicationConfiguration.manager().listAccounts();
+    return selectableAccounts(items);
+  }
   private async initialize(): Promise<void> {
     const request = ++this.refreshRequest;
     this.loading = true; this.error = '';
     try {
-      const items = await ApplicationConfiguration.manager().listAccounts();
+      const items = await this.accountList();
       if (!this.active || request !== this.refreshRequest) return;
       this.items = items; this.loaded = true; this.restoreLocation();
     } catch (error) {
@@ -225,7 +231,9 @@ export struct AgentAccountsPage {
   private open(target: string, accountId?: string): void {
     this.keepDraft();
     if (this.page === 'list' || this.page === 'catalog') this.detailOrigin = this.page;
-    if (target === 'openai-codex') { this.page = 'codex'; this.apiKey = ''; this.error = ''; this.notice = ''; this.reportEditorState(); return; }
+    if (target === 'openai-codex') {
+      if (!CODEX_SERVICE_AVAILABLE) return;
+      this.page = 'codex'; this.apiKey = ''; this.error = ''; this.notice = ''; this.reportEditorState(); return; }
     if (!validAgentProvider(target)) return;
     const provider = target as AgentProvider;
     const changedProvider = this.page !== 'list' && provider !== this.provider;
@@ -250,13 +258,14 @@ export struct AgentAccountsPage {
   private async refreshAccounts(): Promise<void> {
     const request = ++this.refreshRequest;
     try {
-      const items = await ApplicationConfiguration.manager().listAccounts();
+      const items = await this.accountList();
       if (!this.active || request !== this.refreshRequest) return;
       this.items = items; this.loaded = true; this.onChanged();
     } catch (_) { if (this.active && request === this.refreshRequest) this.error = this.localized($r('app.string.settings_cannot_read_account_status_right_now_try_again_132')); }
   }
   private codexChanged(): void { this.refreshAccounts(); }
   private showCodexCard(): boolean {
+    if (!CODEX_SERVICE_AVAILABLE) return false;
     if (this.page !== 'catalog') return this.configured('openai-codex') !== undefined;
     const query = this.search.trim().toLowerCase();
     return (!query || (this.localized($r('app.string.settings_openai_codex_chatgpt_sign_in_authorization_133'))).includes(query));
@@ -321,7 +330,7 @@ export struct AgentAccountsPage {
     try {
       const result = await ApplicationConfiguration.manager().verifyAccount(account.id, '', this.onVerify);
       if (!this.active) return;
-      this.items = await ApplicationConfiguration.manager().listAccounts(); this.onChanged();
+      this.items = await this.accountList(); this.onChanged();
       this.notice = result === 'verified' ? this.localized($r('app.string.settings_provider_model_list_loaded_actual_model_access_and_quota_depend_o_140')) : '';
       this.error = result === 'failed' ? this.localized($r('app.string.settings_verification_failed_check_the_api_key_service_url_and_model_permi_141')) : '';
     } catch (error) { if (this.active) this.error = (error as Error).message; }

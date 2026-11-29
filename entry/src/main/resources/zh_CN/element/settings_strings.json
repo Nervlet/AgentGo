@@ -362,7 +362,7 @@
     },
     {
       "name": "settings_configure_an_api_key_or_sign_in_to_chatgpt_to_select_its_models_i_152",
-      "value": "配置 API Key 或登录 ChatGPT 后，即可在会话中选择对应模型。"
+      "value": "配置 API Key 后，即可在会话中选择对应模型。"
     },
     {
       "name": "settings_add_service_153",

@@ -7,6 +7,7 @@ import { AgentAccountStore } from './AgentAccountStore';
 import { DeviceAgentAccountStorage } from './DeviceAgentAccountStorage';
 import { AgentConnectionCredential } from './AgentAccount';
 import { CodexOAuth, CodexLoginState } from './oauth/CodexOAuth';
+import { CODEX_SERVICE_AVAILABLE } from './AgentProviderPolicy';
 import { OAuthCredential } from './oauth/OAuthCredential';
 import { DeviceOAuthStorage } from './oauth/DeviceOAuthStorage';
 import { NativeOAuthTransport } from './oauth/NativeOAuthTransport';
@@ -35,7 +36,10 @@ export class AgentAccountRuntime {
     return AgentAccountRuntime.instance;
   }
   private static login(): CodexOAuth { if (!AgentAccountRuntime.oauth) throw new Error(localized($r('app.string.agent_sign_in_service_is_not_initialized_25'))); return AgentAccountRuntime.oauth; }
-  static beginCodexLogin(): Promise<CodexLoginState> { return AgentAccountRuntime.login().begin(); }
+  static beginCodexLogin(): Promise<CodexLoginState> {
+    if (!CODEX_SERVICE_AVAILABLE) return Promise.reject(new Error(localized($r('app.string.agent_model_service_not_available'))));
+    return AgentAccountRuntime.login().begin();
+  }
   static codexLoginStatus(): CodexLoginState { return AgentAccountRuntime.login().status(); }
   static subscribeCodexLogin(listener: (state: CodexLoginState) => void): () => void { return AgentAccountRuntime.login().subscribe(listener); }
   static cancelCodexLogin(): void { AgentAccountRuntime.oauth?.cancel(); }

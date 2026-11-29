@@ -7,6 +7,7 @@ import {
 import { CredentialVault } from '../credentials/CredentialVault';
 import { OAuthCredential, OAuthSecretStorage, copyOAuthCredential, clearOAuthCredential } from './oauth/OAuthCredential';
 import { AgentSignInRequiredError } from './AgentErrorKind';
+import { selectableAccounts } from './AgentProviderPolicy';
 
 /** Serializes metadata and vault changes; replacing a key never overwrites the old credential in place. */
 export class AgentAccountStore {
@@ -64,7 +65,7 @@ export class AgentAccountStore {
 
   async list(): Promise<AgentAccountInfo[]> {
     await this.serial.catch(() => {});
-    return this.records();
+    return selectableAccounts(await this.records());
   }
 
   private change(action: () => Promise<void>): Promise<void> {

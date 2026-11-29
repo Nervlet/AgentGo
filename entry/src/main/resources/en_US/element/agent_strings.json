@@ -137,6 +137,10 @@
       "value": "Model service storage is not initialized"
     },
     {
+      "name": "agent_model_service_not_available",
+      "value": "This model service is not available in this version."
+    },
+    {
       "name": "agent_sign_in_service_is_not_initialized_25",
       "value": "Sign-in service is not initialized"
     },

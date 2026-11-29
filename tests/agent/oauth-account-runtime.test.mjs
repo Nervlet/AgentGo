@@ -11,7 +11,8 @@ test('failed OAuth storage initialization publishes no partial runtime and a lat
     './AgentAccountStore': { AgentAccountStore: Store }, './DeviceAgentAccountStorage': { DeviceAgentAccountStorage: class {} },
     './oauth/OAuthCredential': { clearOAuthCredential() {} },
     './oauth/CodexOAuth': { CodexOAuth: class {} }, './oauth/DeviceOAuthStorage': { DeviceOAuthStorage: Storage },
-    './oauth/NativeOAuthTransport': { NativeOAuthTransport: class {} }, '../network/NetworkProxyRuntime': { NetworkProxyRuntime: { configure() {} } }
+    './oauth/NativeOAuthTransport': { NativeOAuthTransport: class {} }, '../network/NetworkProxyRuntime': { NetworkProxyRuntime: { configure() {} } },
+    './AgentProviderPolicy': { CODEX_SERVICE_AVAILABLE: true }
   });
   assert.doesNotThrow(() => runtime.cancelCodexLogin());
   assert.throws(() => runtime.configure({ filesDir: '/app' }), /mkdir/);

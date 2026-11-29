@@ -38,6 +38,7 @@ import { AgentRemoteError } from '../core/agent/AgentRpcClient';
 import { remoteErrorMessage } from '../core/agent/RemoteAgentMessages';
 import { AgentAccountRuntime } from '../core/agent/AgentAccountRuntime';
 import { AgentAccountInfo, AgentAccountValidation, validAgentProvider } from '../core/agent/AgentAccount';
+import { selectableAccounts } from '../core/agent/AgentProviderPolicy';
 import { AgentImageInput, AgentQueuedMessage, AgentResource } from '../core/agent/AgentProtocol';
 import { util } from '@kit.ArkTS';
 import { SshConnectionPane } from '../features/connections/components/SshConnectionPane';
@@ -1958,7 +1959,8 @@ struct Index {
     } catch (error) { if (this.creationNavigationCurrent(request, generation, selectedId)) this.toast((error as Error).message); }
   }
   private conversationAccounts(): AgentAccountInfo[] {
-    return isGlobalTask(this.task()) ? this.agentAccounts.filter((account: AgentAccountInfo) => supportsLocalProvider(account.provider)) : this.agentAccounts;
+    const accounts = selectableAccounts(this.agentAccounts);
+    return isGlobalTask(this.task()) ? accounts.filter((account: AgentAccountInfo) => supportsLocalProvider(account.provider)) : accounts;
   }
   private openNewConversation(keyboard: boolean = false): void {
     const current = this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId);
