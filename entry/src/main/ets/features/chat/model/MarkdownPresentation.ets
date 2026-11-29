@@ -51,6 +51,7 @@ export class ChatContentBlockState {
   output: string = '';
   status: string = '';
   imageSource: string = '';
+  artifactMode: string = '';
   /** Clock time of the step itself, or of its owning message when native history has no step stamp. */
   time: string = '';
   diff?: AgentToolDiff;
@@ -61,7 +62,7 @@ export class ChatContentBlockState {
     const revision = JSON.stringify(block) + '|' + time + '|' + localizationLocale();
     if (revision === this.revision) return;
     this.revision = revision;
-    this.detailRef = block.detailRef ?? '';
+    this.detailRef = block.detailRef ?? ''; this.artifactMode = block.artifactMode ?? '';
     this.type = block.type; this.text = block.text ?? ''; this.toolName = block.toolName ?? '';
     this.diff = block.diff;
     this.input = block.input ?? ''; this.output = block.output ?? ''; this.status = block.status ?? '';

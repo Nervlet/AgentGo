@@ -3,86 +3,99 @@ import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { cleanPromptSuggestion, generatePromptSuggestion } from '../../plugins/packages/session-naming/src/prompt-suggestion.mjs';
 
-const { PromptSuggestionFlow, promptSuggestionCompletedRun } = loadEts('entry/src/main/ets/core/application/PromptSuggestionFlow.ets');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const answer = { role: 'assistant', text: 'Ready to verify.', status: 'completed', runId: 'run' };
+const completed = (runId = 'run') => ({ status: 'idle', activeRunId: null, messages: [{ ...answer, runId }] });
+const running = (runId = 'run') => ({ status: 'running', activeRunId: runId, messages: [] });
 
-test('only a fresh successful observed run can request one ephemeral suggestion', async () => {
-  const updates = [];
-  const flow = new PromptSuggestionFlow(text => updates.push(text));
-  let generated = 0;
-  const generate = async current => { assert.equal(current(), true); generated++; return 'Run the tests'; };
-  const stop = () => assert.fail('successful generation was not cancelled');
-  flow.select('chat');
-  flow.track('chat', '');
-  flow.finish('chat', 'run', () => true, generate, stop);
-  flow.track('chat', 'run');
-  flow.finish('chat', 'run', () => true, generate, stop);
-  flow.finish('chat', 'run', () => true, generate, stop);
-  await tick();
-  assert.equal(generated, 1);
-  assert.deepEqual(updates.filter(Boolean), ['Run the tests']);
-  flow.track('chat', 'run');
-  flow.finish('chat', 'run', () => true, generate, stop);
-  await tick();
-  assert.equal(generated, 1, 'do not replay suggestions on a duplicate run event');
+function fixture() {
+  let enabled = true, changed = 0, nextTimer = 0;
+  const calls = [], cancellations = [], listeners = new Set(), timers = new Map();
+  let workbench = { selectedTaskId: 'chat', tasks: [{ id: 'chat', draft: '' }, { id: 'other', draft: '' }] };
+  let publishState, publishPreference;
+  const state = { isReady: () => true, snapshot: () => workbench, subscribe(fn) { publishState = fn; return () => {}; } };
+  const runtime = { subscribe: fn => listeners.add(fn), unsubscribe: fn => listeners.delete(fn), cancelPromptSuggestion: id => cancellations.push(id),
+    generatePromptSuggestion: (task, runId, current) => new Promise(resolve => calls.push({ task, runId, current, resolve })) };
+  const exports = loadEts('entry/src/main/ets/core/application/PromptSuggestionFlow.ets', {
+    '../agent/AgentRuntime': { AgentRuntime: { manager: () => runtime } },
+    '../agent/local/LocalAgentRuntime': { LocalAgentRuntime: { manager: () => runtime } },
+    '../workspace/WorkbenchModels': { isGlobalTask: task => task.scope === 'global' },
+    '../workspace/SessionDeletion': { sessionDeletionPending: () => false },
+    './PromptSuggestionPreferences': { PromptSuggestionPreferences: { enabled: () => enabled, subscribe(fn) { publishPreference = fn; return () => {}; } } }
+  }, { setTimeout(fn) { timers.set(++nextTimer, fn); return nextTimer; }, clearTimeout(id) { timers.delete(id); } });
+  const flow = new exports.PromptSuggestionFlow(state, () => changed++);
+  const update = patch => { workbench = { ...workbench, ...patch }; publishState(workbench); };
+  const emit = (snapshot, id = 'chat', patch = {}) => {
+    const view = { taskId: id, connected: true, busy: false, capabilities: ['session.suggestion'], queue: [], snapshot, ...patch };
+    for (const fn of listeners) fn(view);
+  };
+  return { flow, calls, cancellations, timers, emit, update, completedRun: exports.promptSuggestionCompletedRun,
+    get changed() { return changed; }, disable() { enabled = false; publishPreference(); } };
+}
+
+test('a live turn starts one attempt; replayed history, background turns and duplicate views do not', async () => {
+  const f = fixture();
+  f.emit(completed()); await tick(); assert.equal(f.calls.length, 0);
+  f.emit(running(), 'other'); f.emit(completed(), 'other');
+  f.emit(running()); f.emit(completed()); f.emit(completed());
+  await tick(); assert.equal(f.calls.length, 1);
+  f.calls[0].resolve(null); await tick();
+  f.emit(completed()); await tick(); assert.equal(f.calls.length, 1, 'SKIP is also final');
+  f.flow.dispose();
 });
 
-test('starting a draft, disabling the switch or switching chats invalidates pending suggestions', async () => {
-  for (const clear of [flow => flow.cancelPending(), flow => flow.reset(), flow => flow.select('other')]) {
-    const updates = [];
-    const flow = new PromptSuggestionFlow(text => updates.push(text));
-    let complete, valid, cancelled = 0;
-    flow.select('chat');
-    flow.track('chat', 'run');
-    flow.finish('chat', 'run', () => true, current => { valid = current; return new Promise(resolve => { complete = resolve; }); }, () => cancelled++);
-    await tick();
-    assert.equal(valid(), true);
-    clear(flow);
-    assert.equal(valid(), false);
-    complete('A stale suggestion');
-    await tick();
-    assert.equal(cancelled, 1);
-    assert.deepEqual(updates.filter(Boolean), []);
+test('switching chats and typing do not cancel an admitted offer; it can expire without regenerating', async () => {
+  const f = fixture();
+  f.emit(running()); f.emit(completed()); await tick();
+  f.update({ selectedTaskId: 'other', tasks: [{ id: 'chat', draft: 'A new draft' }, { id: 'other', draft: '' }] });
+  assert.equal(f.calls[0].current(), true);
+  f.calls[0].resolve('Run the tests'); await tick();
+  assert.deepEqual(f.cancellations, []);
+  assert.equal(f.flow.offer('other', completed()), '');
+  assert.equal(f.flow.offer('chat', completed()), 'Run the tests');
+  assert.equal(f.flow.offer('chat', completed('another')), '');
+  assert.equal(f.changed, 1);
+  const expire = [...f.timers.values()][0]; expire();
+  assert.equal(f.flow.offer('chat', completed()), '');
+  f.emit(completed()); await tick(); assert.equal(f.calls.length, 1);
+  f.flow.dispose();
+});
+
+test('a new run, deletion, or turning off suggestions invalidates pending work', async () => {
+  for (const invalidate of [f => f.emit(running('next')), f => f.update({ tasks: [] }), f => f.disable()]) {
+    const f = fixture();
+    f.emit(running()); f.emit(completed()); await tick();
+    invalidate(f);
+    assert.equal(f.calls[0].current(), false);
+    assert.deepEqual(f.cancellations, ['chat']);
+    f.calls[0].resolve('A stale offer'); await tick();
+    assert.equal(f.flow.offer('chat', completed()), '');
+    f.flow.dispose();
   }
 });
 
-test('completed offers stay isolated by chat and a newer background run retires its old offer', async () => {
-  let shown;
-  const flow = new PromptSuggestionFlow(text => { shown = text; });
-  for (const chat of ['first', 'second']) {
-    flow.select(chat);
-    assert.equal(shown, '');
-    flow.track(chat, 'run');
-    flow.finish(chat, 'run', () => true, async () => chat, () => {});
-    await tick();
-    assert.equal(shown, chat);
+test('drafts or attachments present at admission and app background do not trigger new requests', async () => {
+  for (const [changes, background] of [[{ draft: 'draft' }, false], [{ attachments: [{}] }, false], [{}, true]]) {
+    const f = fixture();
+    f.update({ tasks: [{ id: 'chat', draft: '', ...changes }] });
+    f.emit(running()); f.flow.setForeground(!background); f.emit(completed()); await tick();
+    f.update({ tasks: [{ id: 'chat', draft: '' }] });
+    f.flow.setForeground(true); f.emit(completed()); await tick();
+    assert.equal(f.calls.length, 0);
+    f.flow.dispose();
   }
-  flow.track('first', 'new-run');
-  assert.equal(shown, 'second', 'background updates leave the selected offer alone');
-  flow.select('first');
-  assert.equal(shown, '');
-  assert.equal(flow.isOfferedFor('first', 'run'), false);
-  flow.select('second');
-  assert.equal(shown, 'second');
-  assert.equal(flow.isOfferedFor('second', 'other-run'), false);
-  flow.track('second', 'run');
-  flow.finish('second', 'run', () => true, async () => assert.fail('do not regenerate a cached offer'), () => {});
-  await tick();
-  assert.equal(shown, 'second');
-  flow.reset();
-  flow.select('first');
-  flow.select('second');
-  assert.equal(shown, '');
 });
 
 test('failed, stopped and older history snapshots cannot look like a completed reply', () => {
-  const snapshot = { status: 'idle', activeRunId: null, messages: [answer] };
+  const f = fixture();
+  const { completedRun: promptSuggestionCompletedRun } = f;
+  const snapshot = completed();
   assert.equal(promptSuggestionCompletedRun(snapshot), 'run');
   for (const patch of [{ status: 'interrupted' }, { lastError: { code: 'error' } }, { history: { after: 'older' } },
     { messages: [answer, { role: 'user', text: 'A new request' }] }, { messages: [{ ...answer, status: 'failed' }] }]) {
     assert.equal(promptSuggestionCompletedRun({ ...snapshot, ...patch }), '');
   }
+  f.flow.dispose();
 });
 
 test('generator uses bounded recent visible text, skips unhelpful replies and times out', async () => {

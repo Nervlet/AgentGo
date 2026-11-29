@@ -97,9 +97,10 @@ test('Codex upstream authentication failures give safe phone refresh guidance in
 
 for(const status of [403,429])test('Codex HTTP '+status+' survives the real Pi privacy hook without suggesting login',{timeout:30000},async t=>{
  const root=temporary(t),credential=codexCredential(),events=[];
- t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({error:{code:status===429?'usage_limit_reached':'access_denied',message:'private '+credential.apiKey}}),{status,headers:{'content-type':'application/json'}}));
+ const providerBodyMarker='fixture-codex-provider-body-only:';
+ t.mock.method(globalThis,'fetch',async()=>new Response(JSON.stringify({error:{code:status===429?'usage_limit_reached':'access_denied',message:providerBodyMarker+credential.apiKey}}),{status,headers:{'content-type':'application/json'}}));
  const worker=createWorkerRun({sessionDir:root,cwd:root,resourceHome:path.join(root,'empty-home'),runId:'codex-'+status,prompt:'Fixture',model:choice(),credential},message=>events.push(message));
  const error=await worker.run();assert.equal(error.code,status===429?'PROVIDER_RATE_LIMIT':'PROVIDER_FORBIDDEN');
  assert.doesNotMatch(error.message,/重新登录|刷新授权/);assert.ok(!JSON.stringify(events).includes(credential.apiKey));
- for(const file of files(root)){const saved=fs.readFileSync(file,'utf8');assert.ok(!saved.includes(credential.apiKey));assert.ok(!saved.includes('private '));}
+ for(const file of files(root)){const saved=fs.readFileSync(file,'utf8');assert.ok(!saved.includes(credential.apiKey));assert.ok(!saved.includes(providerBodyMarker));}
 });

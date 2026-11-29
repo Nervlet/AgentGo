@@ -90,6 +90,9 @@ export struct ConversationPane {
   @Prop selectedModel: AgentModel | undefined = undefined;
   @Prop modelSelectionError: string = '';
   @Prop promptSuggestion: string = '';
+  @Prop identitySendPending: boolean = false;
+  @Prop identitySendError: string = '';
+  onDraftComposition: (id: string) => void = (): void => {};
   onAcceptPromptSuggestion: (id: string, text: string) => void = (): void => {};
   @Prop agentStatus: string = '';
   @Prop agentError: string = '';
@@ -1126,7 +1129,7 @@ export struct ConversationPane {
   }
   private canSend(): boolean {
     return !this.voiceActive() && this.agentConnected && !this.agentBusy && !this.contextChanging && (!this.running() || (!this.inForkPreview() && this.capabilities.includes('runs.queue'))) &&
-      this.activity?.type !== 'compacting' && !this.composerComposing && this.modelAvailable() &&
+      !this.identitySendPending && this.activity?.type !== 'compacting' && !this.composerComposing && this.modelAvailable() &&
       !(this.task.attachments ?? []).some((file: TaskAttachment) => file.status !== 'ready' || file.target !== this.attachmentTargetForTask()) &&
       (this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0);
   }
@@ -1630,6 +1633,11 @@ export struct ConversationPane {
         }, (taskId: string) => taskId)
       }
       this.composerContext()
+      if (this.identitySendPending || this.identitySendError) {
+        FormFeedback({ message: this.identitySendPending ? this.localized($r('app.string.identity_restoring')) : this.identitySendError,
+          error: !this.identitySendPending, neutral: this.identitySendPending })
+          .padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
+      }
       Column({ space: 0 }) {
         if (this.inForkPreview()) {
           Row({ space: 7 }) {
@@ -1653,7 +1661,11 @@ export struct ConversationPane {
             onSubmit: (id: string): void => { if (id === this.task.id) this.send(); },
             onDraft: (id: string, value: string) => this.onDraft(value, id),
             onFocusChanged: (id: string, focused: boolean) => { if (id === this.task.id) this.composerFocused = focused; },
-            onComposing: (id: string, composing: boolean) => { if (id === this.task.id) this.composerComposing = composing; } })
+            onComposing: (id: string, composing: boolean) => {
+              if (id !== this.task.id) return;
+              this.composerComposing = composing;
+              if (composing) this.onDraftComposition(id);
+            } })
             .enabled(!(this.inForkPreview() && this.agentBusy))
         }, (taskId: string) => taskId)
         Row({ space: 0 }) {

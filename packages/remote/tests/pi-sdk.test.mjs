@@ -45,7 +45,7 @@ test('installed Pi owns nested execution records and the worker exposes only the
  assert.equal(requests,2);
 });
 
-test('installed Pi commits image tool results before publishing their native entry references',{timeout:20000},async t=>{
+test('installed Pi presents a committed image from Codemode before the final response',{timeout:20000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'agentgo-pi-image-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
  const png='iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFElEQVR4nGP4TyJgGNUwqmH4agAAr639H708R/EAAAAASUVORK5CYII=';
  fs.writeFileSync(path.join(root,'capture.png'),Buffer.from(png,'base64'));
@@ -55,17 +55,35 @@ test('installed Pi commits image tool results before publishing their native ent
   const chunk=(delta,finish_reason=null)=>res.write('data: '+JSON.stringify({id:'fixture',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason}]})+'\n\n');
   chunk({role:'assistant'});
   if(requests===1){chunk({tool_calls:[{index:0,id:'capture',type:'function',function:{name:'read',arguments:JSON.stringify({path:'capture.png'})}}]});chunk({},'tool_calls');}
-  else {chunk({content:'Captured fixture'});chunk({},'stop');}
+  else if(requests===2){
+   const code='const x=await tools.list_tool_artifacts({}); const id=x.artifacts[0].artifactId; ' +
+     'text(await tools.present_artifact({artifactId:id,caption:"Scan fixture",mode:"action"})); ' +
+     'text(await tools.present_artifact({artifactId:id,caption:"Duplicate",mode:"action"}));';
+   chunk({tool_calls:[{index:0,id:'present-script',type:'function',function:{name:'codemode',arguments:JSON.stringify({code})}}]});chunk({},'tool_calls');
+  }else {chunk({content:'Captured fixture'});chunk({},'stop');}
   res.end('data: [DONE]\n\n');
  });
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));t.after(async()=>{server.closeAllConnections();await new Promise(resolve=>server.close(resolve));});
- const run=await createPiRun({sessionDir:root,cwd:root,resourceHome:root,prompt:'Read fixture image',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'},credential:{apiKey:'test-only-image-key'}},{onEvent:event=>events.push(event)});
+ const {PiHistory}=await import('../src/pi-history.mjs');
+ let liveImage;
+ const run=await createPiRun({sessionId:'image-session',runId:'image-fixture',sessionDir:root,cwd:root,resourceHome:root,prompt:'Read fixture image',model:{provider:'deepseek',modelId:'deepseek-flash',baseUrl:'http://127.0.0.1:'+server.address().port+'/v1'},credential:{apiKey:'test-only-image-key'}},{onEvent:event=>{
+  events.push(event);
+  if(event.type==='nervlet_artifact')liveImage=new PiHistory(root,root).detail({detailRef:event.record.detailRef});
+ }});
  t.after(()=>run.dispose());await run.prompt();
  const result=events.find(event=>event.type==='nervlet_message_entry'&&event.message.role==='toolResult');
  assert.ok(result);assert.equal(result.message.toolCallId,'capture');assert.ok(result.message.content.some(block=>block.type==='image'),JSON.stringify(result.message));
  const file=fs.readdirSync(path.join(root,'pi')).find(name=>name.endsWith('.jsonl'));
  const entries=fs.readFileSync(path.join(root,'pi',file),'utf8').trim().split('\n').map(line=>JSON.parse(line));
  assert.deepEqual(entries.find(entry=>entry.id===result.entryId).message,JSON.parse(JSON.stringify(result.message)));
+ const presentations=events.filter(event=>event.type==='nervlet_artifact');assert.equal(presentations.length,1);
+ const shown=presentations[0];assert.match(shown.record.detailRef,new RegExp('^'+result.entryId+':\\d+$'));
+ assert.equal(shown.record.caption,'Scan fixture');assert.equal(shown.record.mode,'action');
+ assert.ok(events.indexOf(shown)<events.findIndex(event=>event.type==='message_end'&&event.message?.role==='assistant'&&event.message.content.some(b=>b.text==='Captured fixture')));
+ assert.equal(entries.find(entry=>entry.id===shown.entryId).customType,'agentgo.artifact');
+ assert.equal(liveImage.text,png,'the original is already readable when the live card is published');
+ const history=new PiHistory(root,root), image=history.page().messages.find(message=>message.piEntryId===shown.entryId).content[0];
+ assert.equal(image.detailRef,shown.record.detailRef);assert.equal(image.artifactMode,'action');assert.equal(image.data,undefined);
 });
 test('installed Pi loads direct tools and only the explicitly registered built-in extensions',{timeout:20000},async t=>{
  process.env=workerEnvironment();
@@ -89,6 +107,10 @@ test('installed Pi loads direct tools and only the explicitly registered built-i
  assert.match(loader.getAppendSystemPrompt().join("\n"),/tools execute directly/);
  assert.deepEqual(loader.getAgentsFiles().agentsFiles.map(file=>file.content),['machine test rules','project test rules']);
  assert.match(session.systemPrompt,/machine test rules/);assert.match(session.systemPrompt,/project test rules/);
+ assert.match(session.systemPrompt,/present_artifact/);
+ assert.ok(session.getActiveToolNames().includes('codemode'));
+ assert.ok(!session.getActiveToolNames().includes('present_artifact'));
+ assert.ok(session.getAllTools().some(tool=>tool.name==='present_artifact'&&tool.exposure==='codemode'));
  assert.equal(fs.existsSync(path.join(root,'runtime','auth.json')),false);
 });
 

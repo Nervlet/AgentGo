@@ -375,7 +375,12 @@ export class LocalAgentRuntime {
       if (this.naming.get(key) !== job) return null;
       if (!current() || !this.foreground || session.runId) { this.cancelAuxiliaryText(key); return null; }
       job.account = account;
-      const messages = task.messages.filter((m) => ['user', 'assistant'].includes(m.role) && m.text && m.status !== 'failed' && m.status !== 'interrupted');
+      const messages: LocalNamingMessage[] = [];
+      const appendVisible = (role: string, text: string, status?: string): void => {
+        if (['user', 'assistant'].includes(role) && text && status !== 'failed' && status !== 'interrupted') messages.push({ role, text });
+      };
+      if (runId) session.snapshot.messages.forEach((m) => appendVisible(m.role, m.text, m.status));
+      else task.messages.forEach((m) => appendVisible(m.role, m.text, m.status));
       const selected = runId ? messages.slice(-4) : messages.length > 6 ? [messages[0]].concat(messages.slice(-5)) : messages;
       identity();
       await this.sendCommand({ kind: 'name', taskId: task.id, runId: job.runId, title: task.title, suggestPrompt: !!runId,
@@ -541,7 +546,8 @@ export class LocalAgentRuntime {
     try {
       if(packet.kind==='event'&&packet.type==='run.paused'){this.settlePause(session,runId);return;}
       if (packet.kind === 'event') {
-        if (!packet.type || !packet.data || !['message.delta', 'message.completed', 'tool.started', 'tool.completed', 'run.completed', 'run.failed', 'run.stopped'].includes(packet.type)) return;
+        if (!packet.type || !packet.data || !['message.delta', 'message.completed', 'tool.started', 'tool.completed',
+          'artifact.presented', 'run.completed', 'run.failed', 'run.stopped'].includes(packet.type)) return;
         this.event(session, runId, packet.type, packet.data);
         if (packet.type === 'run.completed') session.execution = { status: 'idle', requestStatus: 'done' };
         else if (packet.type === 'run.failed') session.execution = { status: 'failed', requestStatus: 'unanswered', reason: packet.data.message };

@@ -1,5 +1,5 @@
 import { AppIdentityRuntime } from '../core/identity/AppIdentityRuntime';
-import { IdentityView } from '../core/identity/HuaweiIdentity';
+import { IdentityFailure, IdentityView, identityFailureText } from '../core/identity/HuaweiIdentity';
 import { HuaweiLoginPage } from '../features/settings/components/HuaweiLoginPage';
 import { AppKeyboardFocus, KeyboardScope, ShortcutKeyLatch, appShortcut } from '../shared/model/AppKeyboard';
 import { FrameUpdate } from '../shared/model/FrameUpdate';
@@ -9,7 +9,6 @@ import { WindowHeader } from '../shared/components/WindowHeader';
 import { localized, localizedQuantity } from '../shared/i18n/Localization';
 import { ConfigurationInteraction } from '../core/application/ApplicationConfiguration';
 import { AgentTurnChanges } from '../core/agent/AgentProtocol';
-import { PromptSuggestionFlow, promptSuggestionCompletedRun } from '../core/application/PromptSuggestionFlow';
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { FeedbackTarget } from '../features/settings/model/FeedbackTarget';
 import { PortForwardPanelState } from '../features/workspace/model/PortForwardPanelState';
@@ -229,14 +228,19 @@ struct Index {
   @StorageProp('identityLoginRequest') @Watch('openIdentityLogin') private identityLoginRequest: number = 0;
   @State private identityLoginOpen: boolean = false;
   @State private identityNoticeOpen: boolean = false;
+  @State private identitySendTask: string = '';
+  @State private identitySendFailure: IdentityFailure = '';
+  private identitySendEpoch: number = 0;
   private identityPageVisible(): boolean { return this.appIdentity.entry !== 'workbench' || this.identityLoginOpen; }
   private identityChanged(): void {
     if (this.appIdentity.phase === 'signedIn' || this.appIdentity.entry === 'welcome') {
       this.identityLoginOpen = false; this.identityNoticeOpen = false;
+      this.identitySendFailure = '';
     }
     if (this.identityPageVisible()) this.dismissKeyboard();
   }
   private openIdentityLogin(): void {
+    this.cancelSendIdentity(); this.identitySendFailure = '';
     this.dismissKeyboard(); ChatTextSelection.dismiss();
     this.identityNoticeOpen = false; this.identityLoginOpen = true;
   }
@@ -248,6 +252,30 @@ struct Index {
   private requireAppIdentity(): boolean {
     if (AppIdentityRuntime.signedIn()) return true;
     this.openIdentityLogin(); return false;
+  }
+  private cancelSendIdentity(): void {
+    this.identitySendEpoch++;
+    this.identitySendTask = '';
+  }
+  private identitySendError(): string { this.appLanguageRevision; return identityFailureText(this.identitySendFailure); }
+  private async waitForSendIdentity(task: TaskSession): Promise<boolean> {
+    const epoch = ++this.identitySendEpoch;
+    const runId = this.agentView.snapshot?.activeRunId;
+    this.identitySendTask = task.id; this.identitySendFailure = '';
+    const result = await AppIdentityRuntime.restoreForSend();
+    if (epoch !== this.identitySendEpoch) return false;
+    this.cancelSendIdentity();
+    const current = this.task();
+    if (!this.conversationVisible() || this.selectedTaskId !== task.id || this.voiceInput.busy || this.forkBusy ||
+      !current || current.archived || current.deletion || current.hostId !== task.hostId || current.directory !== task.directory ||
+      current.projectId !== task.projectId || current.draft !== task.draft || this.sessionContextChanging(current) ||
+      runId !== this.agentView.snapshot?.activeRunId ||
+      JSON.stringify(current.attachments ?? []) !== JSON.stringify(task.attachments ?? []) ||
+      JSON.stringify(current.forkDraft ?? null) !== JSON.stringify(task.forkDraft ?? null)) return false;
+    if (result === 'ready') return true;
+    if (result === 'signIn') this.openIdentityLogin();
+    else if (result !== 'cancelled') this.identitySendFailure = result;
+    return false;
   }
   @State @Watch('onFocusLayoutChanged') private settingsPages: SettingsPageRoute[] = [];
   @State @Watch('onFocusLayoutChanged') private connectionOpen: boolean = false;
@@ -281,9 +309,8 @@ struct Index {
   private dragStart: number = 0;
   @State private settingsScrollRequest: number = 0;
   private saveErrorShown: boolean = false;
-  @StorageProp('promptSuggestionsEnabled') @Watch('onPromptSuggestionPreferenceChanged') private promptSuggestionsEnabled: boolean = false;
-  @State private promptSuggestion: string = '';
-  private promptSuggestionFlow = new PromptSuggestionFlow((text: string): void => { this.promptSuggestion = text; });
+  @StorageProp('promptSuggestionsEnabled') private promptSuggestionsEnabled: boolean = false;
+  @StorageProp('promptSuggestionRevision') private promptSuggestionRevision: number = 0;
   @State private agentAccounts: AgentAccountInfo[] = [];
   @State private agentView: AgentView = { taskId: '', connected: false, busy: false, status: this.localized($r('app.string.app_agent_not_connected_32')), error: '', accountId: '', modelId: '', thinkingLevel: '', tools: [], capabilities: [], queue: [],
     sshState: { phase: 'idle', message: this.localized($r('app.string.app_not_connected_33')), fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
@@ -393,7 +420,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
-    this.promptSuggestionFlow.reset();
+    this.cancelSendIdentity(); this.identitySendFailure = '';
     this.shortcutKeys.clear(); this.shortcutFrame.cancel();
     if (this.configurationRequestTimer !== -1) clearTimeout(this.configurationRequestTimer);
     this.configurationRequestTimer = -1;
@@ -421,7 +448,7 @@ struct Index {
     this.shortcutKeys.clear();
     // Execution lifecycle is owned by ApplicationRuntime, independent of this page.
     if (!this.workbenchForeground) {
-      this.promptSuggestionFlow.reset();
+      this.cancelSendIdentity();
       if (this.uploads.busy) this.cancelAttachmentUploads();
       this.resetSplitResize();
       ChatTextSelection.dismiss();
@@ -1361,7 +1388,7 @@ struct Index {
     this.terminalFocusTarget = '';
     const original = this.tasks.find((task: TaskSession) => task.id === taskId);
     if (!original || original.draft === value || (this.forkBusy && original.forkDraft !== undefined)) return;
-    if (value.length > 0 && taskId === this.selectedTaskId) this.promptSuggestionFlow.cancelPending();
+    if (taskId === this.identitySendTask) this.cancelSendIdentity();
     const task = copyTaskSession(original); task.draft = value; this.updateTask(task);
   }
 
@@ -1426,10 +1453,10 @@ struct Index {
   }
 
   private async enqueueAgent(mode: 'steer' | 'followUp'): Promise<void> {
-    if (!this.requireAppIdentity()) return;
     if (this.voiceInput.busy) return;
     const task = this.task(); const host = this.host(); if (!task || !host) return;
-    if (this.sessionContextChanging(task)) return;
+    if (this.sessionContextChanging(task) || this.identitySendTask) return;
+    if (!AppIdentityRuntime.signedIn() && !(await this.waitForSendIdentity(task))) return;
     const generation = this.restoreGeneration;
     try { this.rememberRecentTask(task); await ApplicationRuntime.sessions().enqueue(task, mode, '', () => this.restoreGeneration === generation); }
     catch (error) { this.toast((error as Error).message); }
@@ -1499,9 +1526,9 @@ struct Index {
   }
 
   private async send(): Promise<void> {
-    if (!this.requireAppIdentity()) return;
     const task = this.task(); if (!task || this.forkBusy || this.voiceInput.busy) return;
-    if (this.sessionContextChanging(task)) return;
+    if (this.sessionContextChanging(task) || this.identitySendTask) return;
+    if (!AppIdentityRuntime.signedIn() && !(await this.waitForSendIdentity(task))) return;
     if (task.forkDraft?.editing) { await this.sendEditedMessage(task); return; }
     if (isGlobalTask(task)) {
       try { await this.sendAndRemember(task); } catch (error) { this.toast((error as Error).message); }
@@ -1520,11 +1547,11 @@ struct Index {
     if (this.voiceInput.taskId && this.voiceInput.taskId !== this.selectedTaskId) this.voiceController?.cancel();
     if (this.splitDragTaskId && this.splitDragTaskId !== this.selectedTaskId) this.resetSplitResize();
     this.onFocusLayoutChanged();
-    this.promptSuggestionFlow.select(this.selectedTaskId);
+    if (this.identitySendTask && this.identitySendTask !== this.selectedTaskId) this.cancelSendIdentity();
     if (!this.ready || !this.selectedTaskId) return;
     if (this.ensureTaskWorkspace()) this.saveSoon();
     const entered = this.lastAgentEntryTaskId !== this.selectedTaskId;
-    if (entered) { this.terminalFocusTarget = ''; this.rememberRecentTask(this.task()); }
+    if (entered) { this.identitySendFailure = ''; this.terminalFocusTarget = ''; this.rememberRecentTask(this.task()); }
     this.lastAgentEntryTaskId = this.selectedTaskId;
     if (isGlobalTask(this.task())) {
       this.toolsOpen = this.workspace().toolsVisible !== false;
@@ -1581,10 +1608,7 @@ struct Index {
       }
     }
     if (view.forkDraft !== undefined) this.acknowledgeRecoveredFork(view);
-    this.observePromptSuggestion(task, view);
   }
-
-  private onPromptSuggestionPreferenceChanged(): void { this.promptSuggestionFlow.reset(); }
 
   private canShowPromptSuggestion(taskId: string): boolean {
     const task = this.task();
@@ -1595,24 +1619,9 @@ struct Index {
       !this.agentView.snapshot.activeRunId && !this.agentView.queue.some((item) => ['queued', 'sending', 'unknown'].includes(item.status));
   }
 
-  private observePromptSuggestion(task: TaskSession, view: AgentView): void {
-    if (!this.promptSuggestionsEnabled || !this.workbenchForeground || !view.connected ||
-      (!isGlobalTask(task) && !view.capabilities.includes('session.suggestion'))) return;
-    const selected = task.id === this.selectedTaskId;
-    if (selected) this.promptSuggestionFlow.select(task.id);
-    const active = view.snapshot?.activeRunId ?? '';
-    this.promptSuggestionFlow.track(task.id, active);
-    if (!selected || active || view.busy || view.synchronizing || view.pendingOperation) return;
-    const runId = promptSuggestionCompletedRun(view.snapshot);
-    const eligible = (): boolean => this.canShowPromptSuggestion(task.id) && promptSuggestionCompletedRun(this.agentView.snapshot) === runId;
-    const runtime = isGlobalTask(task) ? LocalAgentRuntime.manager() : AgentRuntime.manager();
-    this.promptSuggestionFlow.finish(task.id, runId, eligible, (current: () => boolean) => runtime.generatePromptSuggestion(task, runId, current),
-      (): void => runtime.cancelPromptSuggestion(task.id));
-  }
-
   private visiblePromptSuggestion(id: string): string {
-    if (!this.promptSuggestion || !this.canShowPromptSuggestion(id)) return '';
-    return this.promptSuggestionFlow.isOfferedFor(id, promptSuggestionCompletedRun(this.agentView.snapshot)) ? this.promptSuggestion : '';
+    this.promptSuggestionRevision;
+    return this.canShowPromptSuggestion(id) ? ApplicationRuntime.promptSuggestion(id, this.agentView.snapshot) : '';
   }
 
   private acceptPromptSuggestion(id: string, text: string): void {
@@ -2148,6 +2157,9 @@ struct Index {
             executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
             paneVisible: this.conversationVisible(),
             promptSuggestion: this.visiblePromptSuggestion(this.selectedTaskId),
+            identitySendPending: !!this.identitySendTask && this.identitySendTask === this.selectedTaskId,
+            identitySendError: this.identitySendError(),
+            onDraftComposition: (id: string) => { if (id === this.identitySendTask) this.cancelSendIdentity(); },
             onAcceptPromptSuggestion: (id: string, text: string) => this.acceptPromptSuggestion(id, text),
             onReplySeen: (taskId: string, replyId: string) => this.acknowledgeReply(taskId, replyId),
             onConnectAgent: () => this.connectAgent(), onAccounts: () => this.openAgentAccounts(),

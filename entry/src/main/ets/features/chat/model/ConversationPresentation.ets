@@ -11,7 +11,7 @@ export interface ConversationProcessItem {
 }
 
 export interface ConversationDisplayMessage extends ChatMessage {
-  kind?: 'message' | 'process';
+  kind?: 'message' | 'process' | 'artifact';
   items?: ConversationProcessItem[];
   running?: boolean;
   attachments?: ConversationAttachment[];
@@ -98,12 +98,26 @@ function displayMessage(message: ChatMessage, content: AgentContentBlock[]): Con
     status: message.status, error: message.error, kind: 'message' };
 }
 
+function toolImage(block: AgentContentBlock): boolean { return block.type === 'image' && !!block.toolCallId; }
+function presentedImage(message: ChatMessage): AgentContentBlock | undefined {
+  return message.content?.length === 1 && message.content[0].type === 'image' && message.content[0].artifactMode ?
+    message.content[0] : undefined;
+}
+
 function appendAssistantTurn(result: ConversationDisplayMessage[], messages: ChatMessage[], anchorId: string,
   running: boolean, interrupted: boolean): void {
-  const visible = messages.filter((message: ChatMessage) => visibleMessageBlocks(message).length > 0 || !!message.error || message.status === 'interrupted');
-  if (visible.length === 0) return;
+  const delivered = new Set<string>();
+  const cards: ConversationDisplayMessage[] = [];
+  for (const message of messages) {
+    const block = presentedImage(message);
+    if (!block?.detailRef || (running && block.artifactMode !== 'action') || delivered.has(block.detailRef)) continue;
+    delivered.add(block.detailRef);
+    const card = displayMessage(message, [block]); card.kind = 'artifact'; cards.push(card);
+  }
+  const visible = messages.filter((message: ChatMessage) => !presentedImage(message) &&
+    (visibleMessageBlocks(message).length > 0 || !!message.error || message.status === 'interrupted'));
+  if (visible.length === 0) { cards.forEach((card) => result.push(card)); return; }
   const last = visible[visible.length - 1];
-  const toolImage = (block: AgentContentBlock): boolean => block.type === 'image' && !!block.toolCallId;
   const lastBlocks = visibleMessageBlocks(last);
   let split = 0;
   lastBlocks.forEach((block: AgentContentBlock, index: number) => {
@@ -118,6 +132,7 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
     const blocks = message === last ? lastBlocks : visibleMessageBlocks(message);
     blocks.forEach((block: AgentContentBlock, index: number) => {
       if (message === last && index >= split && !toolImage(block)) return;
+      if (toolImage(block) && delivered.has(block.detailRef ?? '')) return;
       const blockIndex = message.content!.indexOf(block);
       items.push({ id: block.type === 'toolCall' ? (message.runId ?? anchorId) + ':tool:' + block.toolCallId :
         message.id + ':' + blockIndex, block, time: message.time });
@@ -132,6 +147,7 @@ function appendAssistantTurn(result: ConversationDisplayMessage[], messages: Cha
   const changes = messages.find((message: ChatMessage): boolean => !!message.turnChanges)?.turnChanges;
   if (items.length > 0 || (changes?.fileCount ?? 0) > 0) result.push({ id: 'process-' + anchorId, role: 'assistant', text: '',
     time: visible[0].time, kind: 'process', items, running, status, runId: last.runId, turnChanges: changes });
+  cards.forEach((card) => result.push(card));
   if (answer.length > 0 || last.error || last.status === 'interrupted' || interrupted) {
     const shown = displayMessage(last, answer);
     if (interrupted && !last.error) shown.status = 'interrupted';

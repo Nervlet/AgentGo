@@ -18,7 +18,7 @@ import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from 
 import { API_VERSION } from './protocol.mjs';
 import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
 import { RuntimeUpdateGate } from './runtime-update.mjs';
-export const VERSION = '0.1.43';
+export const VERSION = '0.1.46';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -102,7 +102,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               if(p.inspect!==true&&p.apiVersion!==API_VERSION)fail('CLIENT_API_MISMATCH','The app and remote Agent APIs are incompatible. Existing connections and tasks were left running. Update the app or use a compatible remote runtime.');
               inspected=p.inspect===true;initialized=!inspected;if(inspected)subscribed.clear();
-              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model','plugins.network-proxy.revisions','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
+              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model','plugins.network-proxy.revisions','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','session.artifacts','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;

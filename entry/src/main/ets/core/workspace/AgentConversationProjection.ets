@@ -22,7 +22,8 @@ function sameContent(left: AgentContentBlock[] | undefined, right: AgentContentB
     const other = right[index];
     return block.type === other.type && block.detailRef === other.detailRef && block.text === other.text && block.toolCallId === other.toolCallId &&
       block.toolName === other.toolName && block.input === other.input && block.output === other.output && block.startedAt === other.startedAt &&
-      block.status === other.status && block.mimeType === other.mimeType && block.data === other.data && sameDiff(block.diff, other.diff);
+      block.status === other.status && block.mimeType === other.mimeType && block.data === other.data &&
+      block.artifactMode === other.artifactMode && sameDiff(block.diff, other.diff);
   });
 }
 
@@ -109,7 +110,7 @@ export function projectAgentConversation(original: TaskSession, snapshot: AgentS
       content: message.content?.map((block: AgentContentBlock): AgentContentBlock => {
         return { type: block.type, detailRef: block.detailRef, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
           input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data,
-          startedAt: block.startedAt, diff: copyDiff(block.diff) };
+          startedAt: block.startedAt, artifactMode: block.artifactMode, diff: copyDiff(block.diff) };
       }) };
   });
   return { id: original.id, scope: original.scope, title, titleSource: title !== original.title ? 'fallback' : original.titleSource, titleRevision: original.titleRevision, hostId: original.hostId, project: original.project,

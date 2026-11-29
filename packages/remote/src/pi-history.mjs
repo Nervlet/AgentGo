@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {fail, identifier} from './errors.mjs';
 import {contentText,toolResultText,conversationImageRefs} from './conversation-content.mjs';
 import {normalizedDiff} from './tool-diff.mjs';
+import { ARTIFACT_ENTRY, artifactImageBlock } from './artifacts.mjs';
 import {TurnChangeStore, TURN_CHANGES_TYPE} from './turn-changes.mjs';
 
 export const HISTORY_PAGE_BYTES = 512 * 1024;
@@ -93,6 +94,7 @@ export class PiHistory {
             preview: ['user', 'assistant'].includes(entry.message?.role) ? navigationText(entry.message.content) : '',
             changes:entry.type === 'custom' && entry.customType === TURN_CHANGES_TYPE ?
               {turnId:entry.data.turnId, root:entry.data.root, state:entry.data.state, fileCount:entry.data.files.length, files:[], ...(entry.data.error ? {error:entry.data.error} : {})} : undefined,
+            artifact:entry.type==='custom'&&entry.customType===ARTIFACT_ENTRY?artifactImageBlock(entry.data):undefined,
             runId:entry.type === 'custom' && entry.customType === 'agentgo.run' ? entry.data?.runId : undefined};
           this.entries.set(entry.id, ref); leaf = ref;
         }
@@ -105,10 +107,16 @@ export class PiHistory {
     while (current) { branch.push(current); current = this.entries.get(current.parentId); }
     this.branch = branch.reverse(); this.messages = []; this.results = new Map(); this.nestedCalls.clear();
     let runId = '', turnId = '', explicitRun=false; const toolOwners=new Map();
-    this.turns.clear(); const lastAssistants = new Map();
+    this.turns.clear(); const lastAssistants = new Map(), toolResults=new Map();
     for (const ref of this.branch) {
       if (ref.runId) {runId = ref.runId;explicitRun=true;}
       if (ref.changes) this.turns.set(ref.changes.turnId, ref);
+      if(ref.artifact){
+        const source=toolResults.get(ref.artifact.detailRef.split(':')[0]);
+        if(source&&source.turnId===turnId&&source.effectiveRunId===runId){
+          ref.turnId=turnId;ref.effectiveRunId=runId;ref.role='assistant';this.messages.push(ref);
+        }
+      }
       if (ref.type !== 'message') continue;
       if (ref.role === 'user') turnId = ref.id;
       ref.turnId = turnId; ref.turnChanges = undefined;
@@ -118,6 +126,7 @@ export class PiHistory {
       ref.effectiveRunId = runId || 'pi-history';
       if (ref.role === 'user' || ref.role === 'assistant') {this.messages.push(ref);for(const id of ref.toolIds)toolOwners.set(id,ref.id);}
       else if (ref.role === 'toolResult') {
+        toolResults.set(ref.id,ref);
         this.results.set(toolOwners.get(ref.toolCallId)+':'+ref.toolCallId, ref);
         for (const id of ref.nestedIds) this.nestedCalls.add(ref.effectiveRunId + ':' + id);
       }
@@ -188,6 +197,8 @@ export class PiHistory {
     return this.changeStore.read(record, filePath, {offset, limit});
   }
   project(ref, activeRunId = null) {
+    if(ref.artifact)return {id:'pi-'+ref.id,piEntryId:ref.id,role:'assistant',text:'',content:[ref.artifact],
+      runId:ref.effectiveRunId,createdAt:ref.timestamp,status:'completed'};
     const entry = this.read(ref), raw = entry.message;
     const values = typeof raw.content === 'string' ? [{type:'text', text:raw.content}] : raw.content ?? [];
     const content = values.flatMap((block, index) => {

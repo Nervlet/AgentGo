@@ -10,6 +10,8 @@ import { normalizeModel, normalizeCredential } from './model.mjs';
 import { installProviderFetchGuard, prepareProviderRuntime, radiusGateway } from './provider-runtime.mjs';
 import {createResourceLoader} from './session-resources.mjs';
 import {modelImages} from './image-input.mjs';
+import {ARTIFACT_ENTRY, ARTIFACT_INSTRUCTIONS, ARTIFACT_SCAN_LIMIT, artifactTools, deliverArtifact} from './artifacts.mjs';
+import {conversationImageRefs} from './conversation-content.mjs';
 import {writeToolWithDiff,editToolWithDiff} from './tool-diff.mjs';
 import {turnChangesExtension} from './turn-changes.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
@@ -50,7 +52,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
   const settingsManager=sdk.SettingsManager.inMemory({
     cacheWarming:'streaming',compaction:{enabled:true},retry:{enabled:!['continue','retry'].includes(config.operation),maxRetries:1},
     defaultProjectTrust:'never',enableInstallTelemetry:false,packages:[],extensions:[],skills:[],prompts:[],themes:[],
-    defaultTools:['read','bash','edit','write','grep','find','ls',...(config.workspace?['agentgo_finish_task']:[]),...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])]
+    defaultTools:['read','bash','edit','write','grep','find','ls','codemode',...(config.workspace?['agentgo_finish_task']:[]),...(process.env.AGENTGO_NETWORK_PROXY?['network_proxy_status']:[])]
   });
   const codexFailure=createCodexFailureTracker();let lastCodexFailure;
   const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime(selection,apiKey,sdk,ai,credential,codexFailure);
@@ -66,11 +68,28 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     });
   }};
   let sessionManager;
+  const presentationTools=artifactTools.map(tool=>({...tool,exposure:'codemode',async execute(_id,args,signal){
+    if(signal?.aborted)throw Error('The turn has stopped.');
+    const images=[],presented=new Set();
+    for(const entry of sessionManager.getBranch().slice(-ARTIFACT_SCAN_LIMIT).reverse()){
+      if(entry.customType==='agentgo.run'||entry.message?.role==='user')break;
+      if(entry.customType===ARTIFACT_ENTRY)presented.add(entry.data.detailRef);
+      const message=entry.message;
+      if(message?.role==='toolResult'&&!message.isError)for(const image of conversationImageRefs(message.content,entry.id,message.toolCallId))
+        images.push({...image,toolName:message.toolName,label:'Image block '+image.detailRef.split(':').at(-1)});
+    }
+    const value=await deliverArtifact(tool.name,args,{images,presented,scope:[config.sessionId,config.runId].join(':')},record=>{
+      const entryId=sessionManager.appendCustomEntry(ARTIFACT_ENTRY,record);
+      onEvent?.({type:'nervlet_artifact',entryId,record});
+    },value=>redact(value,apiKey));
+    return {content:[{type:'text',text:JSON.stringify(value)}],structuredContent:value,details:{}};
+  }}));
   const changes=turnChangesExtension(config,()=>sessionManager,()=>onEvent?.({type:'nervlet_changes'}));
   const resourceLoader=await createResourceLoader(config,sdk,settingsManager,{
     extensionFactories:[privacy,changes.extension,...builtinExtensionFactories(),...await mcpExtensionFactories(config,sdk)],
     agentsFilesOverride:()=>({agentsFiles:agentInstructions(config.cwd,config.resourceHome)}),
-    systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.',...(config.workspace?[worktreeInstructions]:[])]
+    systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.',
+      ARTIFACT_INSTRUCTIONS,...(config.workspace?[worktreeInstructions]:[])]
   });
   const loadedExtensions=resourceLoader.getExtensions();
   const privacyHook=loadedExtensions.extensions.find(extension=>extension.path==='<inline:nervlet-credential-privacy>');
@@ -94,7 +113,7 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
     // Pi treats `tools` as a registry allowlist. defaultTools preserves the
     // initial loadout while allowing the trusted MCP extension to register tools.
-    customTools:[writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey),...(config.workspace?[completionTool(value=>{receipt=redact(value,apiKey);})]:[])]
+    customTools:[...presentationTools,writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey),...(config.workspace?[completionTool(value=>{receipt=redact(value,apiKey);})]:[])]
   });
   let extensionError=false;
   await session.bindExtensions({mode:'print',onError:()=>{extensionError=true;void session.abort();},abortHandler:()=>{void session.abort();}});

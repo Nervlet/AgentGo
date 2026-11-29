@@ -1,4 +1,4 @@
-import { imageRefs } from './durable-projection.mjs';
+import { imageRefs, projectArtifact } from './durable-projection.mjs';
 
 const textResult = text => ({ content: [{ type: 'text', text }] });
 
@@ -27,6 +27,8 @@ export function createDurableEvents(root, initial, emit, context) {
   };
   const entry = async value => {
     remember(value);
+    const artifact = projectArtifact(value, '');
+    if (artifact) await emit({ type: 'artifact_presented', artifact });
     for (const [index, item] of (value.model ?? []).entries()) {
       if (item.role === 'assistant') {
         if (!message) await emit({ type: 'message_start', message: item });

@@ -1,7 +1,9 @@
 import { localized } from '../../shared/i18n/Localization';
 
 export type IdentityPhase = 'signedOut' | 'checking' | 'signingIn' | 'signedIn';
-export type IdentityFailure = '' | 'network' | 'configuration' | 'verification' | 'unavailable' | 'storage';
+type IdentityProblem = 'network' | 'configuration' | 'verification' | 'unavailable' | 'storage';
+export type IdentityFailure = '' | IdentityProblem;
+export type IdentitySendResult = 'ready' | 'signIn' | 'cancelled' | IdentityProblem;
 export type IdentityEntry = 'welcome' | 'restoring' | 'workbench';
 export interface IdentityView { phase: IdentityPhase; failure: IdentityFailure; entry: IdentityEntry; }
 export interface IdentityClaims { subject: string; openID: string; expiresAt: number; }
@@ -68,6 +70,7 @@ export class HuaweiIdentity {
   private active: boolean = true;
   private closed: boolean = false;
   private consented: boolean = false;
+  private reauthorizationRequired: boolean = false;
   private pending?: Promise<void>;
   private interactivePending: boolean = false;
   private timer: number = -1;
@@ -118,6 +121,23 @@ export class HuaweiIdentity {
     this.active = active;
     if (active && this.consented && !this.pending && !this.closed) this.authenticate(false);
   }
+  async restoreForSend(): Promise<IdentitySendResult> {
+    if (!this.active || this.closed || this.interactivePending) return 'cancelled';
+    if (this.valid()) return 'ready';
+    if (!this.pending && (!this.consented || this.reauthorizationRequired)) return 'signIn';
+    const operation = this.pending ?? this.authenticate(false);
+    const generation = this.generation;
+    const finished = await new Promise<boolean>((resolve) => {
+      // Bound the send wait without cancelling the shared foreground refresh.
+      const timer = setTimeout(() => resolve(false), 25000);
+      operation.then(() => { clearTimeout(timer); resolve(true); }, () => { clearTimeout(timer); resolve(false); });
+    });
+    if (!this.active || this.closed || generation !== this.generation) return 'cancelled';
+    if (!finished) return 'network';
+    if (this.valid()) return 'ready';
+    if (this.reauthorizationRequired) return 'signIn';
+    return this.view.failure || 'cancelled';
+  }
   async signIn(): Promise<void> {
     if (this.valid() || this.closed) return;
     if (this.pending) return this.pending;
@@ -130,7 +150,7 @@ export class HuaweiIdentity {
   }
   signOut(): void {
     this.generation++; this.pending = undefined; this.interactivePending = false;
-    this.invalidate(); this.consented = false; this.stopTimer();
+    this.invalidate(); this.consented = false; this.reauthorizationRequired = false; this.stopTimer();
     this.publish('signedOut', '', 'welcome');
     try { this.consent.write(false); } catch (_) { this.publish('signedOut', 'storage'); }
   }
@@ -156,13 +176,14 @@ export class HuaweiIdentity {
           try { this.consent.write(true); } catch (_) { throw new IdentityStorageError(); }
         }
         if (this.subject !== claims.subject) this.epoch++;
-        this.subject = claims.subject; this.consented = true; this.expiresAt = claims.expiresAt;
+        this.subject = claims.subject; this.consented = true; this.reauthorizationRequired = false; this.expiresAt = claims.expiresAt;
         this.deadline = this.clock.monotonic() + Math.min(3600000, claims.expiresAt - this.clock.now());
         this.publish('signedIn', '', 'workbench'); this.scheduleRefresh();
       } catch (error) {
         if (generation !== this.generation || this.closed) return;
         const code = (error as BusinessFailure).code;
         const needsSignIn = code === 1001502001 || code === 1001502002;
+        this.reauthorizationRequired = needsSignIn;
         const failure: IdentityFailure = needsSignIn ? '' : error instanceof IdentityVerificationError ? 'verification' :
           error instanceof IdentityStorageError ? 'storage' : error instanceof IdentityConfigurationError ||
           [1001500001,1001500003,1001502003,1001502014].includes(code ?? 0) ? 'configuration' :

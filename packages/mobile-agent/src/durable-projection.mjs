@@ -1,3 +1,12 @@
+import { ARTIFACT_ENTRY, artifactImageBlock } from '../../remote/src/artifacts.mjs';
+
+export function projectArtifact(entry, runId) {
+  if (entry.kind !== ARTIFACT_ENTRY) return undefined;
+  const block = artifactImageBlock(entry.data);
+  return block && { id: 'durable-entry-' + entry.id + '-artifact', piEntryId: String(entry.id), role: 'assistant',
+    runId, text: '', content: [block], createdAt: entry.data.createdAt ?? '', status: 'completed' };
+}
+
 export const plain = content => typeof content === 'string' ? content : (content ?? []).filter(block => block.type === 'text').map(block => block.text).join('\n');
 export const imageRefs = (content,entryId,modelIndex,toolCallId) => (Array.isArray(content)?content:[]).slice(0,1024).flatMap((block,index)=>
   block?.type==='image' && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType??'') && typeof block.data==='string' &&
@@ -11,6 +20,8 @@ export const uiContent = message => (message.content ?? []).filter(block => ['te
 export function projectEntries(entries) {
   const messages = [], calls = new Map(); let runId = 'durable-history';
   for (const entry of entries) {
+    const artifact = projectArtifact(entry, runId);
+    if (artifact) messages.push(artifact);
     if (!['pi.user', 'pi.assistant', 'pi.tool-result'].includes(entry.kind)) continue;
     for (const [index, message] of (entry.model ?? []).entries()) {
       if (message.role === 'user') runId = 'durable-run-' + entry.id;

@@ -130,17 +130,17 @@ export function harness(connectedForSends = false, nativeOverrides = {}) {
     subscribe() {}, unsubscribe() {}, detach() {}, retryEngine() {}, setForeground() {}, setTools() {}, stop() {}, assertCanForget() {}, forget() {}
   };
   calls.localSends = []; calls.localSelects = []; calls.applicationCommands = []; calls.feedback = [];
-  const application = {};
+  const application = { promptSuggestion: () => '' };
   const sentFeedback = new Set();
   const dependencies = {
-    '../core/application/PromptSuggestionFlow': loadEts('entry/src/main/ets/core/application/PromptSuggestionFlow.ets'),
+    '../core/identity/HuaweiIdentity': loadEts('entry/src/main/ets/core/identity/HuaweiIdentity.ets'),
     '../features/settings/service/FeedbackRuntime': { FeedbackRuntime: { sentKeys: () => [...sentFeedback], reportError: async (...args) => {
       if (behavior.feedbackFailure) throw Error('反馈未能发送');
       calls.feedback.push(['reportError', ...args]); await behavior.feedbackWait; sentFeedback.add(args[6]); return '诊断信息已提交';
     } } },
     '../core/agent/local/LocalAgentRuntime': { LocalAgentRuntime: { configure() {}, manager: () => localManager } },
     '../app/ApplicationRuntime': { ApplicationRuntime: {
-      configure() {}, workbench: () => new Store(),
+      configure() {}, workbench: () => new Store(), promptSuggestion: (...args) => application.promptSuggestion(...args),
       hosts: () => application.hosts, management: () => application.management, workspace: () => application.workspace, sessions: () => application.sessions,
       forks: () => application.forks,
       sessionNaming: () => ({ regenerate: async id => { const title = await agentManager.regenerateTitle(id); index.store.stage(index.snapshot()); return title; } }),

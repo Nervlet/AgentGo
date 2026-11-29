@@ -201,7 +201,7 @@ export class RunService {
         const pending=running.repair;running.repair=undefined;
         if(message.error)pending.reject(new Error(message.error));else pending.resolve(message.receipt);
       }else if (message.type === 'event') {
-        if (!['message.delta','message.completed','message.user','message.context','tool.started','tool.output','tool.completed','session.activity','session.usage'].includes(message.eventType)) return;
+        if (!['message.delta','message.completed','message.user','message.context','tool.started','tool.output','tool.completed','artifact.presented','session.activity','session.usage'].includes(message.eventType)) return;
         this.store.append(sessionId,running.runId,message.eventType,message.data);
       } else if(message.type==='replaced'||message.type==='history'){
         const page=this.store.snapshot(sessionId);

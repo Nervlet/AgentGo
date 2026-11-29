@@ -1,9 +1,9 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
-import { projectEntries, plain } from './durable-projection.mjs';
+import { projectArtifact, projectEntries, plain } from './durable-projection.mjs';
 import { findSubmission, isRecoveryRequest, publicRequestId } from './durable-requests.mjs';
 
 export const HISTORY_PAGE_SIZE = 40;
-const visible = entry => (entry.model ?? []).some(message => ['user', 'assistant'].includes(message.role));
+const visible = entry => !!projectArtifact(entry, '') || (entry.model ?? []).some(message => ['user', 'assistant'].includes(message.role));
 const numeric = value => {
   const id = Number(value);
   if (!Number.isSafeInteger(id) || id < 1 || String(id) !== String(value)) throw Error('会话历史位置无效');

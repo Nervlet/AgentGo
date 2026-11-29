@@ -6,14 +6,18 @@ import { activeConversation, replaceLatestInput } from './durable-branch.mjs';
 import { createDurableReader } from './durable-view.mjs';
 import { createDurableEvents } from './durable-events.mjs';
 import { recoveryRequestId } from './durable-requests.mjs';
+import { imageRefs } from './durable-projection.mjs';
+import { ARTIFACT_ENTRY, ARTIFACT_SCAN_LIMIT, artifactTools, deliverArtifact } from '../../remote/src/artifacts.mjs';
+
+const artifactToolNames = new Set(artifactTools.map(tool => tool.name));
 
 const policies = new Map(manifest.capabilities.map(tool => [tool.name, tool]));
 const ScriptState = defineDoc({ checkpointWhen: () => false, kind: 'agentgo.codemode', version: 1, scope: 'conversation', history: 'rewindable', fork: 'asOf', initial: () => ({ values: {} }) });
 
 /** One durable owner for a phone conversation. UI and HTTP transports are injected by the host. */
-export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, cache, replacement, retire = async () => {}, report = () => {} }) {
+export async function openDurableSession({ storage, models, selection, instructions, catalog, invoke, lookup, cache, replacement, artifactScope, retire = async () => {}, report = () => {} }) {
   const registry = createRegistry();
-  let root, stream, closing;
+  let root, stream, closing, artifactFloor;
   const listeners = new Set();
   const state = { messages: [], tools: [] };
   let publication = Promise.resolve();
@@ -63,10 +67,26 @@ export async function openDurableSession({ storage, models, selection, instructi
   const script = defineTool({ ...codemodeDefinition, replay: 'unsafe', executionMode: 'sequential',
     async execute(args, api, taskContext) {
       const calls = [];
-      const code = createCodemode({ catalog,
+      const code = createCodemode({ catalog: () => [...artifactTools, ...catalog().filter(tool => !artifactToolNames.has(tool.name))],
         loadStore: async () => (await api.snapshot(ScriptState, api.conversationId, taskContext))?.values ?? {},
         saveStore: values => api.commit(async tx => { (await tx.doc(ScriptState, api.conversationId)).values = values; }, taskContext),
         invoke: async (tool, input) => {
+          if (artifactToolNames.has(tool.name)) return JSON.stringify(await api.commit(async tx => {
+            if (!artifactScope || artifactFloor === undefined || taskContext.abortSignal?.aborted) throw Error('The turn is not available.');
+            const images = [], presented = new Set();
+            const page = await tx.scanEntries({ conversationId: api.conversationId, minEntryId: artifactFloor }, ARTIFACT_SCAN_LIMIT);
+            for (const entry of page.items) {
+              if (entry.id < artifactFloor || ['pi.user', 'agentgo.recovery'].includes(entry.kind)) break;
+              if (entry.kind === ARTIFACT_ENTRY) presented.add(entry.data.detailRef);
+              for (const [index, item] of (entry.model ?? []).entries()) if (item.role === 'toolResult' && !item.isError) {
+                for (const image of imageRefs(item.content, entry.id, index, item.toolCallId))
+                  images.push({ ...image, toolName: item.toolName, label: 'Image block ' + image.detailRef.split(':').at(-1) });
+              }
+            }
+            if (taskContext.abortSignal?.aborted) throw Error('The turn has stopped.');
+            return deliverArtifact(tool.name, input, { images, presented, scope: artifactScope }, record => tx.appendEntry(api.conversationId,
+              { kind: ARTIFACT_ENTRY, data: { ...record, createdAt: new Date().toISOString() } }));
+          }, taskContext));
           const id = await api.createTask(Invocation, { name: tool.name, args: input }, { ownership: { kind: 'task', taskId: api.taskId } }, taskContext);
           calls.push({ taskId: id, toolName: tool.name });
           await api.details({ calls: [...calls] }, taskContext);
@@ -91,6 +111,7 @@ export async function openDurableSession({ storage, models, selection, instructi
     root = await activeConversation(harness, { agent: { model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools } });
     await root.configure({ model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools }, context);
     if (replacement) root = await replaceLatestInput(harness, root, { ...replacement, agent: { model: { provider: selection.provider, modelId: selection.modelId }, thinkingLevel: selection.thinkingLevel || 'off', tools: state.tools } });
+    artifactFloor = ((await root.entries({}, 1, undefined, context)).items[0]?.id ?? 0) + 1;
     const reader = createDurableReader(harness, root, storage, cache);
     state.messages = [...(await root.context(context)).messages];
     stream = await root.watch(context);

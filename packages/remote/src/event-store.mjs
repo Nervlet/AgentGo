@@ -16,7 +16,7 @@ const sessionDirectories=s=>[s.cwd,s.workspace?.sourceCwd,s.retainedWorkspace?.s
 const finished = new Set(['run.completed','run.failed','run.stopped','run.interrupted']);
 const eventTypes = new Set([...finished, 'session.created', 'session.title', 'session.queue', 'session.workspace',
   'session.usage', 'session.activity', 'session.history', 'session.model', 'run.started', 'message.user', 'message.context',
-  'message.delta', 'message.completed', 'tool.started', 'tool.output', 'tool.completed']);
+  'message.delta', 'message.completed', 'tool.started', 'tool.output', 'tool.completed', 'artifact.presented']);
 export class EventStore extends EventEmitter {
   constructor(dataDir) {
     super(); this.root = privateDirectory(path.join(dataDir, 'sessions')); this.sessions = new Map();
@@ -193,6 +193,9 @@ export class EventStore extends EventEmitter {
       const message=s.messages.find(item=>item.id===d.messageId);if(message)message.piEntryId=d.piEntryId;
       if(record.pendingMessage?.id===d.messageId)record.pendingMessage.piEntryId=d.piEntryId;
       record.history?.sync();if(record.history?.entries.has(record.pendingMessage?.piEntryId))delete record.pendingMessage;
+    } else if (event.type === 'artifact.presented') {
+      if(!s.messages.some(message=>message.id===d.messageId))s.messages.push({id:d.messageId,piEntryId:d.piEntryId,role:'assistant',text:'',
+        runId:event.runId,createdAt:event.time,status:'completed',content:structuredClone(d.content)});
     } else if (event.type === 'message.delta') {
       if (typeof d.delta !== 'string' || !d.delta) return;
       const message = this.assistantMessage(s, event, d.messageId);

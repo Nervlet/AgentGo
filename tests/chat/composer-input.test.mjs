@@ -102,6 +102,9 @@ test('ghost text uses the native placeholder and cannot enlarge an empty editor'
   assert.match(source, /TextArea\(\{ text: this\.value, placeholder: this\.nativePlaceholder\(\)/);
   assert.match(source, /labelVisible: false/);
   assert.match(source, /\.overlay\(this\.suggestionAction,/);
+  const action = readFileSync(new URL('../../entry/src/main/ets/shared/components/FormAction.ets', import.meta.url), 'utf8');
+  assert.match(action, /stateEffect: this\.labelVisible/);
+  assert.match(action, /\.hoverEffect\(this\.labelVisible \? HoverEffect\.Auto : HoverEffect\.None\)/);
 });
 
 test('unavailable and invalid native measurements cannot corrupt editor geometry', () => {

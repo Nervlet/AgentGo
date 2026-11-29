@@ -51,6 +51,8 @@ import { ApplicationService } from '../core/application/ApplicationService';
 import { ApplicationSettings } from '../core/application/ApplicationSettings';
 import { PluginService } from '../core/application/PluginService';
 import { PromptSuggestionPreferences } from '../core/application/PromptSuggestionPreferences';
+import { PromptSuggestionFlow } from '../core/application/PromptSuggestionFlow';
+import { AgentSnapshot } from '../core/agent/AgentProtocol';
 import { SessionNamingCoordinator } from '../core/application/SessionNamingCoordinator';
 import { CloudSyncRuntime } from '../core/sync/CloudSyncRuntime';
 
@@ -121,6 +123,7 @@ export class ApplicationRuntime {
     RemoteRuntimeUpdates.foreground(active);
     if (!active) SettingsDrafts.flush();
     ApplicationRuntime.foregroundActive=active;
+    ApplicationRuntime.suggestions?.setForeground(active);
     ApplicationRuntime.execution?.foreground(active);
     PortForwardRuntime.foreground(active);
     if(ApplicationRuntime.state)LocalAgentRuntime.manager().setForeground(active);
@@ -136,6 +139,8 @@ export class ApplicationRuntime {
   private static jobRemote?: NetworkProxyRemote;
   private static jobListener?: AgentViewListener;
   private static naming?: SessionNamingCoordinator;
+  private static suggestions?: PromptSuggestionFlow;
+  private static suggestionRevision: number = 0;
   private static state?: ApplicationWorkbench;
   private static operations?: ApplicationService;
   private static forkOperations?: ApplicationForks;
@@ -260,6 +265,9 @@ export class ApplicationRuntime {
     ApplicationRuntime.state = state; ApplicationRuntime.preferences = settings; ApplicationRuntime.operations = operations;
     CloudSyncRuntime.configure(context, state, (id: string): boolean => WorkspaceRuntime.hasFileEdits(id));
     ApplicationRuntime.naming = new SessionNamingCoordinator(state);
+    ApplicationRuntime.suggestions = new PromptSuggestionFlow(state, (): void => {
+      AppStorage.setOrCreate('promptSuggestionRevision', ++ApplicationRuntime.suggestionRevision);
+    });
     ApplicationRuntime.execution=new BackgroundExecution(new DeviceBackgroundDriver(),()=>ApplicationRuntime.applyExecution());
     LocalAgentRuntime.manager().setExecutionPolicy(()=>ApplicationRuntime.execution?.allowed()??false,
       (id:string,active:boolean):void=>ApplicationRuntime.execution?.activity('local-'+id,active));
@@ -274,7 +282,9 @@ export class ApplicationRuntime {
   static sessionNaming(): SessionNamingCoordinator {
     if (!ApplicationRuntime.naming) throw new Error(localized($r('app.string.app_automatic_naming_is_not_ready_19'))); return ApplicationRuntime.naming;
   }
+  static promptSuggestion(id: string, snapshot?: AgentSnapshot): string { return ApplicationRuntime.suggestions?.offer(id, snapshot) ?? ''; }
   static dispose(): void {
+    ApplicationRuntime.suggestions?.dispose(); ApplicationRuntime.suggestions = undefined;
     ApplicationRuntime.unsubscribeIdentity?.(); ApplicationRuntime.unsubscribeIdentity = undefined;
     AppIdentityRuntime.dispose();
     CloudSyncRuntime.dispose();

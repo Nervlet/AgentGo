@@ -6,6 +6,11 @@ import {fail} from './errors.mjs';
 import {cleanSessionTitle} from '../../../plugins/packages/session-naming/src/core.mjs';
 import {cleanPromptSuggestion, SUGGESTION_TIMEOUT_MS} from '../../../plugins/packages/session-naming/src/prompt-suggestion.mjs';
 const workerFile=fileURLToPath(new URL('./session-title-worker.mjs',import.meta.url));
+function suggestionReply(snapshot, runId){
+  if(!runId||snapshot.status!=='idle'||snapshot.activeRunId||snapshot.lastError||snapshot.queue?.some(m=>m.status==='queued'))return undefined;
+  const last=snapshot.messages.findLast(m=>m.role==='user'||m.role==='assistant'&&m.text?.trim());
+  return last?.role==='assistant'&&last.status==='completed'&&last.runId===runId?last:undefined;
+}
 /** Read-only background model calls. A name never holds a workspace lease or creates a Pi session. */
 export class SessionTitleService {
   constructor(store,{environment=()=>({}),workerFactory,timeoutMs=20000}={}){
@@ -15,11 +20,8 @@ export class SessionTitleService {
   async generate(params, purpose='title'){
     const snapshot=this.store.snapshot(params.sessionId);
     const suggestion=purpose==='suggestion', key=purpose+':'+snapshot.sessionId;
-    if(suggestion){
-      const last=snapshot.messages.findLast(m=>m.role==='user'||m.role==='assistant');
-      if(snapshot.status!=='idle'||snapshot.lastError||!params.runId||last?.role!=='assistant'||last.status!=='completed'||
-        !last.text?.trim()||last.runId!==params.runId||snapshot.queue?.some(m=>m.status==='queued'))return {suggestion:null};
-    }
+    const reply=suggestion?suggestionReply(snapshot,params.runId):undefined;
+    if(suggestion&&!reply)return {suggestion:null};
     if(snapshot.activeRunId)fail('RUN_ACTIVE','请等当前回复完成后生成标题');
     if(this.jobs.has(key))return this.jobs.get(key).promise;
     if(this.jobs.size>=3)fail('CAPACITY_EXCEEDED','标题生成繁忙，请稍后重试');
@@ -41,7 +43,14 @@ export class SessionTitleService {
       if(this.jobs.get(key)===job)this.jobs.delete(key);
       try{child.kill();}catch{}
       let valid=false;
-      try{const current=this.store.snapshot(snapshot.sessionId);valid=current.latestSeq===snapshot.latestSeq&&!current.activeRunId;}catch{}
+      try{
+        const current=this.store.snapshot(snapshot.sessionId);
+        if(reply){
+          // Metadata such as automatic naming can change while the same reply remains current.
+          const latest=suggestionReply(current,reply.runId);
+          valid=!!latest&&latest.id===reply.id&&latest.text===reply.text;
+        }else valid=current.latestSeq===snapshot.latestSeq&&!current.activeRunId;
+      }catch{}
       resolve(suggestion?{suggestion:valid?cleanPromptSuggestion(title):null}:{title:valid?cleanSessionTitle(title):null});
     };
     this.jobs.set(key,job);

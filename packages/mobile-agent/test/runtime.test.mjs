@@ -41,11 +41,14 @@ test('global Codemode discovers curated MCP tools and reads durable screenshot j
   const packets = [], scripts = [
     'await tool_search({query:"discover_plugin_tools"}); text(await tools.discover_plugin_tools({targetId:"ssh-fixture",pluginId:"browser-use"}));',
     'await tool_search({query:"browser_navigate"}); text(await tools.mcp__plugin_ssh_fixture_browser_use__browser_navigate({url:"https://example.com"}));',
-    'await tool_search({query:"read_plugin_tool"}); text(await tools.read_plugin_tool({targetId:"ssh-fixture",jobId:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}));'
+    'await tool_search({query:"read_plugin_tool"}); text(await tools.read_plugin_tool({targetId:"ssh-fixture",jobId:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}));',
+    'await tool_search({query:"artifact"}); const {artifacts}=await tools.list_tool_artifacts({}); ' +
+    'const id=artifacts[0].artifactId; text(await tools.present_artifact({artifactId:id,caption:"Scan fixture",mode:"action"}));'
   ];
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aAmcAAAAASUVORK5CYII=';
-  let runtime, finish, turns = 0;
+  let runtime, finish, previewed, turns = 0;
   const done = new Promise(resolve => finish = resolve);
+  const livePreview = new Promise(resolve => previewed = resolve);
   runtime = createPhoneRuntime(packet => {
     packets.push(packet);
     if (packet.kind === 'tool') {
@@ -55,17 +58,28 @@ test('global Codemode discovers curated MCP tools and reads durable screenshot j
         { jobId: 'a'.repeat(32), state: 'completed', resultJson: JSON.stringify({ content: [{ type: 'image', mimeType: 'image/png', data: png }] }) };
       queueMicrotask(() => runtime.receive({ ...scope, kind: 'reply', id: packet.id, result: JSON.stringify(result) }));
     }
+    if (packet.type === 'artifact.presented') queueMicrotask(() => runtime.receive({ ...scope, kind: 'session', runId: 'live-image-reader',
+      detailRef: packet.data.content[0].detailRef, field: 'output', offset: 0 }));
+    if (packet.kind === 'session.result' && packet.runId === 'live-image-reader') previewed(packet);
     if (packet.type?.startsWith('run.')) finish(packet);
   }, { models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_model, context) => {
     const code = scripts[turns++];
     if (code) return stream(answer([{ type: 'toolCall', id: 'curated-' + turns, name: 'codemode', arguments: { code } }], 'toolUse'));
     const results = context.messages.filter(message => message.role === 'toolResult');
-    assert.equal(results.length, 3); assert.ok(results.every(result => !result.isError), JSON.stringify(results));
+    assert.equal(results.length, 4); assert.ok(results.every(result => !result.isError), JSON.stringify(results));
     assert.ok(results[2].content.some(block => block.type === 'image' && block.data === png));
-    return stream(answer([{ type: 'text', text: 'done' }]));
+    const response = new AssistantMessageEventStream();
+    livePreview.then(() => {
+      const message = answer([{ type: 'text', text: 'done' }]);
+      response.push({ type: 'start', partial: message }); response.push({ type: 'done', reason: 'stop', message }); response.end(message);
+    });
+    return response;
   } } });
   runtime.receive({ ...scope, kind: 'start', prompt: 'Use browser fixture', selection: { provider: 'test', modelId: 'fake' } });
   assert.equal((await done).type, 'run.completed');
+  const liveRead = await livePreview;
+  assert.equal(liveRead.error, undefined, liveRead.result);
+  assert.equal(JSON.parse(liveRead.context).detail.text, png);
   const calls = packets.filter(packet => packet.kind === 'tool');
   assert.deepEqual(calls.map(packet => packet.name), ['discover_plugin_tools', 'call_plugin_tool', 'read_plugin_tool']);
   assert.equal(calls[1].args.toolName, 'browser_navigate'); assert.deepEqual(JSON.parse(calls[1].args.argumentsJson), { url: 'https://example.com' });
@@ -75,7 +89,10 @@ test('global Codemode discovers curated MCP tools and reads durable screenshot j
   assert.match(picture.data.content[0].detailRef,/^durable-\d+-0:1$/);
   assert.ok(!JSON.stringify(picture.data.content).includes(png));
   const images=projected(packets).flatMap(message=>message.content??[]).filter(block=>block.type==='image');
-  assert.equal(images.length,1);assert.equal(images[0].detailRef,picture.data.content[0].detailRef);
+  assert.equal(images.length,2);assert.ok(images.every(image=>image.detailRef===picture.data.content[0].detailRef));
+  const action=packets.find(packet=>packet.type==='artifact.presented');assert.ok(action);
+  assert.ok(packets.indexOf(action)<packets.findIndex(packet=>packet.type==='run.completed'));
+  const card=images.find(image=>image.artifactMode==='action');assert.equal(card.text,'Scan fixture');assert.equal(card.data,undefined);
   const restored=new Promise(resolve=>{
     const original=packets.push.bind(packets);
     packets.push=packet=>{original(packet);if(packet.kind==='session.result'&&packet.runId==='image-reader')resolve(packet);};

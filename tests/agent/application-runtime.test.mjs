@@ -16,6 +16,7 @@ function sharedComposition(trace={}) {
  const vault={list:async()=>[],read(){throw Error('initialization must not read secrets');}};
  return {
   '../core/application/PromptSuggestionPreferences':{PromptSuggestionPreferences:{initialize(){}}},
+  '../core/application/PromptSuggestionFlow':{PromptSuggestionFlow:class{offer(){return '';}setForeground(){}dispose(){}}},
   '../core/sync/CloudSyncRuntime':{CloudSyncRuntime:{configure(context,state){trace.sync={context,state};},foreground(){},dispose(){}}},
 
   '@kit.ArkTS':{util:{generateRandomUUID:()=> 'fixture-uuid'}},

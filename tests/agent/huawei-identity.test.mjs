@@ -87,6 +87,38 @@ test('an offline returning user can read the workbench, but consent alone never 
  assert.equal(h.identity.snapshot().entry,'workbench');assert.equal(h.identity.snapshot().phase,'signedOut');
  assert.throws(()=>h.identity.access());h.identity.dispose();
 });
+test('send shares the foreground restore and only becomes ready after valid proof',async()=>{
+ let complete;
+ const h=fixture({consented:true,authorize:(_interactive,state)=>new Promise(resolve=>{
+  complete=()=>resolve({state,idToken:'token',openID:'open',unionID:'subject'});
+ })});
+ h.identity.foreground(true);
+ const first=h.identity.restoreForSend(),second=h.identity.restoreForSend();await Promise.resolve();
+ assert.equal(h.calls.length,1);assert.equal(h.calls[0].interactive,false);assert.throws(()=>h.identity.access());
+ complete();assert.deepEqual(await Promise.all([first,second]),['ready','ready']);assert.doesNotThrow(()=>h.identity.access()());
+ h.identity.dispose();
+});
+
+test('send distinguishes expired authorization from offline and never starts interactive authorization on its own',async()=>{
+ for(const [code,expected] of [[1001502001,'signIn'],[1001502002,'signIn'],[1001502005,'network']]){
+  const h=fixture({consented:true,authorize:async()=>{throw Object.assign(Error('fixture'),{code});}});
+  assert.equal(await h.identity.restoreForSend(),expected);assert.equal(h.calls.length,1);assert.equal(h.calls[0].interactive,false);
+  assert.throws(()=>h.identity.access());h.identity.dispose();
+ }
+ const empty=fixture();assert.equal(await empty.identity.restoreForSend(),'signIn');assert.equal(empty.calls.length,0);empty.identity.dispose();
+});
+
+test('a timed-out send does not inherit a later refresh and never opens interactive login',async()=>{
+ let complete;
+ const h=fixture({consented:true,authorize:(_interactive,state)=>new Promise(resolve=>{
+  complete=()=>resolve({state,idToken:'token',openID:'open',unionID:'subject'});
+ })});
+ const attempt=h.identity.restoreForSend();await Promise.resolve();
+ const timeout=[...h.timers.values()][0];timeout();assert.equal(await attempt,'network');assert.throws(()=>h.identity.access());
+ const retry=h.identity.restoreForSend();complete();assert.equal(await retry,'ready');assert.equal(h.calls.length,1);
+ h.identity.dispose();
+});
+
 test('cancelled reauthorization cannot grant access or reopen the page on a late successful verification',async()=>{
  let finish,entered;const started=new Promise(r=>{entered=r;});
  const h=fixture({verify:()=>{entered();return new Promise(r=>{finish=r;});}});

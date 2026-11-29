@@ -67,6 +67,68 @@ test('tool images follow the process disclosure without hiding final reply image
   assert.equal(rows().find(row => row.content?.detailRef === 'tool:1').message.kind, 'process');
 });
 
+const bubble = (id, role, runId, content, status = 'completed') => ({ id, role, runId, content, status, time: '', text: '' });
+const blockText = text => ({ type: 'text', text });
+const artifact = (ref, call) => ({ type: 'image', mimeType: 'image/png', detailRef: ref, toolCallId: call });
+
+const presented = (ref, mode, caption) => ({ type: 'image', mimeType: 'image/png', detailRef: ref, artifactMode: mode, text: caption });
+
+test('an action card appears during a running turn without expanding or duplicating tool images', () => {
+  const { ConversationListData } = conversationListModel();
+  const { updateChatMessages } = presentationModel;
+  const source = [bubble('user', 'user', 'run', [blockText('Show the QR code')]),
+    bubble('tool', 'assistant', 'run', [artifact('qr:1', 'screenshot'), artifact('inspection:1', 'inspection')]),
+    bubble('card', 'assistant', 'run', [presented('qr:1', 'action', 'Scan the login code')]),
+    bubble('answer', 'assistant', 'run', [blockText('Continue when ready')])];
+  const before = JSON.stringify(source);
+  const data = new ConversationListData();
+  const display = running => conversationPresentation.conversationDisplayMessages(source, running, 'run');
+  const rows = () => Array.from({ length: data.totalCount() }, (_, i) => data.getData(i));
+  const imageRefs = () => rows().map(row => row.content).filter(block => block?.type === 'image').map(block => block.detailRef);
+  const live = updateChatMessages([], display(true));
+  const process = live.find(row => row.kind === 'process');
+  process.expanded = false; data.update('task', live);
+  assert.deepEqual(imageRefs(), ['qr:1']);
+  assert.equal(rows().find(row => row.content?.detailRef === 'qr:1').message.kind, 'artifact');
+  process.expanded = true; data.update('task', live);
+  assert.deepEqual(imageRefs(), ['inspection:1', 'qr:1']);
+  const settled = updateChatMessages(live, display(false));
+  const card = settled.find(row => row.kind === 'artifact');
+  assert.equal(card, live.find(row => row.kind === 'artifact'), 'the live QR should not remount on completion');
+  assert.equal(card.blocks[0].text, 'Scan the login code');
+  assert.equal(settled.at(-1).text, 'Continue when ready');
+  assert.equal(JSON.stringify(source), before, 'delivery does not rewrite the transcript or copy bytes');
+});
+
+test('ordinary result cards wait for settlement; text and file paths do not present a tool result', () => {
+  const { conversationDisplayMessages } = conversationPresentation;
+  const source = [bubble('user', 'user', 'run', [blockText('A new request')]),
+    bubble('tool', 'assistant', 'run', [artifact('diagram:1', 'draw')]),
+    bubble('card', 'assistant', 'run', [presented('diagram:1', 'result', 'Diagram')]),
+    bubble('answer', 'assistant', 'run', [blockText('![Path](file:///private/photo.png)')])];
+  const live = conversationDisplayMessages(source, true, 'run');
+  assert.ok(!live.some(row => row.kind === 'artifact'));
+  const after = conversationDisplayMessages(source);
+  assert.equal(after.filter(row => row.kind === 'artifact').length, 1);
+  assert.equal(after.at(-1).content[0].type, 'text');
+  assert.ok(!(after.find(row => row.kind === 'process')?.items ?? []).some(item => item.block.type === 'image'));
+});
+
+test('the live event is run-scoped, validates image metadata, and reconciles with a replayed card ID', () => {
+  const { applyAgentEvent } = loadEts('entry/src/main/ets/core/agent/AgentState.ets');
+  const state = {sessionId:'s',cwd:'/work',projectId:'p',title:'Images',status:'running',activeRunId:'r',latestSeq:0,updatedAt:'',messages:[]};
+  const block = presented('png:1','action','Scan');
+  const event = { sessionId:'s', runId:'r', seq:1, time:'2026-10-06T11:25:00Z', type:'artifact.presented',
+    data:{ messageId:'pi-capture', piEntryId:'capture', content:[block] } };
+  const first = applyAgentEvent(state,event);
+  assert.equal(first.messages.length,1);assert.equal(first.messages[0].content[0].artifactMode,'action');
+  const second = applyAgentEvent(first,{...event,seq:2});
+  assert.equal(second.messages.length,1);
+  assert.throws(()=>applyAgentEvent(state,{...event,runId:'other'}),/任务标识|编号|不一致|不匹配/);
+  for(const malformed of [{...block,detailRef:'/private/img.png'},{...block,data:'aaa'},{...block,artifactMode:'invalid'}])
+    assert.throws(()=>applyAgentEvent(state,{...event,data:{...event.data,content:[malformed]}}));
+});
+
 test('a bounded thumbnail is read once; the full image is fetched only by an explicit preview request',async()=>{
   const requests=[];
   const read=async(ref,field,offset)=>{requests.push([ref,field,offset]);return page(field,field==='thumbnail'?'cGlj':offset?'Yg==':'YWFh',offset,field==='output'&&offset===0);};

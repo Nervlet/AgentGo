@@ -216,8 +216,12 @@ export struct ConversationContentBlock {
     else if (this.block.type === 'thinking') this.thinking()
     else if (this.block.detailRef && this.block.type === 'text') this.processNote()
     else if (this.block.type === 'image') {
-      ChatImageAttachment({ imageId: this.block.id, name: this.localized($r('app.string.chat_chat_image')), source: this.block.imageSource,
-        detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: 160, imageFit: ImageFit.Contain })
+      Column({ space: ComponentMetrics.spaceSm }) {
+        if (this.block.artifactMode) Text(this.block.text).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody)
+          .fontColor($r('app.color.text_primary'))
+        ChatImageAttachment({ imageId: this.block.id, name: this.block.text || this.localized($r('app.string.chat_chat_image')),
+          source: this.block.imageSource, detailRef: this.block.detailRef, onRead: this.onReadDetail, tileSize: 160, imageFit: ImageFit.Contain })
+      }.alignItems(HorizontalAlign.Start)
     } else if (this.block.text) {
       if (this.block.status === 'failed') {
         Text(this.block.text).fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.error_color')).width('100%')

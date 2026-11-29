@@ -68,6 +68,9 @@ export function validAgentContent(content: AgentContentBlock[] | undefined): boo
       (block.data !== undefined && typeof block.data !== 'string') ||
       (block.detailRef !== undefined && (typeof block.detailRef !== 'string' || !/^[A-Za-z0-9_-]{1,100}:(all|[0-9]+)$/.test(block.detailRef))) ||
       (block.startedAt !== undefined && (typeof block.startedAt !== 'string' || block.startedAt.length > 40)) ||
+      (block.artifactMode !== undefined && (block.type !== 'image' || !['result', 'action'].includes(block.artifactMode) ||
+        !block.detailRef || block.detailRef.endsWith(':all') || !!block.data || !!block.toolCallId || !block.text?.trim() ||
+        block.text.length > 160 || /[\u0000-\u001f\u007f\u2028\u2029]/.test(block.text))) ||
       !validAgentToolDiff(block.diff) || (block.diff !== undefined && block.type !== 'toolCall') ||
       (block.status !== undefined && !['running', 'completed', 'failed', 'interrupted'].includes(block.status))) return false;
     if (block.type === 'text' || block.type === 'thinking') return typeof block.text === 'string';
@@ -132,7 +135,7 @@ export function copyAgentContent(content: AgentContentBlock[] | undefined): Agen
   return content?.map((block: AgentContentBlock): AgentContentBlock => {
     return { type: block.type, detailRef: block.detailRef, text: block.text, toolCallId: block.toolCallId, toolName: block.toolName,
       input: block.input, output: block.output, status: block.status, mimeType: block.mimeType, data: block.data,
-      startedAt: block.startedAt, diff: copyAgentToolDiff(block.diff) };
+      startedAt: block.startedAt, artifactMode: block.artifactMode, diff: copyAgentToolDiff(block.diff) };
   });
 }
 
@@ -299,7 +302,8 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
   if (event.sessionId !== previous.sessionId || event.seq <= previous.latestSeq) return previous;
   if (!Number.isSafeInteger(event.seq) || event.seq !== previous.latestSeq + 1) throw new Error(localized($r('app.string.agent_a_gap_was_detected_in_remote_events_sync_again_250')));
   if (!event.data || typeof event.data !== 'object' || Array.isArray(event.data)) throw new Error(localized($r('app.string.agent_invalid_remote_event_content_sync_again_251')));
-  const runEvent = event.type.startsWith('run.') || (event.type.startsWith('message.') && event.type !== 'message.context') || event.type.startsWith('tool.');
+  const runEvent = event.type.startsWith('run.') || (event.type.startsWith('message.') && event.type !== 'message.context') ||
+    event.type.startsWith('tool.') || event.type === 'artifact.presented';
   if (runEvent && (typeof event.runId !== 'string' || !event.runId ||
     ((event.type === 'run.started' || event.type === 'run.resumed') ? previous.activeRunId !== null : previous.activeRunId !== event.runId))) {
     throw new Error(localized($r('app.string.agent_remote_run_ids_do_not_match_sync_again_252')));
@@ -315,7 +319,9 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     latestSeq: event.seq, updatedAt: event.time, messages, history: previous.history, lastError: previous.lastError,
     queue: previous.queue, usage: previous.usage, activity: previous.activity, workspace: previous.workspace,
     model: previous.model, modelRevision: previous.modelRevision, activeModel: previous.activeModel };
-  if (previous.history?.after && (event.type.startsWith('message.') || event.type.startsWith('tool.'))) { next.messages = previous.messages; return next; }
+  if (previous.history?.after && (event.type.startsWith('message.') || event.type.startsWith('tool.') || event.type === 'artifact.presented')) {
+    next.messages = previous.messages; return next;
+  }
   const data = event.data;
   if (event.type === 'session.model') {
     if (!data.model || !validModelChoice(data.model) || !Number.isSafeInteger(data.modelRevision) || data.modelRevision! < 0)
@@ -379,6 +385,13 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
       const liveIndex = messages.indexOf(message);
       messages[messages.indexOf(native)] = message; messages.splice(liveIndex, 1);
     }
+  } else if (event.type === 'artifact.presented') {
+    if (!data.messageId || typeof data.messageId !== 'string' || typeof data.piEntryId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(data.piEntryId) ||
+      !validAgentContent(data.content) || data.content?.length !== 1 || !data.content[0].artifactMode)
+      throw new Error(localized($r('app.string.agent_invalid_remote_message_content_sync_again_264')));
+    if (!messages.some((message: AgentMessage) => message.id === data.messageId || message.piEntryId === data.piEntryId))
+      messages.push({ id: data.messageId, piEntryId: data.piEntryId, text: '', role: 'assistant', runId: event.runId ?? '',
+        content: copyAgentContent(data.content), status: 'completed', createdAt: event.time });
   } else if (event.type === 'message.delta' || event.type === 'message.completed') {
     if (typeof data.messageId !== 'string' || !data.messageId ||
       (event.type === 'message.delta' ? typeof data.delta !== 'string' : typeof data.text !== 'string') ||
@@ -429,7 +442,7 @@ export function applyAgentEvent(previous: AgentSnapshot, event: AgentEvent): Age
     if (typeof data.toolCallId !== 'string' || !data.toolCallId || (data.toolName !== undefined && typeof data.toolName !== 'string') ||
       (data.text !== undefined && typeof data.text !== 'string') || !validAgentToolDiff(data.diff) || (data.isError !== undefined && typeof data.isError !== 'boolean') ||
       !validAgentContent(data.content) || (data.content !== undefined && (event.type !== 'tool.completed' ||
-      data.content.some((item: AgentContentBlock): boolean => item.type !== 'image' || item.toolCallId !== data.toolCallId))))
+      data.content.some((item: AgentContentBlock): boolean => item.type !== 'image' || !!item.artifactMode || item.toolCallId !== data.toolCallId))))
       throw new Error(localized($r('app.string.agent_invalid_remote_tool_content_sync_again_267')));
     let block = toolBlock(messages, event.runId ?? '', data.toolCallId);
     if (!block) {

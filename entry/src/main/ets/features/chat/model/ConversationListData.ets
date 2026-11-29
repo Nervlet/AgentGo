@@ -171,6 +171,9 @@ export class ConversationListData implements IDataSource {
             });
           }
         }
+      } else if (message.kind === 'artifact') {
+        if (!turnHeader) { add(message.id + ':header', 'header', message); turnHeader = true; }
+        message.blocks.forEach((content: ChatContentBlockState) => addContent(message, content, false));
       } else if (message.role !== 'assistant') {
         turnHeader = false;
         add(message.id + ':message', 'message', message);

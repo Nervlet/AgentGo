@@ -2,7 +2,8 @@ import { common } from '@kit.AbilityKit';
 import { systemDateTime } from '@kit.BasicServicesKit';
 import { util } from '@kit.ArkTS';
 import { readSettingsFile, writeSettingsFile } from '../storage/SettingsFile';
-import { HuaweiIdentity, IdentityDriver, IdentityView, IdentityError, IdentityReply, IdentityClaims, IdentityConsent, IdentityClock } from './HuaweiIdentity';
+import { HuaweiIdentity, IdentityDriver, IdentityView, IdentityError, IdentityReply, IdentityClaims, IdentityConsent,
+  IdentityClock, IdentitySendResult } from './HuaweiIdentity';
 import { NativeHuaweiIdentity } from './NativeHuaweiIdentity';
 
 interface IdentityConsentSetting { enabled: boolean; }
@@ -54,6 +55,7 @@ export class AppIdentityRuntime {
     if (!AppIdentityRuntime.identity) throw new IdentityError();
     return AppIdentityRuntime.identity.access();
   }
+  static restoreForSend(): Promise<IdentitySendResult> { return AppIdentityRuntime.identity?.restoreForSend() ?? Promise.resolve('cancelled'); }
   static signIn(): Promise<void> { return AppIdentityRuntime.identity?.signIn() ?? Promise.reject(new IdentityError()); }
   static cancelSignIn(): void { AppIdentityRuntime.identity?.cancelSignIn(); }
   static signOut(): void { AppIdentityRuntime.identity?.signOut(); }
