@@ -91,21 +91,25 @@ export struct ComposerTextArea {
 
   private showSuggestion(): boolean { return !this.value && !this.readOnly && !this.composing && !!this.suggestion; }
 
-  private nativePlaceholder(): string { return this.showSuggestion() ? this.suggestion : this.placeholder; }
+  private nativePlaceholder(): string { return this.showSuggestion() ? '' : this.placeholder; }
+
+  private focusEditor(): void {
+    try { this.getUIContext().getFocusController().requestFocus('session-draft-input'); } catch (_) {}
+  }
 
   private acceptSuggestion(focus: boolean = false): void {
     if (!this.showSuggestion()) return;
     this.onAcceptSuggestion(this.taskId, this.suggestion);
-    if (focus) {
-      try { this.getUIContext().getFocusController().requestFocus('session-draft-input'); } catch (_) {}
-    }
+    if (focus) this.focusEditor();
   }
 
   @Builder private editor() {
     TextArea({ text: this.value, placeholder: this.nativePlaceholder(), controller: this.controller })
-      .width('100%')
+      // Keep the same native editor mounted and the caret at its usual inset while the draft is empty.
+      .width(this.showSuggestion() ? EDITOR_PADDING_X + ComponentMetrics.spaceSm : '100%')
+      .layoutWeight(this.showSuggestion() ? 0 : 1)
       .height(this.inputHeight)
-      .padding({ left: EDITOR_PADDING_X, right: EDITOR_PADDING_X, top: 6, bottom: 6 })
+      .padding({ left: EDITOR_PADDING_X, right: this.showSuggestion() ? 0 : EDITOR_PADDING_X, top: 6, bottom: 6 })
       .fontSize(ComponentMetrics.typeBody)
       .lineHeight(20)
       .fontColor($r('app.color.text_primary'))
@@ -132,19 +136,20 @@ export struct ComposerTextArea {
       .id('session-draft-input').accessibilityText(this.localized($r('app.string.chat_agent_task_input')))
   }
 
-  @Builder private suggestionAction() {
-    if (this.showSuggestion()) {
-      // The native placeholder draws the text. This overlay is only a tap/accessibility target and does not size the editor.
-      FormAction({ actionId: 'composer-prompt-suggestion', label: this.suggestion, quiet: true, labelVisible: false,
-        accessibilityLabel: this.localized($r('app.string.chat_use_prompt_suggestion'), this.suggestion),
-        onAction: () => this.acceptSuggestion(true) })
-        .responseRegion({ x: 0, y: 0, width: '100%', height: this.inputHeight })
-    }
-  }
-
   build() {
-    Stack({ alignContent: Alignment.TopStart }) {
+    Row() {
       this.editor()
-    }.width('100%').overlay(this.suggestionAction, { align: Alignment.TopStart, offset: { x: EDITOR_PADDING_X } })
+      if (this.showSuggestion()) {
+        FormAction({ actionId: 'composer-prompt-suggestion', label: this.localized($r('app.string.chat_suggestion_tab_key')),
+          keycap: true, accessibilityLabel: this.localized($r('app.string.chat_use_prompt_suggestion'), this.suggestion),
+          onAction: () => this.acceptSuggestion(true) }).flexShrink(0)
+        Text(this.suggestion).id('composer-prompt-preview').layoutWeight(1)
+          .constraintSize({ minHeight: ComponentMetrics.touchSize }).align(Alignment.Start)
+          .padding({ left: ComponentMetrics.spaceXs, right: EDITOR_PADDING_X })
+          .fontSize(ComponentMetrics.typeBody).lineHeight(20).fontColor($r('app.color.text_muted'))
+          .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).focusable(false).accessibilityLevel('no')
+          .onClick(() => this.focusEditor())
+      }
+    }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).alignItems(VerticalAlign.Center)
   }
 }

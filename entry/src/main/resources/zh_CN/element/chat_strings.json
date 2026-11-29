@@ -1,6 +1,10 @@
 {
   "string": [
     {
+      "name": "chat_suggestion_tab_key",
+      "value": "Tab"
+    },
+    {
       "name": "chat_use_prompt_suggestion",
       "value": "填入输入建议：%1$s"
     },
