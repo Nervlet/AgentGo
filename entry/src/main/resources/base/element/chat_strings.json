@@ -553,6 +553,10 @@
       "value": "Steer this turn"
     },
     {
+      "name": "chat_queue_steer_failed",
+      "value": "Could not confirm the change. Check the queue before retrying."
+    },
+    {
       "name": "chat_queue_next_turn",
       "value": "Queue next turn"
     },

@@ -553,6 +553,10 @@
       "value": "本轮补充"
     },
     {
+      "name": "chat_queue_steer_failed",
+      "value": "未能确认是否已切换为补充指导，请查看队列后再试。"
+    },
+    {
       "name": "chat_queue_next_turn",
       "value": "下一轮执行"
     },

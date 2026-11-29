@@ -59,7 +59,7 @@ export class RunService {
     let child;
     try { child = this.workerFactory(env); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
-    const running = { child, runId, operation, result:null, stopping:false, timer:null,controller:new AbortController() };
+    const running = { child, runId, operation, result:null, stopping:false, timer:null,controller:new AbortController(),promotions:new Map() };
     this.active.set(snapshot.sessionId, running);
     child.on('message', message => this.handleWorker(snapshot.sessionId, running, message));
     child.on('error', () => {
@@ -128,6 +128,40 @@ export class RunService {
     const running=this.active.get(snapshot.sessionId);
     if(item.status==='queued'&&running?.runId===runId&&!running.result)this.sendControl(snapshot.sessionId,running,{type:'queueCancel',requestId});
     return {requested:true,requestId};
+  }
+  async steerQueued(params){
+    const snapshot=this.store.snapshot(params.sessionId),requestId=text(params.requestId,'Request ID',160),runId=text(params.runId,'Run ID',160);
+    const item=snapshot.queue?.find(item=>item.requestId===requestId);
+    if(!item||item.runId!==runId)fail('QUEUE_NOT_FOUND','The queued message no longer belongs to this run.');
+    if(item.mode==='steer')return {steered:true,requestId};
+    const running=this.active.get(snapshot.sessionId);
+    if(item.status!=='queued'||!running||running.runId!==runId||running.stopping||running.result||running.integrating)
+      fail('QUEUE_NOT_PENDING','The message can no longer be moved to steering.');
+    const pending=running.promotions.get(requestId);
+    if(pending)return pending.promise;
+    let resolve,reject;
+    const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
+    const timer=setTimeout(()=>{
+      running.promotions.delete(requestId);
+      reject(new RemoteError('QUEUE_STEER_UNCONFIRMED','The worker did not confirm the change.'));
+    },8000);
+    timer.unref();
+    running.promotions.set(requestId,{promise,resolve,reject,timer});
+    this.sendControl(snapshot.sessionId,running,{type:'queueSteer',requestId});
+    return promise;
+  }
+  confirmSteering(sessionId,running,requestId,moved){
+    const queue=this.store.snapshot(sessionId).queue??[];
+    const item=queue.find(item=>item.requestId===requestId&&item.runId===running.runId);
+    if(moved&&item?.mode==='followUp'){
+      item.mode='steer';
+      this.store.append(sessionId,running.runId,'session.queue',{queue});
+    }
+    const pending=running.promotions.get(requestId);
+    if(!pending)return;
+    running.promotions.delete(requestId);clearTimeout(pending.timer);
+    if(moved&&item)pending.resolve({steered:true,requestId});
+    else pending.reject(new RemoteError('QUEUE_NOT_PENDING','The message can no longer be moved to steering.'));
   }
   dismissQueued(params){
     const snapshot=this.store.snapshot(params.sessionId),requestId=text(params.requestId,'请求标识',160),runId=text(params.runId,'运行标识',160);
@@ -208,6 +242,8 @@ export class RunService {
         this.store.append(sessionId,running.runId,'session.history',{messages:page.messages,history:page.history});
       } else if(message.type==='queue'){
         this.updateQueue(sessionId,running,message.requestId,message.status,message.error);
+      } else if(message.type==='queueSteered'){
+        this.confirmSteering(sessionId,running,message.requestId,message.moved===true);
       } else if (message.type === 'end') {
         running.result = running.stopping ? {type:'run.stopped',data:{reason:'用户停止'}}
           : message.error ? {type:'run.failed',data:message.error} : {type:'run.completed',data:{}};
@@ -224,6 +260,10 @@ export class RunService {
     if (this.active.get(sessionId)!==running) return;
     if (running.timer) clearTimeout(running.timer);
     running.controller.abort();running.repair?.reject(new Error('Worker ended'));running.repair=undefined;
+    for(const pending of running.promotions.values()){
+      clearTimeout(pending.timer);pending.reject(new RemoteError('QUEUE_STEER_UNCONFIRMED','The run ended before the worker confirmed the change.'));
+    }
+    running.promotions.clear();
     this.store.control.clearLease(sessionId,running.runId);
     this.active.delete(sessionId);
     this.store.append(sessionId,running.runId,result.type,result.data);

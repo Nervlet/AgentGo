@@ -29,6 +29,37 @@ test('stale queue operations cannot cross run boundaries and undelivered work is
 test('cancel acknowledgement only becomes cancelled when the worker confirms',t=>{
  const {store,runs,children}=fixture(t);const {runId}=start(runs);enqueue(runs,runId);runs.cancelQueued({sessionId:'source',runId,requestId:'q1'});assert.equal(store.snapshot('source').queue[0].status,'queued');assert.equal(children[0].sent.at(-1).type,'queueCancel');children[0].emit('message',{type:'queue',requestId:'q1',status:'cancelled'});assert.equal(store.snapshot('source').queue[0].status,'cancelled');finish(children[0]);
 });
+test('steer acknowledges only a worker-confirmed promotion and preserves the original durable identity',async t=>{
+ const {root,store,runs,children}=fixture(t);const {runId}=start(runs),child=children[0];
+ const original={mode:'followUp',prompt:'Original follow-up'};
+ enqueue(runs,runId,original);
+ const before=structuredClone(store.snapshot('source').queue[0]);
+ const params={sessionId:'source',runId,requestId:'q1'};
+ const first=runs.steerQueued(params),retry=runs.steerQueued(params);
+ assert.deepEqual(store.snapshot('source').queue,[before]);
+ assert.deepEqual(child.sent.slice(1).map(item=>item.type),['enqueue','queueSteer']);
+ child.emit('message',{type:'queueSteered',requestId:'q1',moved:true});
+ assert.deepEqual(await first,{steered:true,requestId:'q1'});assert.deepEqual(await retry,await first);
+ assert.deepEqual(store.snapshot('source').queue,[{...before,mode:'steer'}]);
+ assert.deepEqual(new EventStore(root).snapshot('source').queue,[{...before,mode:'steer'}]);
+ assert.equal(enqueue(runs,runId,original).duplicate,true);
+ assert.equal((await runs.steerQueued(params)).steered,true);assert.equal(child.sent.length,3);
+ await assert.rejects(runs.steerQueued({...params,runId:'older'}),{code:'QUEUE_NOT_FOUND'});
+ finish(child);
+});
+test('steering a message Pi already took never changes or creates a queue entry',async t=>{
+ const {store,runs,children}=fixture(t);const {runId}=start(runs),child=children[0];
+ enqueue(runs,runId,{mode:'followUp'});
+ const params={sessionId:'source',runId,requestId:'q1'};
+ const pending=runs.steerQueued(params);
+ child.emit('message',{type:'queueSteered',requestId:'q1',moved:false});
+ await assert.rejects(pending,{code:'QUEUE_NOT_PENDING'});
+ child.emit('message',{type:'queue',requestId:'q1',status:'delivered'});
+ await assert.rejects(runs.steerQueued(params),{code:'QUEUE_NOT_PENDING'});
+ assert.deepEqual(store.snapshot('source').queue.map(item=>[item.requestId,item.mode,item.status]),[['q1','followUp','delivered']]);
+ assert.deepEqual(child.sent.slice(1).map(item=>item.type),['enqueue','queueSteer']);
+ finish(child);
+});
 for (const status of ['failed', 'interrupted']) test('dismiss ' + status + ' queue record without affecting a newer run or replaying work', t => {
  const {root,store,runs,children}=fixture(t);const {runId}=start(runs);enqueue(runs,runId);
  const native=nativeHistory(store.directory('source'),root,runId);native.user('Original');
@@ -79,31 +110,65 @@ test('failed fork leaves no empty target and cannot race source execution',async
  release();await assert.rejects(pending);assert.equal(store.sessions.has('branch'),false);assert.equal(fs.existsSync(store.directory('branch')),false);
 });
 function workerFixture(){
- const output=[],queued=[],rebuilt=[];let hooks,finish;const worker=createWorkerRun({runId:'r',prompt:'Original',credential},m=>output.push(m),{createRun:async(_,h)=>{hooks=h;return {prompt:()=>new Promise(resolve=>{finish=resolve;}),enqueue:async(mode,prompt)=>{queued.push({mode,prompt});},replaceQueue:async items=>{rebuilt.push(items);},usage:()=>({tokens:{input:10,output:2,cacheRead:8,cacheWrite:0,total:20},cost:0.01,contextUsage:{tokens:null,contextWindow:1000,percent:null}}),abort:async()=>{finish?.();},dispose(){}};}});return {worker,output,queued,rebuilt,event:event=>hooks.onEvent(event),finish:()=>finish()};
+ const output=[],queued=[],live=new Map();let hooks,finish;
+ const worker=createWorkerRun({runId:'r',prompt:'Original',credential},m=>output.push(m),{createRun:async(_,h)=>{
+   hooks=h;return {prompt:()=>new Promise(resolve=>{finish=resolve;}),enqueue:async(mode,prompt,_images,capture)=>{
+     const message={role:'user',content:[{type:'text',text:prompt}]};queued.push(message);live.set(message,mode);capture(message);
+   },editQueue(mode,message,promote){
+     if(live.get(message)!==mode)return false;
+     if(promote)live.set(message,'steer');else live.delete(message);
+     return true;
+   },usage:()=>({tokens:{input:10,output:2,cacheRead:8,cacheWrite:0,total:20},cost:0.01,contextUsage:{tokens:null,contextWindow:1000,percent:null}}),
+   abort:async()=>{finish?.();},dispose(){}};
+ }});
+ return {worker,output,queued,live,event:event=>hooks.onEvent(event),finish:()=>finish()};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('worker maps initial and queued user messages once while preserving null context estimates',async()=>{
- const f=workerFixture();const running=f.worker.run();await tick();const initial={role:'user',content:[{type:'text',text:'Original'}],timestamp:1};f.event({type:'message_start',message:initial});f.event({type:'nervlet_message_entry',message:initial,entryId:'entry-original'});await f.worker.enqueue({requestId:'one',mode:'steer',prompt:'Guidance',messageId:'queued-one'});await f.worker.enqueue({requestId:'one',mode:'steer',prompt:'Guidance',messageId:'queued-one'});const next={role:'user',content:[{type:'text',text:'Guidance'}],timestamp:2};f.event({type:'message_start',message:next});f.event({type:'nervlet_message_entry',message:next,entryId:'entry-guidance'});f.finish();await running;assert.equal(f.queued.length,1);assert.equal(f.output.filter(item=>item.eventType==='message.user').length,1);assert.deepEqual(f.output.filter(item=>item.eventType==='message.context').map(item=>item.data.messageId),['user-r','queued-one']);assert.equal(f.output.find(item=>item.eventType==='session.usage').data.usage.contextUsage.tokens,null);
+ const f=workerFixture();const running=f.worker.run();await tick();const initial={role:'user',content:[{type:'text',text:'Original'}],timestamp:1};f.event({type:'message_start',message:initial});f.event({type:'nervlet_message_entry',message:initial,entryId:'entry-original'});await f.worker.enqueue({requestId:'one',mode:'steer',prompt:'Guidance',messageId:'queued-one'});await f.worker.enqueue({requestId:'one',mode:'steer',prompt:'Guidance',messageId:'queued-one'});const next=f.queued[0];f.event({type:'message_start',message:next});f.event({type:'nervlet_message_entry',message:next,entryId:'entry-guidance'});f.finish();await running;assert.equal(f.queued.length,1);assert.equal(f.output.filter(item=>item.eventType==='message.user').length,1);assert.deepEqual(f.output.filter(item=>item.eventType==='message.context').map(item=>item.data.messageId),['user-r','queued-one']);assert.equal(f.output.find(item=>item.eventType==='session.usage').data.usage.contextUsage.tokens,null);
 });
-test('cancel never requeues a prompt already removed by Pi before message_start arrives',async()=>{
- const f=workerFixture();const running=f.worker.run();await tick();f.event({type:'message_start',message:{role:'user',content:[{type:'text',text:'Original'}]}});await f.worker.enqueue({requestId:'one',mode:'steer',prompt:'Same',messageId:'one'});await f.worker.enqueue({requestId:'two',mode:'steer',prompt:'Same',messageId:'two'});f.event({type:'queue_update',steering:['Same'],followUp:[]});await f.worker.cancel('one');assert.equal(f.rebuilt.length,0);await f.worker.cancel('two');assert.deepEqual(f.rebuilt,[[]]);f.event({type:'message_start',message:{role:'user',content:[{type:'text',text:'Same'}]}});assert.equal(f.output.find(item=>item.eventType==='message.user').data.messageId,'one');f.finish();await running;
+test('worker edits only the exact pending message even when another copy of the text was taken',async()=>{
+ const f=workerFixture();const running=f.worker.run();await tick();
+ f.event({type:'message_start',message:{role:'user',content:[{type:'text',text:'Original'}]}});
+ for(const id of ['one','two','three'])await f.worker.enqueue({requestId:id,mode:'followUp',prompt:'Same',messageId:id});
+ const [one,two,three]=f.queued;f.live.delete(one);
+ assert.equal(await f.worker.steer('one'),false);await f.worker.cancel('one');
+ assert.equal(await f.worker.steer('two'),true);assert.equal(await f.worker.steer('two'),true);
+ assert.equal(f.live.get(two),'steer');assert.equal(f.live.get(three),'followUp');
+ await f.worker.cancel('three');assert.equal(f.live.has(three),false);
+ for(const message of [one,two])f.event({type:'message_start',message});
+ assert.deepEqual(f.output.filter(item=>item.type==='queue').map(item=>[item.requestId,item.status]),[['three','cancelled'],['one','delivered'],['two','delivered']]);
+ assert.deepEqual(f.output.filter(item=>item.eventType==='message.user').map(item=>item.data.messageId),['one','two']);
+ assert.equal(f.queued.length,3);f.finish();await running;
 });
 test('retry and compaction metadata are safe, bounded, and followed by idle state',async()=>{
  const f=workerFixture();const running=f.worker.run();await tick();f.event({type:'auto_retry_start',attempt:1,maxAttempts:2,delayMs:100,errorMessage:credential.apiKey});f.event({type:'auto_retry_end',success:true});f.event({type:'compaction_start',reason:'auto'});f.event({type:'compaction_end',result:{summary:'summary '+credential.apiKey,tokensBefore:900}});f.finish();await running;const activities=f.output.filter(item=>item.eventType==='session.activity').map(item=>item.data.activity);assert.deepEqual(activities.map(item=>item.type),['retrying','idle','compacting','idle']);assert.equal(activities[0].delayMs,100);assert.ok(!JSON.stringify(f.output).includes(credential.apiKey));assert.match(activities.at(-1).summary,/redacted/);
 });
 
-test('installed Pi consumes steering and follow-up once and persists every real user anchor without network', {timeout:20000},async t=>{
+test('installed Pi promotes the original duplicate-text item, delivers each once and persists its exact anchor without network', {timeout:20000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-pi-queue-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- const {sdk,ai}=await loadPi();const output=[],calls=[];let releaseFirst,firstStarted;const started=new Promise(resolve=>{firstStarted=resolve;});
- const worker=createWorkerRun({sessionDir:root,cwd:root,runId:'actual',prompt:'Original',model,credential},item=>output.push(item),{createRun:(config,handlers)=>createPiRun(config,{...handlers,load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{
+ const image=path.join(root,'original.png');
+ fs.writeFileSync(image,Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAEElEQVR4AQEFAPr/AP////8J+wP9o9FJCgAAAABJRU5ErkJggg==','base64'));
+ const images=[{path:image,mimeType:'image/png'}];
+ const {sdk,ai}=await loadPi();const output=[],calls=[],imageCounts=[];let releaseFirst,firstStarted;const started=new Promise(resolve=>{firstStarted=resolve;});
+ const worker=createWorkerRun({sessionDir:root,cwd:root,runId:'actual',prompt:'Original',model:{provider:'openai',modelId:'gpt-4o-mini'},credential},item=>output.push(item),{createRun:(config,handlers)=>createPiRun(config,{...handlers,load:async()=>({ai,sdk:{...sdk,createAgentSession:async options=>{
    const result=await sdk.createAgentSession(options);result.session.agent.streamFunction=(selected,context)=>{
      const stream=new ai.AssistantMessageEventStream();calls.push(context.messages.filter(item=>item.role==='user').map(item=>typeof item.content==='string'?item.content:item.content.filter(block=>block.type==='text').map(block=>block.text).join('')));
+     imageCounts.push(context.messages.flatMap(item=>Array.isArray(item.content)?item.content:[]).filter(block=>block.type==='image').length);
      const answer={role:'assistant',content:[{type:'text',text:'Synthetic answer'}],api:selected.api,provider:selected.provider,model:selected.id,stopReason:'stop',timestamp:Date.now(),usage:{input:10,output:2,cacheRead:0,cacheWrite:0,totalTokens:12,cost:{input:0.001,output:0.001,cacheRead:0,cacheWrite:0,total:0.002}}};
      const complete=()=>stream.push({type:'done',reason:'stop',message:answer});if(calls.length===1){releaseFirst=complete;firstStarted();}else queueMicrotask(complete);return stream;
    };return result;}}})})});
- const running=worker.run();await started;await worker.enqueue({requestId:'steer',mode:'steer',prompt:'Guide',messageId:'user-guide'});await worker.enqueue({requestId:'follow',mode:'followUp',prompt:'Later',messageId:'user-later'});releaseFirst();assert.equal(await running,undefined);
- assert.deepEqual(calls,[['Original'],['Original','Guide'],['Original','Guide','Later']]);
- assert.deepEqual(output.filter(item=>item.eventType==='message.user').map(item=>item.data.text),['Guide','Later']);
+ const running=worker.run();await started;
+ await worker.enqueue({requestId:'follow',mode:'followUp',prompt:'Same',messageId:'user-later'});
+ await worker.enqueue({requestId:'steer',mode:'followUp',prompt:'Same',messageId:'user-guide',images});
+ fs.unlinkSync(image); // Moving the original Pi object must not reopen the uploaded image.
+ assert.equal(await worker.steer('steer'),true);
+ releaseFirst();assert.equal(await running,undefined);
+ assert.deepEqual(calls,[['Original'],['Original','Same'],['Original','Same','Same']]);
+ assert.deepEqual(imageCounts,[0,1,1]);
+ assert.deepEqual(output.find(item=>item.eventType==='message.user').data.images,images);
+ assert.deepEqual(output.filter(item=>item.eventType==='message.user').map(item=>item.data.requestId),['steer','follow']);
+ assert.deepEqual(output.filter(item=>item.type==='queue').map(item=>item.status),['delivered','delivered']);
  assert.deepEqual(output.filter(item=>item.eventType==='message.context'&&item.data.messageId.startsWith('user-')).map(item=>item.data.messageId),['user-actual','user-guide','user-later']);
  const stored=sdk.SessionManager.continueRecent(root,path.join(root,'pi'));const entries=stored.getBranch().filter(item=>item.type==='message'&&item.message.role==='user');assert.equal(entries.length,3);
  assert.deepEqual(output.filter(item=>item.eventType==='message.context'&&item.data.messageId.startsWith('user-')).map(item=>item.data.piEntryId),entries.map(item=>item.id));

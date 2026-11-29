@@ -167,7 +167,7 @@ export struct ConversationPane {
   private forkReadingPositions: Map<string, ForkReadingPosition> = new Map<string, ForkReadingPosition>();
   onEnqueue: (mode: 'steer' | 'followUp') => void = () => {};
   onCancelQueued: (requestId: string) => void = () => {};
-  onSteerQueued: (requestId: string) => void = () => {};
+  onSteerQueued: (requestId: string) => Promise<void> = async () => {};
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
   onEdit: (messageId: string) => void = () => {};
@@ -1624,10 +1624,11 @@ export struct ConversationPane {
         ForEach([this.task.id], (taskId: string) => {
           ConversationQueueBar({ taskId, queue: this.queue, connected: this.agentConnected, busy: this.agentBusy,
             dismissSupported: this.capabilities.includes('runs.queue.dismiss'),
+            steerSupported: this.agentRunning && this.capabilities.includes('runs.queue.steer'),
             onDismiss: async (requestId: string): Promise<void> => { if (taskId === this.task.id) await this.onDismissQueued(requestId); },
             availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
             onCancel: (requestId: string) => { if (taskId === this.task.id) this.onCancelQueued(requestId); },
-            onSteer: (requestId: string) => { if (taskId === this.task.id) this.onSteerQueued(requestId); },
+            onSteer: async (requestId: string): Promise<void> => { if (taskId === this.task.id) await this.onSteerQueued(requestId); },
             onRestore: (entry: AgentQueuedMessage) => { if (taskId === this.task.id) this.restoreQueuedEntry(entry); },
             onFocusComposer: () => { if (taskId === this.task.id) focusControl.requestFocus('session-draft-input'); } })
         }, (taskId: string) => taskId)

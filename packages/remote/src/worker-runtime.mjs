@@ -10,16 +10,19 @@ export function createWorkerRun(config, send, {createRun=createPiRun,integrate}=
   const secret = config.credential.apiKey;
   let agent, stopping=false, messageId='', number=0, timer, lastMessageError;
   let streams = new Map(), pending = [], previewRemaining=64000;
-  let inputs=[],initialUserSeen=['continue','retry'].includes(config.operation),finished=false,rebuilding=false,integrating=false;
-  async function dispatch(item){item.phase='submitting';const expanded=await agent.enqueue(item.mode,item.prompt,item.images);item.expanded=typeof expanded==='string'?expanded:item.prompt;item.phase='submitted';}
-  function reconcileQueue(event){
-    if(rebuilding)return;
-    for(const mode of ['steer','followUp']){
-      const remaining=[...(mode==='steer'?event.steering:event.followUp)];
-      for(const item of [...inputs].reverse().filter(item=>item.status==='queued'&&item.phase==='submitted'&&item.mode===mode)){
-        const index=remaining.lastIndexOf(item.expanded??item.prompt);if(index>=0)remaining.splice(index,1);else item.phase='taken';
-      }
-    }
+  const inputs=[];
+  let initialUserSeen=['continue','retry'].includes(config.operation),finished=false,integrating=false;
+  function dispatch(item){
+    item.phase='submitting';
+    item.submission=(async()=>{
+      await agent.enqueue(item.mode,item.prompt,item.images,message=>{item.native=message;});
+      item.phase='submitted';
+    })();
+    return item.submission;
+  }
+  function editable(requestId){
+    if(stopping||finished||integrating)return undefined;
+    return inputs.find(item=>item.requestId===requestId&&item.status==='queued');
   }
   const contexts=[],toolInputs=new Map();
   const inputText=message=>contentText(message?.content);
@@ -66,13 +69,11 @@ export function createWorkerRun(config, send, {createRun=createPiRun,integrate}=
       if(block)publish('artifact.presented',{messageId:'pi-'+event.entryId,piEntryId:event.entryId,content:[block]});
     }else if(event.type==='nervlet_session_replaced'){send({type:'replaced'});
     }else if(event.type==='nervlet_changes'){send({type:'history'});
-    }else if(event.type==='queue_update'){reconcileQueue(event);
     }else if(event.type==='message_start'&&event.message?.role==='user'){
       let id='user-'+config.runId;
       if(!initialUserSeen)initialUserSeen=true;
       else{
-        const prompt=inputText(event.message);
-        const item=inputs.find(item=>item.status==='queued'&&item.phase==='taken'&&(item.expanded??item.prompt)===prompt)??inputs.find(item=>item.status==='queued'&&item.mode==='steer'&&(item.expanded??item.prompt)===prompt)??inputs.find(item=>item.status==='queued'&&(item.expanded??item.prompt)===prompt);
+        const item=inputs.find(item=>item.status==='queued'&&item.native===event.message);
         if(!item)return;
         id=item.messageId;queueState(item,'delivered');publish('message.user',{messageId:id,text:item.prompt,requestId:item.requestId,...(item.images?.length?{images:item.images}:{})});
       }
@@ -132,7 +133,7 @@ export function createWorkerRun(config, send, {createRun=createPiRun,integrate}=
       try {
         agent=await createRun(config,{onEvent:event});
         if (stopping) { await agent.abort();return; }
-        for(const item of inputs.filter(item=>item.status==='queued'))await dispatch(item);
+        for(const item of inputs)if(item.status==='queued'&&item.phase==='waiting')await dispatch(item);
         if(config.operation==='compact')await agent.compact();
         else if(['continue','retry'].includes(config.operation))await agent.recover();
         else if(!['integrate','revert'].includes(config.operation))await agent.prompt();
@@ -157,12 +158,20 @@ export function createWorkerRun(config, send, {createRun=createPiRun,integrate}=
       const input={...item,status:'queued',phase:'waiting'};inputs.push(input);
       try{if(agent)await dispatch(input);}catch(error){queueState(input,'failed',error instanceof RemoteError?error.message+'，消息未执行':'无法加入执行队列，消息未执行');}
     },
+    async steer(requestId){
+      const pending=editable(requestId);
+      if(pending?.phase==='submitting')await pending.submission.catch(()=>{});
+      const item=editable(requestId);
+      if(!item)return false;
+      if(item.mode==='steer')return true;
+      if(item.phase!=='waiting'&&!agent.editQueue(item.mode,item.native,true))return false;
+      item.mode='steer';return true;
+    },
     async cancel(requestId){
-      const item=inputs.find(item=>item.requestId===requestId&&item.status==='queued');if(!item||item.phase==='taken')return;
-      queueState(item,'cancelled');
-      if(agent)try{rebuilding=true;const rebuilt=agent.replaceQueue(inputs.filter(input=>input.status==='queued'&&input.phase==='submitted'));rebuilding=false;await rebuilt;}catch{
-        rebuilding=false;for(const pending of inputs.filter(input=>input.status==='queued'&&input.phase!=='taken'))queueState(pending,'failed','队列更新失败，消息未执行');await agent.abort();
-      }
+      const pending=editable(requestId);
+      if(pending?.phase==='submitting')await pending.submission.catch(()=>{});
+      const item=editable(requestId);
+      if(item&&(item.phase==='waiting'||agent.editQueue(item.mode,item.native)))queueState(item,'cancelled');
     },
     async stop() { stopping=true;await agent?.abort(); }
   };

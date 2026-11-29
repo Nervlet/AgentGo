@@ -17,7 +17,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { HostProfile } from '../ssh/HostProfile';
 import { TaskSession } from '../workspace/WorkbenchModels';
 import { AgentProvider, AgentAccountInfo, AgentAccountValidation, validAgentProvider, agentSupportsValidation, agentProviderModels, agentAccountModels, defaultAgentModel, agentSessionModelId, agentThinkingLevels, agentModelThinkingLevel } from './AgentAccount';
-import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentEnqueueOverride, AgentUsage, AgentActivity, AgentResource, AgentDetail, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
+import { AgentCredential, AgentEvent, AgentSnapshot, AgentModel, AgentImageInput, AgentResult, AgentParams, AgentQueuedMessage, AgentQueueMode, AgentUsage, AgentActivity, AgentResource, AgentDetail, AgentNavigation, AgentNavigationEntry } from './AgentProtocol';
 import { applyAgentEvent, mergeAgentHistory, validAgentMessage, validAgentQueue, validAgentUsage, validAgentActivity, validAgentHistory, validAgentToolDiff, copyAgentQueue, validAgentResources, validAgentNavigation } from './AgentState';
 import { SshConnectionState } from '../ssh/SshConnectionState';
 import { nativeSshDataTransport } from '../ssh/SshCore';
@@ -969,8 +969,7 @@ export class AgentRuntime {
       'SESSION_NOT_FOUND', 'RUN_ACTIVE', 'RUN_NOT_ACTIVE', 'RUN_NOT_FOUND', 'RUN_MISMATCH', 'CAPACITY_EXCEEDED',
       'QUEUE_FULL', 'QUEUE_LIMIT', 'RUN_CONFLICT', 'RECOVERY_CONFLICT', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
   }
-  async enqueue(task: TaskSession, host: HostProfile, mode: AgentQueueMode,
-    override?: AgentEnqueueOverride): Promise<void> {
+  async enqueue(task: TaskSession, host: HostProfile, mode: AgentQueueMode): Promise<void> {
     const session = this.session(task.id);
     this.requireCapability(session, 'runs.queue');
     if (session.target !== this.target(task, host)) throw new Error(localized($r('app.string.agent_connection_changed_reconnect_first_208')));
@@ -985,8 +984,8 @@ export class AgentRuntime {
         throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
       if (record.control && await this.reconcileControl(session)) { await this.synchronize(session); return; }
       record = this.cache.get(task.id);
-      const prompt = override ? override.prompt : (record.control?.prompt ?? attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory)));
-      const images = override ? override.images : (record.control ? record.control.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory)));
+      const prompt = record.control?.prompt ?? attachmentPrompt(task.draft, task.attachments, attachmentTarget(host, task.directory));
+      const images = record.control ? record.control.images : attachmentImageInputs(task.attachments, attachmentTarget(host, task.directory));
       if (images?.length) this.requireCapability(session, 'input.images');
       if (!prompt.trim()) return;
       const identity = AppIdentityRuntime.access();
@@ -1034,6 +1033,22 @@ export class AgentRuntime {
       const result = await rpc.request('run.queueCancel', { sessionId: taskId, runId: entry?.runId ?? pending?.runId, requestId });
       if (session.generation !== generation || session.rpc !== rpc) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       if (result.requested !== true) throw new Error(localized($r('app.string.agent_the_remote_agent_could_not_confirm_cancellation_reconnect_to_216')));
+      await this.synchronize(session);
+    } finally { session.sending = false; this.publish(session); }
+  }
+  async steerQueued(taskId: string, requestId: string): Promise<void> {
+    const session = this.session(taskId); this.requireCapability(session, 'runs.queue.steer');
+    if (session.busy || session.sending) throw new Error(localized($r('app.string.agent_processing_the_previous_operation_please_wait_209')));
+    const entry = session.snapshot?.queue?.find((item: AgentQueuedMessage) => item.requestId === requestId);
+    if (!entry || entry.status !== 'queued' || entry.runId !== session.snapshot?.activeRunId)
+      throw new Error(localized($r('app.string.agent_this_message_was_already_processed_refresh_to_view_it_215')));
+    if (entry.mode === 'steer') return;
+    const rpc = session.rpc!; const generation = session.generation;
+    session.sending = true; this.publish(session);
+    try {
+      const result = await rpc.request('run.queueSteer', { sessionId: taskId, runId: entry.runId, requestId });
+      if (session.generation !== generation || session.rpc !== rpc || result.steered !== true)
+        throw new Error(localized($r('app.string.chat_queue_steer_failed')));
       await this.synchronize(session);
     } finally { session.sending = false; this.publish(session); }
   }

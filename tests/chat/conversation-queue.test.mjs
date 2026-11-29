@@ -29,6 +29,31 @@ test('message-first sheet uses one neutral interrupted state and labeled edit/re
   assert.doesNotMatch(source, /maxLines\(6\)|String\(index \+ 1\)/);
   assert.match(source, /preferType: this.narrow\(\) \? SheetType.BOTTOM : SheetType.POPUP/);
 });
+test('steering sends the ID of the visible follow-up exactly once while waiting', async () => {
+  const bar = fixture(); bar.steerSupported = true;
+  bar.queue = ['visible', 'second'].map(requestId => ({ requestId, status: 'queued', mode: 'followUp', prompt: 'Same' }));
+  const calls = []; let release;
+  bar.onSteer = id => { calls.push(id); return new Promise(resolve => { release = resolve; }); };
+  const first = bar.steerEntry(); await bar.steerEntry();
+  assert.deepEqual(calls, ['visible']); assert.equal(bar.steeringId, 'visible');
+  assert.equal(bar.cancelEnabled(), false); assert.equal(bar.queue[0].mode, 'followUp');
+  release(); await first;
+  bar.queue[0].mode = 'steer';
+  assert.equal(bar.steerable(), undefined, 'the button must not silently target a different preview');
+  await bar.steerEntry(); assert.deepEqual(calls, ['visible']);
+});
+
+test('a rejected steering change leaves the message and offers inline feedback until the queue changes', async () => {
+  const bar = fixture();
+  bar.queue = [{ requestId: 'queued', status: 'queued', mode: 'followUp', prompt: 'keep me' }];
+  bar.onSteer = async () => { throw Error('Worker did not confirm'); };
+  await bar.steerEntry(); assert.equal(bar.steerErrorId, '', 'unavailable on older runtimes');
+  bar.steerSupported = true;
+  await bar.steerEntry(); assert.equal(bar.steerErrorId, 'queued');
+  assert.equal(bar.queue[0].mode, 'followUp'); assert.equal(bar.queue[0].prompt, 'keep me');
+  bar.queue[0].mode = 'steer'; bar.queueChanged(); assert.equal(bar.steerErrorId, '');
+});
+
 test('dismissal waits for acknowledgement and blocks double clicks without resending the prompt', async () => {
   const bar = fixture(); let release; const calls = [];
   bar.onDismiss = id => { calls.push(id); return new Promise(resolve => { release = resolve; }); };

@@ -20,6 +20,10 @@ process.on('message',async message=>{
   }
   else if(message?.type==='enqueue')void task?.enqueue(message.item);
   else if(message?.type==='queueCancel')void task?.cancel(message.requestId);
+  else if(message?.type==='queueSteer'){
+    const moved=await task?.steer(message.requestId);
+    send({type:'queueSteered',requestId:message.requestId,moved:moved===true});
+  }
 });
 process.on('disconnect',()=>{
   // A phone only disconnects the bridge. Losing daemon IPC means its state authority died.

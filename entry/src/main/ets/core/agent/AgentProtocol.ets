@@ -59,7 +59,6 @@ export interface AgentMessage {
   content?: AgentContentBlock[]; status?: AgentMessageStatus; error?: string; piEntryId?: string; images?: AgentImageInput[];
 }
 export type AgentQueueMode = 'steer' | 'followUp';
-export interface AgentEnqueueOverride { prompt: string; images?: AgentImageInput[]; }
 export interface AgentQueuedMessage {
   requestId: string; runId: string; mode: AgentQueueMode; prompt: string;
   status: 'queued' | 'delivered' | 'cancelled' | 'failed' | 'interrupted' | 'sending' | 'unknown';
@@ -102,6 +101,7 @@ export interface AgentResult {
   workspaceInfo?: AgentWorkspaceInfo; gitPreview?: AgentGitPreview;
   changes?: AgentTurnChanges;
   mcpServers?: DeviceMcpServer[]; mcpServer?: DeviceMcpServer; mcpSecrets?: DeviceMcpSecrets; removed?: boolean;
+  steered?: boolean;
   curatedPlugin?: CuratedPluginState; pluginTools?: CuratedToolDefinition[]; pluginJob?: CuratedToolJob;
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;

@@ -2,7 +2,7 @@ import { AppIdentityRuntime } from '../identity/AppIdentityRuntime';
 import { localized } from '../../shared/i18n/Localization';
 import { AgentRuntime, AgentView } from '../agent/AgentRuntime';
 import { AgentTurnChanges } from '../agent/AgentProtocol';
-import { AgentContentBlock, AgentMessage, AgentHistory, AgentImageInput, AgentQueuedMessage, AgentQueueMode, AgentNavigation, AgentDetail, AgentEnqueueOverride } from '../agent/AgentProtocol';
+import { AgentContentBlock, AgentMessage, AgentHistory, AgentImageInput, AgentQueuedMessage, AgentQueueMode, AgentNavigation, AgentDetail } from '../agent/AgentProtocol';
 import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
 import { HostProfile } from '../ssh/HostProfile';
 import { PersistedWorkbench, TaskSession, isGlobalTask } from '../workspace/WorkbenchModels';
@@ -146,16 +146,11 @@ export class ApplicationSessions {
   /** Promote a queued follow-up into a steering message without leaving a duplicate queue entry. */
   async steerQueued(sessionId: string, requestId: string, sourceId: string = ''): Promise<void> {
     const identity = AppIdentityRuntime.access();
-    const task = this.task(sessionId); this.input(task, sourceId); const host = this.host(task);
+    const task = this.task(sessionId); this.input(task, sourceId); this.host(task);
     const checked = this.context.beforeInput(sessionId); if (checked) await checked;
-    const entry = this.view(task).queue.find((item: AgentQueuedMessage) => item.requestId === requestId &&
-      item.status === 'queued' && item.mode === 'followUp');
-    if (!entry) throw new Error(localized($r('app.string.agent_this_message_was_already_processed_refresh_to_view_it_215')));
     await this.connect(task);
     identity();
-    await AgentRuntime.manager().cancelQueued(sessionId, requestId);
-    const override: AgentEnqueueOverride = { prompt: entry.prompt, images: entry.images };
-    await AgentRuntime.manager().enqueue(task, host, 'steer', override);
+    await AgentRuntime.manager().steerQueued(sessionId, requestId);
   }
   async compact(sessionId: string, sourceId: string = ''): Promise<void> {
     const task = this.task(sessionId); this.input(task, sourceId); this.host(task);

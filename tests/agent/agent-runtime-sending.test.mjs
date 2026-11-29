@@ -408,6 +408,23 @@ test('unaccepted queued outbox can be cancelled after lookup without sending or 
  assert.equal(h.views.some(view=>view.acceptedPrompt),false);
 });
 
+test('promoting a follow-up sends only its original identifiers and uses the server-authoritative mode',async()=>{
+ const entry={...featureQueue(),mode:'followUp',images:[{path:'/repo/screenshot.png',mimeType:'image/png'}]};
+ const h=harness({capabilities:[...featureCaps,'runs.queue.steer'],snapshotPatch:{...activeFeatureSnapshot,queue:[entry]},
+  featureRequest:async(method,params,{snapshot})=>{
+   if(method==='run.queueSteer'){
+    assert.deepEqual(normalize(params),{sessionId:task.id,runId:entry.runId,requestId:entry.requestId});
+    snapshot.queue=[{...entry,mode:'steer'}];
+    return {steered:true,requestId:entry.requestId};
+   }
+  }});
+ await h.runtime.connect(task,host);await h.runtime.steerQueued(task.id,entry.requestId);
+ assert.deepEqual(normalize(h.runtime.view(task.id).queue),[{...entry,mode:'steer'}]);
+ await h.runtime.steerQueued(task.id,entry.requestId);
+ assert.deepEqual(h.calls.filter(call=>call.method.startsWith('run.')).map(call=>call.method),['run.queueSteer']);
+ assert.equal(h.keyReads(),0);
+});
+
 test('queued cancellation uses the entry run ID and refreshes server-authoritative status',async()=>{
  const entry=featureQueue(); const h=harness({capabilities:featureCaps,snapshotPatch:{...activeFeatureSnapshot,queue:[entry]},featureRequest:async(method,params,{snapshot})=>{
   if(method==='run.queueCancel'){assert.equal(params.runId,entry.runId);snapshot.queue=[{...entry,status:'cancelled'}];return {requested:true,requestId:entry.requestId};}

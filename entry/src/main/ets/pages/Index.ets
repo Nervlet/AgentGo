@@ -1467,8 +1467,7 @@ struct Index {
   }
   private async steerQueuedAgent(requestId: string): Promise<void> {
     if (!this.requireAppIdentity()) return;
-    try { await ApplicationRuntime.sessions().steerQueued(this.selectedTaskId, requestId); }
-    catch (error) { this.toast((error as Error).message); }
+    await ApplicationRuntime.sessions().steerQueued(this.selectedTaskId, requestId);
   }
   private async compactAgent(): Promise<void> {
     if (!this.requireAppIdentity()) return;
@@ -2146,6 +2145,7 @@ struct Index {
             capabilities: this.agentView.capabilities, queue: this.agentView.queue, usage: this.agentView.usage, activity: this.agentView.activity,
             onEnqueue: (mode: 'steer' | 'followUp') => { this.enqueueAgent(mode); },
             onCancelQueued: (requestId: string) => { this.cancelQueuedAgent(requestId); },
+            onSteerQueued: (requestId: string) => this.steerQueuedAgent(requestId),
             onDismissQueued: async (requestId: string): Promise<void> => { await ApplicationRuntime.sessions().dismissQueued(this.selectedTaskId, requestId); },
             onCancelFork: () => this.cancelForkPreview(),
             interrupted: this.agentView.snapshot?.status === 'interrupted',

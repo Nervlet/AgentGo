@@ -657,6 +657,16 @@ for (const global of [false, true]) for (const status of ['failed', 'interrupted
  });
 }
 
+test('chat queue steering is wired from ConversationPane into the real session service with the same ID', async () => {
+  const h = harness(true); h.open();
+  const taskId = h.index.selectedTaskId, calls = [];
+  h.agentManager.steerQueued = async (...args) => calls.push(args);
+  const binding = source.match(/onSteerQueued: \(requestId: string\) => this\.steerQueuedAgent\(requestId\),/);
+  assert.ok(binding, 'ConversationPane must receive the handler instead of its default no-op');
+  await h.index.steerQueuedAgent('q1');
+  assert.deepEqual(calls, [[taskId, 'q1']]);
+});
+
 test('chat execution bindings distinguish connection work and unconfirmed status from a real active run', () => {
   const binding=name=>new Function('return ('+source.match(new RegExp(name+': ([^\\n]+),'))[1]+')');
   const running=binding('agentRunning'), pending=binding('agentStatePending');

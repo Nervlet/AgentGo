@@ -14,6 +14,7 @@ import {ARTIFACT_ENTRY, ARTIFACT_INSTRUCTIONS, ARTIFACT_SCAN_LIMIT, artifactTool
 import {conversationImageRefs} from './conversation-content.mjs';
 import {writeToolWithDiff,editToolWithDiff} from './tool-diff.mjs';
 import {turnChangesExtension} from './turn-changes.mjs';
+import {bindPiQueue} from './pi-queue.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
 import { builtinExtensionFactories } from './plugins.mjs';
 import {completionTool,worktreeInstructions} from './worktree-completion.mjs';
@@ -133,12 +134,13 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
       });
     }
   });
+  const queue=bindPiQueue(session);
   return {
     completion:()=>receipt,
     async compact(){return session.compact(config.customInstructions);},
     usage:()=>session.getSessionStats(),
-    async enqueue(mode,prompt,refs){const pictures=modelImages(model,refs);await (mode==='steer'?session.steer(prompt,pictures):session.followUp(prompt,pictures));return (mode==='steer'?session.getSteeringMessages():session.getFollowUpMessages()).at(-1)??prompt;},
-    replaceQueue(items){session.clearQueue();return Promise.all(items.map(item=>{const pictures=modelImages(model,item.images);return item.mode==='steer'?session.steer(item.prompt,pictures):session.followUp(item.prompt,pictures);}));},
+    enqueue:(mode,prompt,refs,onQueued)=>queue.enqueue(mode,prompt,modelImages(model,refs),onQueued),
+    editQueue:queue.edit,
     async recover(){ return this.prompt(undefined, true); },
     async prompt(input=config.prompt, recovery=false){
       receipt=undefined;

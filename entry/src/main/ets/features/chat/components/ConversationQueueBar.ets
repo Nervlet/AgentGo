@@ -24,6 +24,7 @@ export struct ConversationQueueBar {
   @Prop @Watch('queueChanged') queue: AgentQueuedMessage[] = [];
   @Prop connected: boolean = false;
   @Prop dismissSupported: boolean = false;
+  @Prop steerSupported: boolean = false;
   @Prop busy: boolean = false;
   @Prop availableWidth: number = 340;
   @Prop availableHeight: number = 600;
@@ -32,23 +33,35 @@ export struct ConversationQueueBar {
   @State private opened: boolean = false;
   @State private dismissingId: string = '';
   @State private dismissErrorId: string = '';
+  @State private steeringId: string = '';
+  @State private steerErrorId: string = '';
   private focusAfterClose: boolean = false;
   private queueScroller: Scroller = new Scroller();
   onCancel: (requestId: string) => void = () => {};
   onDismiss: (requestId: string) => Promise<void> = async () => {};
-  onSteer: (requestId: string) => void = () => {};
+  onSteer: (requestId: string) => Promise<void> = async () => {};
   onRestore: (entry: AgentQueuedMessage) => void = () => {};
   onFocusComposer: () => void = () => {};
 
   private rows(): AgentQueuedMessage[] { return visibleQueue(this.queue); }
   private steerable(): AgentQueuedMessage | undefined {
-    return this.rows().find((item: AgentQueuedMessage) => item.status === 'queued' && item.mode === 'followUp');
+    const item = this.rows()[0];
+    return this.steerSupported && item?.status === 'queued' && item.mode === 'followUp' ? item : undefined;
   }
   private narrow(): boolean { return sessionPanelNarrow(this.availableWidth); }
-  private cancelEnabled(): boolean { return this.connected && !this.busy && !this.dismissingId; }
+  private cancelEnabled(): boolean { return this.connected && !this.busy && !this.dismissingId && !this.steeringId; }
   private queueChanged(): void {
     if (this.rows().length === 0) this.opened = false;
     if (!this.rows().some((item: AgentQueuedMessage) => item.requestId === this.dismissErrorId)) this.dismissErrorId = '';
+    if (this.steerable()?.requestId !== this.steerErrorId) this.steerErrorId = '';
+  }
+  private async steerEntry(): Promise<void> {
+    const item = this.steerable();
+    if (!item || !this.cancelEnabled()) return;
+    this.steeringId = item.requestId; this.steerErrorId = '';
+    try { await this.onSteer(item.requestId); }
+    catch (_) { if (this.steerable()?.requestId === item.requestId) this.steerErrorId = item.requestId; }
+    finally { this.steeringId = ''; }
   }
   private async dismissEntry(requestId: string): Promise<void> {
     if (!this.dismissSupported || !this.cancelEnabled()) return;
@@ -113,7 +126,7 @@ export struct ConversationQueueBar {
           ForEach(this.rows(), (item: AgentQueuedMessage, index: number) => {
             this.queueItem(item, index)
             if (index < this.rows().length - 1) Divider().color($r('app.color.divider_color'))
-          }, (item: AgentQueuedMessage) => item.requestId + ':' + item.status)
+          }, (item: AgentQueuedMessage) => item.requestId + ':' + item.status + ':' + item.mode)
         }.width('100%').alignItems(HorizontalAlign.Start)
       }.width('100%').constraintSize({ maxHeight: sessionPanelScrollHeight(this.availableHeight, 100) }).scrollBar(BarState.Auto)
     }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceSm })
@@ -137,11 +150,15 @@ export struct ConversationQueueBar {
             .onClick(() => this.opened = true)
           if (this.steerable()) {
             FormAction({ actionId: 'conversation-queue-steer', label: this.localized($r('app.string.chat_steer')), quiet: true,
-              available: this.connected && !this.busy, onAction: () => { const item = this.steerable(); if (item) this.onSteer(item.requestId); } })
+              available: this.cancelEnabled(), busy: !!this.steeringId, onAction: () => { this.steerEntry(); } })
               .margin({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceMd })
           }
         }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).backgroundColor(this.accentBackground)
           .borderRadius(ComponentMetrics.controlRadius)
+        if (this.steerErrorId && this.steerable()?.requestId === this.steerErrorId) {
+          FormFeedback({ message: this.localized($r('app.string.chat_queue_steer_failed')), error: true })
+            .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd })
+        }
       }
     }.width('100%')
       .bindSheet(this.opened, this.details, {
