@@ -25,9 +25,8 @@ status without returning stored credentials.
 
 ## Curated third-party MCP packages
 
-Settings → Web Access and Settings → Browser Use select a saved SSH host; turning the
-switch on installs and enables the feature. Updates follow the AgentGo release. The phone
-has no Node/Python process environment: its global assistant uses the selected
+Settings → Web Access and Settings → Browser select a saved SSH host; turning the
+switch on installs and enables the feature. Updates follow the AgentGo release. The phone's global assistant uses the selected
 host's authenticated SSH management channel. Project Pi sessions on that host
 connect to the same managed services over standard loopback HTTP MCP. Both expose
 tools only through Codemode and coexist with machine-owned `mcp.json` entries.
@@ -37,30 +36,26 @@ tools only through Codemode and coexist with machine-owned `mcp.json` entries.
   project. The npm lock fixes transitive versions and integrity; no npm lifecycle
   scripts run. Its search and extraction use upstream code, with a keyless default
   DuckDuckGo-first search route with Exa fallback and the selected host's network proxy. Providers can be rate
-  limited; use Browser Use for pages requiring interaction. Model keys are not
+  limited; use Browser for pages requiring interaction. Model keys are not
   inherited by plugin processes.
-- Browser Use uses the official [browser-use/browser-use](https://github.com/browser-use/browser-use)
-  Python MCP server, pinned to 0.13.10. The thin `server.py` configures a local
-  headless Chrome, telemetry off, automatic extension downloads off, and a private profile per conversation. It does
-  not launch the upstream second-model agent or extraction tools. Tabs survive
-  successive Pi runs; idle processes close after ten minutes, while profiles,
-  cookies, and downloads remain in private host storage. Different conversations
-  do not share login profiles. Persistent cookies survive server restart; websites
-  can still expire logins. The pinned upstream profile-copy hook is bypassed only
-  for AgentGo's private conversation directory, and startup rejects a temporary
-  profile fallback. External profiles retain upstream copy protection. There is
-  no login UI or cookie import in this version. Upstream storage-state APIs save
-  the current cookies atomically in a private file after tool calls and before
-  browser closure, so headless SSH hosts do not depend on an interactive keychain.
-  Saving replaces the snapshot, including cookie removals after logout.
+- Browser uses [Vercel agent-browser](https://github.com/vercel-labs/agent-browser), pinned to 0.45.0.
+  Each conversation has an isolated daemon namespace, a headless Chrome profile,
+  and private upload and download directories. Pages are addressed by explicit
+  tab IDs. Snapshots include element refs; screenshots support image artifacts,
+  including action cards for sign-in. For upload, stage only a user-authorized
+  file in the directory returned by `browser_upload_directory`, then attach it
+  to a file input on the expected origin (optionally inside an iframe). A site
+  may start uploading on attach; there is no automatic submission.
+  The new feature must be enabled and signed in to again; previously installed
+  browser profiles are left untouched.
 
-Supported hosts are macOS ARM64 and Linux x64 / ARM64 (aarch64, glibc). Installation downloads checksum
-verified uv, managed Python 3.12, locked Python wheels, and Chrome for Testing;
-neither a desktop nor a display server is required. Linux must provide Chrome's
-shared libraries and `tar`/`unzip`. If startup verification fails, install the OS
-dependencies on that host and retry. Prefer a normal SSH user. Root connections
-require the explicit no-sandbox checkbox; AgentGo never disables Chrome's sandbox
-automatically. Browser processes use the selected host's HTTP proxy.
+Supported hosts are macOS ARM64 and Linux x64 / ARM64 (glibc). Installation uses a
+pinned native npm binary and a checksum-verified Chrome for Testing archive; no
+Python, graphical desktop, or display server is required. Linux needs Chrome's
+shared libraries and `unzip`. Prefer a normal SSH user. Chrome's launch guard
+rejects automatic sandbox disabling; on hosts that require it, consent to
+no-sandbox explicitly in browser settings. The browser uses the host's configured
+HTTP proxy.
 
 Data lives under the environment's remote data directory in `plugins/curated/`.
 Settings, profiles, jobs, and release trees have private permissions. A durable tool
@@ -73,9 +68,9 @@ Screenshots return MCP image blocks to the model, rather than base64 inside text
 Curated plugins ship with the remote runtime used by each AgentGo App release.
 There is no separate integration version, online plugin catalog, or plugin release
 workflow. `catalog.json` contains upstream pins, adapter format, exact source files,
-and SHA-256. `browser-assets.json` fixes uv and Chrome for both supported platforms.
-The private Web Access npm project and Browser Use dependency group have no package
-release version; upstream dependency versions and lockfile integrity remain required.
+and SHA-256. `browser-assets.json` pins Chrome for each supported platform.
+The private npm manifests have no integration release version; upstream dependency
+versions and lockfile integrity remain required.
 
 Review upstream updates periodically during App release preparation. Refresh the
 pinned dependencies, locks, and browser assets, then verify installation, tools,
@@ -93,7 +88,7 @@ provide a separate update check.
 
 Existing tasks retain their captured installation, tool definitions, and backend.
 New tasks use the verified installation. Browser engine changes wait for active
-Browser Use conversations, shown with a **View task** action, then close idle browsers
+Browser conversations, shown with a **View task** action, then close idle browsers
 and back up profiles. A conversation closes its previous backend before another
 installation opens the same persistent profile. Failed updates preserve the active
 installation, enablement, and login data. The same failed content is not retried

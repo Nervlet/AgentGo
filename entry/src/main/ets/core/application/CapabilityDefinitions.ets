@@ -1184,7 +1184,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     "name": "list_plugins",
-    "description": "Discover available phone and SSH targets and their built-in features. These are AgentGo features, not add-ons: name them by feature when talking to the user. In Settings, network-proxy is Network Acceleration, web-access is Web Access and browser-use is Browser Use, each with its own entry; session-naming is in General. Supply targetId to query one target. Return public summaries without subscription URLs, subscription source text, or node credentials. Use IDs returned by queries; never guess them.",
+    "description": "Discover available phone and SSH targets and their built-in features. These are AgentGo features, not add-ons: name them by feature when talking to the user. In Settings, network-proxy is Network Acceleration, web-access is Web Access and agent-browser is Browser, each with its own entry; session-naming is in General. Supply targetId to query one target. Return public summaries without subscription URLs, subscription source text, or node credentials. Use IDs returned by queries; never guess them.",
     "scope": "target",
     "readOnly": true,
     "inputSchema": {
@@ -1225,7 +1225,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
             "network-proxy",
             "session-naming",
             "web-access",
-            "browser-use"
+            "agent-browser"
           ],
           "description": "Plugin ID returned by a query."
         }
@@ -1241,7 +1241,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     "name": "configure_plugin",
-    "description": "Update a known target plugin while preserving omitted fields. Read get_plugin_config first and preferably carry its expectedRevision unchanged. Use only subscription data explicitly supplied by the user, or reuseLocalSubscription when the user requests reuse of the saved phone subscription URL. Results contain public configuration, never subscription source text or credentials. Never guess IDs. session-naming uses targetId=local and only enabled, affecting global and SSH sessions. Browser Use supports noSandbox. Use install_plugin for installation or retries.",
+    "description": "Update a known target plugin while preserving omitted fields. Read get_plugin_config first and preferably carry its expectedRevision unchanged. Use only subscription data explicitly supplied by the user, or reuseLocalSubscription when the user requests reuse of the saved phone subscription URL. Results contain public configuration, never subscription source text or credentials. Never guess IDs. session-naming uses targetId=local and only enabled, affecting global and SSH sessions. Browser supports noSandbox. Use install_plugin for installation or retries.",
     "scope": "target",
     "readOnly": false,
     "inputSchema": {
@@ -1260,7 +1260,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
             "network-proxy",
             "session-naming",
             "web-access",
-            "browser-use"
+            "agent-browser"
           ],
           "description": "Plugin ID returned by a query."
         },
@@ -1298,7 +1298,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
         },
         "noSandbox": {
           "type": "boolean",
-          "description": "Browser Use only: explicitly permit Chrome to run without its sandbox."
+          "description": "Browser only: explicitly permit Chrome to run without its sandbox."
         }
       },
       "required": [
@@ -2050,7 +2050,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     "name": "discover_plugin_tools",
-    "description": "Discover web search and browser MCP tools from enabled Web Access or Browser Use on a known SSH machine. Search and invoke the discovered tools in the next Codemode script.",
+    "description": "Discover web search and browser MCP tools from enabled Web Access or Browser on a known SSH machine. Search and invoke the discovered tools in the next Codemode script.",
     "scope": "target",
     "readOnly": true,
     "group": "plugins",
@@ -2066,7 +2066,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
           "type": "string",
           "enum": [
             "web-access",
-            "browser-use"
+            "agent-browser"
           ]
         }
       },
@@ -2096,7 +2096,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
           "type": "string",
           "enum": [
             "web-access",
-            "browser-use"
+            "agent-browser"
           ]
         },
         "toolName": {
@@ -2324,7 +2324,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
   },
   {
     "name": "install_plugin",
-    "description": "Install Web Access or Browser Use on a saved SSH machine. Read get_plugin_config first and carry expectedRevision. Downloads are verified and reused. Query get_plugin_config for installation progress.",
+    "description": "Install Web Access or Browser on a saved SSH machine. Read get_plugin_config first and carry expectedRevision. Downloads are verified and reused. Query get_plugin_config for installation progress.",
     "scope": "target",
     "readOnly": false,
     "inputSchema": {
@@ -2341,7 +2341,7 @@ export const CAPABILITY_DEFINITIONS: CapabilityDefinition[] = [
           "maxLength": 100,
           "enum": [
             "web-access",
-            "browser-use"
+            "agent-browser"
           ]
         },
         "expectedRevision": {

@@ -2617,16 +2617,16 @@
       "value": "Web Access"
     },
     {
-      "name": "settings_browser_use",
-      "value": "Browser Use"
+      "name": "settings_agent_browser",
+      "value": "Browser"
     },
     {
       "name": "settings_web_access_attribution",
       "value": "Built on the open-source pi-web-access project."
     },
     {
-      "name": "settings_browser_use_attribution",
-      "value": "Built on the open-source browser-use project. Login state is preserved per session."
+      "name": "settings_agent_browser_attribution",
+      "value": "Powered by the open-source agent-browser project. Browser data stays separate for each conversation."
     },
     {
       "name": "settings_view_feature_blocker",

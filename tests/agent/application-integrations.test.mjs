@@ -6,7 +6,7 @@ import { models, harness as networkHarness } from '../helpers/network-proxy-harn
 
 function fixture() {
   const network = networkHarness(), mcp = mcpServiceHarness(), calls = [];
-  let state = { id: 'browser-use', revision: '3', enabled: false, installed: false, noSandbox: false, rootUser: true, state: 'not-installed', message: '', blockingSessions: [] };
+  let state = { id: 'agent-browser', revision: '3', enabled: false, installed: false, noSandbox: false, rootUser: true, state: 'not-installed', message: '', blockingSessions: [] };
   const curated = { configure() {}, setHosts() {}, subscribe: () => () => {},
     status: async id => ({ ...state, id }),
     async save(id, target, patch, revision) {
@@ -22,7 +22,7 @@ function fixture() {
   const { PluginService } = loadEts('entry/src/main/ets/core/application/PluginService.ets', {
 
     '../plugins/CuratedPluginRuntime': { CuratedPluginRuntime: curated },
-    '../plugins/CuratedPluginModels': { isCuratedPlugin: id => ['web-access', 'browser-use'].includes(id) },
+    '../plugins/CuratedPluginModels': { isCuratedPlugin: id => ['web-access', 'agent-browser'].includes(id) },
     './SessionNamingPreferences': { SessionNamingPreferences: { initialize() {}, subscribe: () => () => {}, view: () => ({ enabled: true, revision: 0 }) } },
     '../network/NetworkProxyRuntime': { NetworkProxyRuntime: network.runtime }, '../network/NetworkProxyModels': models
   });
@@ -66,14 +66,14 @@ test('concurrent MCP form and tool edits cannot overwrite the same revision or r
 
 test('curated install preserves task identity and sandbox-only edits preserve enablement with revision guards', async () => {
   const h = fixture();
-  const configured = JSON.parse(await h.app.execute('configure_plugin', { pluginId: 'browser-use', targetId: 'ssh-1', noSandbox: true, expectedRevision: '3' }));
+  const configured = JSON.parse(await h.app.execute('configure_plugin', { pluginId: 'agent-browser', targetId: 'ssh-1', noSandbox: true, expectedRevision: '3' }));
   assert.equal(configured.snapshot.curated.noSandbox, true); assert.equal(configured.snapshot.curated.enabled, false);
   assert.equal(h.calls[0][3].enabled, false); assert.equal(h.calls[0][3].noSandbox, true);
-  await assert.rejects(h.app.configurePlugin('browser-use', 'ssh-1', { enabled: true }, '3'), /已变更/);
-  const installing = JSON.parse(await h.app.execute('install_plugin', { pluginId: 'browser-use', targetId: 'ssh-1', expectedRevision: '4' }, 'native-operation-7'));
+  await assert.rejects(h.app.configurePlugin('agent-browser', 'ssh-1', { enabled: true }, '3'), /已变更/);
+  const installing = JSON.parse(await h.app.execute('install_plugin', { pluginId: 'agent-browser', targetId: 'ssh-1', expectedRevision: '4' }, 'native-operation-7'));
   assert.equal(installing.snapshot.curated.state, 'downloading'); assert.equal(h.calls.at(-1)[4], 'native-operation-7');
   await assert.rejects(h.app.configurePlugin('web-access', 'ssh-1', { noSandbox: true }, '4'), /沙箱设置/);
-  await assert.rejects(h.app.configurePlugin('browser-use', 'ssh-1', { enabled: true, mode: 'rule' }, '4'), /只支持启用开关/);
+  await assert.rejects(h.app.configurePlugin('agent-browser', 'ssh-1', { enabled: true, mode: 'rule' }, '4'), /只支持启用开关/);
   await assert.rejects(h.app.configurePlugin('network-proxy', 'local', { enabled: true, noSandbox: true }, '0'), /不属于它的字段/);
   assert.equal(await h.app.execute('unrelated_operation', {}), undefined);
 });
@@ -83,11 +83,11 @@ test('native curated installation passes stable operation IDs to the existing re
   const { CuratedPluginRuntime } = loadEts('entry/src/main/ets/core/plugins/CuratedPluginRuntime.ets', {
     '@kit.ArkTS': { util: { generateRandomUUID: () => 'ui-operation' } },
     '../network/NetworkProxyRemote': { NetworkProxyRemote: class { async request(host, method, params) { requests.push({ host, method, params }); return { curatedPlugin: { id: params.pluginId, state: 'downloading' } }; } } },
-    './CuratedPluginModels': { isCuratedPlugin: id => ['web-access', 'browser-use'].includes(id) }
+    './CuratedPluginModels': { isCuratedPlugin: id => ['web-access', 'agent-browser'].includes(id) }
   });
   CuratedPluginRuntime.configure({}); CuratedPluginRuntime.setHosts([{ id: 'ssh-1', name: 'Server' }]);
-  await CuratedPluginRuntime.install('browser-use', 'ssh-1', '4', 'agent-operation');
-  await CuratedPluginRuntime.install('browser-use', 'ssh-1', '4', 'agent-operation');
+  await CuratedPluginRuntime.install('agent-browser', 'ssh-1', '4', 'agent-operation');
+  await CuratedPluginRuntime.install('agent-browser', 'ssh-1', '4', 'agent-operation');
   await CuratedPluginRuntime.install('web-access', 'ssh-1', '4');
   assert.deepEqual(requests.map(request => request.params.requestId), ['agent-operation', 'agent-operation', 'ui-operation']);
   assert.ok(requests.every(request => request.method === 'plugins.curated.install' && request.params.revision === '4'));

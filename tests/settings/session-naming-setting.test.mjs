@@ -14,7 +14,7 @@ function harness(){
  const {PluginService:service,PluginOperationError}=loadEts('entry/src/main/ets/core/application/PluginService.ets',{
 
   '../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{configure(){},setHosts(){},subscribe:()=>()=>{}}},
-  '../plugins/CuratedPluginModels':{isCuratedPlugin:id=>['web-access','browser-use'].includes(id)},
+  '../plugins/CuratedPluginModels':{isCuratedPlugin:id=>['web-access','agent-browser'].includes(id)},
   './SessionNamingPreferences':{SessionNamingPreferences},
   '../network/NetworkProxyRuntime':{NetworkProxyRuntime:runtimeHarness().runtime},'../network/NetworkProxyModels':models
  });

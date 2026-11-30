@@ -35,7 +35,7 @@ test('remote Pi connects machine HTTP and stdio MCP tools, calls them through Qu
     backendFactory: async (id, conversation) => ({ listTools: async () => response({ id: 1, method: 'tools/list' }).result.tools,
       callTool: async (name, args) => { managedCalls.push({ id, conversation }); return { content: [{ type: 'text', text: args.value }] }; }, close: async () => {} }) });
   await curated.start(); t.after(() => curated.close());
-  for (const id of ['web-access', 'browser-use']) {
+  for (const id of ['web-access', 'agent-browser']) {
     if (process.getuid?.() === 0) await curated.configure(id, { enabled: false, noSandbox: true });
     await curated.install(id, 'test-install-' + id); await curated.installations.get(id); await curated.tick();
   }
@@ -48,7 +48,7 @@ test('remote Pi connects machine HTTP and stdio MCP tools, calls them through Qu
       const result = await sdk.createAgentSession(options); session = result.session;
       session.agent.streamFunction = model => {
         const stream = new ai.AssistantMessageEventStream(), first = turn++ === 0;
-        const content = first ? [{ type: 'toolCall', id: 'mcp-script', name: 'codemode', arguments: { code: 'text(await Promise.all([tools.mcp__http_fixture__echo({value:"http-ok"}),tools.mcp__stdio_fixture__echo({value:"stdio-ok"}),tools.mcp__agentgo_web_access__echo({value:"web-ok"}),tools.mcp__agentgo_browser_use__echo({value:"browser-ok"})]));' } }] : [{ type: 'text', text: 'done' }];
+        const content = first ? [{ type: 'toolCall', id: 'mcp-script', name: 'codemode', arguments: { code: 'text(await Promise.all([tools.mcp__http_fixture__echo({value:"http-ok"}),tools.mcp__stdio_fixture__echo({value:"stdio-ok"}),tools.mcp__agentgo_web_access__echo({value:"web-ok"}),tools.mcp__agentgo_agent_browser__echo({value:"browser-ok"})]));' } }] : [{ type: 'text', text: 'done' }];
         queueMicrotask(() => stream.push({ type: 'done', reason: first ? 'toolUse' : 'stop', message: { role: 'assistant', content, api: model.api, provider: model.provider, model: model.id, stopReason: first ? 'toolUse' : 'stop', timestamp: Date.now(), usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } } })); return stream;
       }; return result;
     } } })
@@ -58,7 +58,7 @@ test('remote Pi connects machine HTTP and stdio MCP tools, calls them through Qu
   assert.ok(result, JSON.stringify(session.messages)); assert.equal(result.isError, false, JSON.stringify(result));
   assert.match(JSON.stringify(result), /http-ok/); assert.match(JSON.stringify(result), /stdio-ok/); assert.equal(httpCalls, 1);
   assert.match(JSON.stringify(result), /web-ok/); assert.match(JSON.stringify(result), /browser-ok/);
-  assert.deepEqual(managedCalls.map(call => call.id).sort(), ['browser-use', 'web-access']);
+  assert.deepEqual(managedCalls.map(call => call.id).sort(), ['agent-browser', 'web-access']);
   assert.ok(managedCalls.every(call => call.conversation === 'curated-project-session'));
   assert.equal(fs.existsSync(path.join(root, 'must-not-exist')), false);
   assert.ok(session.getActiveToolNames().includes('codemode')); assert.ok(!session.getActiveToolNames().includes('mcp__http_fixture__echo'));

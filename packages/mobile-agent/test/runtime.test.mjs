@@ -39,8 +39,8 @@ function answer(content,stopReason='stop') {return {role:'assistant',content,api
 function stream(message) { const s=new AssistantMessageEventStream(); queueMicrotask(()=>{s.push({type:'start',partial:message});s.push({type:'done',reason:message.stopReason,message});s.end(message);});return s; }
 test('global Codemode discovers curated MCP tools and reads durable screenshot jobs through native receipts', { timeout: 15000 }, async () => {
   const packets = [], scripts = [
-    'await tool_search({query:"discover_plugin_tools"}); text(await tools.discover_plugin_tools({targetId:"ssh-fixture",pluginId:"browser-use"}));',
-    'await tool_search({query:"browser_navigate"}); text(await tools.mcp__plugin_ssh_fixture_browser_use__browser_navigate({url:"https://example.com"}));',
+    'await tool_search({query:"discover_plugin_tools"}); text(await tools.discover_plugin_tools({targetId:"ssh-fixture",pluginId:"agent-browser"}));',
+    'await tool_search({query:"browser_navigate"}); text(await tools.mcp__plugin_ssh_fixture_agent_browser__browser_navigate({url:"https://example.com"}));',
     'await tool_search({query:"read_plugin_tool"}); text(await tools.read_plugin_tool({targetId:"ssh-fixture",jobId:"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}));',
     'await tool_search({query:"artifact"}); const {artifacts}=await tools.list_tool_artifacts({}); ' +
     'const id=artifacts[0].artifactId; text(await tools.present_artifact({artifactId:id,caption:"Scan fixture",mode:"action"}));'

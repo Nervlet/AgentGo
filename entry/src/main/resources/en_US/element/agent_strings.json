@@ -74,7 +74,7 @@
     },
     {
       "name": "remote_plugin_supported_platforms",
-      "value": "Web Access and Browser Use support macOS ARM64 and Linux x64 / ARM64 (glibc)."
+      "value": "Web Access and Browser support macOS ARM64 and Linux x64 / ARM64 (glibc)."
     },
     {
       "name": "agent_unknown_provider_0",

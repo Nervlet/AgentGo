@@ -7,6 +7,7 @@ import { PLUGIN_IDS, embeddedCatalog, validateCatalog, releaseKey, releaseDigest
 import { atomicJson, installRelease } from './curated-install.mjs';
 import { fail } from './errors.mjs';
 import { workerEnvironment } from './environment.mjs';
+import { openAgentBrowser } from './agent-browser.mjs';
 import { curatedErrorMessage, curatedFailure, CURATED_FAILURE_STAGES } from './curated-diagnostics.mjs';
 
 const stateMessages = { downloading: '正在准备插件', installing: '正在安装依赖', verifying: '正在检查启动', waiting: '正在启用插件', interrupted: '上次操作被中断，请核对后重试' };
@@ -103,7 +104,7 @@ export class CuratedPluginService {
   }
   async status(id) {
     const state = this.state(id);
-    const blockingSessions = id === 'browser-use' && state.pending?.state === 'waiting' && this.engineChanges(state) ? this.blockers(id) : [];
+    const blockingSessions = id === 'agent-browser' && state.pending?.state === 'waiting' && this.engineChanges(state) ? this.blockers(id) : [];
     return { id, enabled: state.enabled, revision: String(state.revision), installed: !!state.installed, noSandbox: state.noSandbox,
       state: state.pending?.state ?? (state.installed ? state.enabled ? 'ready' : 'disabled' : 'not-installed'),
       message: state.lastError || (blockingSessions.length ? '等待浏览器任务结束' : stateMessages[state.pending?.state]) || '', blockingSessions,
@@ -131,7 +132,7 @@ export class CuratedPluginService {
       this.checkRevision(state, expected);
       if (state.pending && state.pending.state !== 'interrupted') fail('PLUGIN_BUSY', '已有安装操作，请等待结束');
       const entry = this.approved(id);
-      if (id === 'browser-use' && process.getuid?.() === 0 && !state.noSandbox) fail('BROWSER_ROOT_SANDBOX', 'root 无法启用 Chrome 沙箱；请使用普通 SSH 用户，或明确允许无沙箱运行');
+      if (id === 'agent-browser' && process.getuid?.() === 0 && !state.noSandbox) fail('BROWSER_ROOT_SANDBOX', 'root 无法启用 Chrome 沙箱；请使用普通 SSH 用户，或明确允许无沙箱运行');
       const old = { ...state }; state.pending = { requestId, entry, state: 'downloading', stage: 'prepare' }; state.attemptedDigest = releaseDigest(entry); state.lastError = ''; state.failure = null; state.revision++;
       try { await this.save(id); } catch (error) { this.states.set(id, old); throw error; }
       const controller = new AbortController(); this.installControllers.set(id, controller);
@@ -187,7 +188,7 @@ export class CuratedPluginService {
       for (const [key, value] of this.bindings) if (!this.sessionActive(value.sessionId)) this.bindings.delete(key);
       for (const id of PLUGIN_IDS) await this.serial(id, async () => {
         const state = this.state(id); if (state.pending?.state !== 'waiting') return;
-        const engineChange = id === 'browser-use' && this.engineChanges(state);
+        const engineChange = id === 'agent-browser' && this.engineChanges(state);
         if (engineChange && this.blockers(id).length) return;
         try {
           if (engineChange) {
@@ -251,23 +252,19 @@ export class CuratedPluginService {
       if (previous) await previous.close();
       await fs.mkdir(session, { recursive: true, mode: 0o700 });
       if (this.backendFactory) return this.backendFactory(id, sessionId, directory);
-      const env = { ...workerEnvironment(), ...this.getEnvironment() };
-      if (id === 'web-access') await atomicJson(path.join(session, 'web-search.json'), {
+      const environment = this.getEnvironment();
+      if (id === 'agent-browser') {
+        const platform = process.platform + '-' + process.arch;
+        return openAgentBrowser({directory,data:session,environment,noSandbox:state.noSandbox,
+          chrome:path.join(directory,'browser',version.entry.platforms[platform].chrome.executable)});
+      }
+      const env = { ...workerEnvironment(), ...environment };
+      await atomicJson(path.join(session, 'web-search.json'), {
         ...(env.HTTPS_PROXY ? { proxy: env.HTTPS_PROXY, ssrf: { trustEnvProxy: true } } : {}),
         searchRouting: { providers: ['duckduckgo', 'exa'], fallbackOn: ['unsupported', 'transient', 'quota', 'network', 'invalid-response'] } });
-      const options = id === 'web-access' ? { command: process.execPath, args: [path.join(directory, 'node_modules/pi-web-access/dist/mcp-cli.js')], cwd: session, env: { ...env, PI_CODING_AGENT_DIR: session } } :
-        { command: path.join(directory, '.venv/bin/python'), args: [path.join(directory, 'server.py')], cwd: session,
-          env: { ...env, AGENTGO_BROWSER_DATA: session, AGENTGO_BROWSER_EXECUTABLE: path.join(directory, 'browser', version.entry.platforms[process.platform + '-' + process.arch].chrome.executable), AGENTGO_BROWSER_NO_SANDBOX: state.noSandbox ? '1' : '0' } };
       const client = new McpClient({ name: 'AgentGo curated plugins', version: '1', requestTimeoutMs: 90000 });
-      await client.connect(new StdioTransport({ ...options, inheritEnv: false, maxMessageBytes: 2 * 1024 * 1024, maxStderrBytes: 4000 }));
-      if (id === 'browser-use') {
-        const close = client.close.bind(client); let closing;
-        client.close = () => closing ??= (async () => {
-          // Flush Chrome's persistent profile before the stdio transport signals its process group.
-          try { await client.callTool('browser_close_all', {}, { timeoutMs: 20000 }); }
-          finally { await close(); }
-        })();
-      }
+      await client.connect(new StdioTransport({ command:process.execPath, args:[path.join(directory,'node_modules/pi-web-access/dist/mcp-cli.js')],
+        cwd:session, env:{...env,PI_CODING_AGENT_DIR:session}, inheritEnv:false,maxMessageBytes:2*1024*1024,maxStderrBytes:4000 }));
       return client;
     })().catch(error => { if (this.backends.get(key) === value) this.backends.delete(key); throw error; });
     return value;
@@ -277,8 +274,7 @@ export class CuratedPluginService {
     try {
       backend = await this.backend(id, sessionId, directoryKey); backend.busy++; const client = await backend.ready;
       const tools = await client.listTools({ timeoutMs: 20000 }); backend.usedAt = Date.now();
-      // These start a second model or arbitrary shell; AgentGo supplies its own model.
-      return tools.filter(tool => !['retry_with_browser_use_agent', 'browser_extract_content', 'browser_run_python', 'browser_run_code'].includes(tool.name));
+      return tools;
     } finally { if (backend) { backend.busy--; backend.usedAt = Date.now(); } this.requestActive(id, sessionId, -1); }
   }
   async call(id, sessionId, name, args, directoryKey) {

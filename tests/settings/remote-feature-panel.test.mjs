@@ -39,10 +39,10 @@ test('browser engine wait exposes the owning conversations and opens the selecte
   const h = fixture(), opened = [];
   h.page.targetId = 'selected-host'; h.page.tasks = [{ id: 'phone-task', title: '手机上的浏览器任务' }];
   const blocker = { sessionId: 'phone-task', title: 'phone-task' };
-  h.page.states = [{ id: 'browser-use', state: 'waiting', message: '等待浏览器任务结束', blockingSessions: [blocker] }];
+  h.page.states = [{ id: 'agent-browser', state: 'waiting', message: '等待浏览器任务结束', blockingSessions: [blocker] }];
   h.page.onOpenTask = (...args) => opened.push(args);
-  assert.equal(h.page.label('browser-use'), zh('settings_waiting_for_tasks_414'));
-  assert.equal(h.page.state('browser-use').message, zh('remote_waiting_for_browser_tasks_to_finish_272'));
+  assert.equal(h.page.label('agent-browser'), zh('settings_waiting_for_tasks_414'));
+  assert.equal(h.page.state('agent-browser').message, zh('remote_waiting_for_browser_tasks_to_finish_272'));
   assert.equal(h.page.blockerTitle(blocker), '手机上的浏览器任务');
   assert.equal(h.page.blockers('web-access').length, 0);
   h.page.openBlocker('phone-task'); assert.deepEqual(opened, [['selected-host', 'phone-task']]);
@@ -70,11 +70,11 @@ test('turning on an uninstalled feature installs it; root browsers need the sand
   h.runtime.save = async (...args) => { h.calls.push(['save', ...args]); };
   await h.page.toggle('web-access', false); assert.equal(h.calls.length, 0);
   await h.page.toggle('web-access', true); assert.deepEqual(h.calls[0], ['web-access', 'new', '1']);
-  const browser = fixture('browser-use'); browser.page.targetId = 'new'; await browser.page.refresh();
+  const browser = fixture('agent-browser'); browser.page.targetId = 'new'; await browser.page.refresh();
   browser.page.states = browser.page.states.map(state => ({ ...state, rootUser: true, noSandbox: false }));
-  assert.equal(browser.page.canToggle('browser-use'), false);
+  assert.equal(browser.page.canToggle('agent-browser'), false);
   browser.page.states = browser.page.states.map(state => ({ ...state, noSandbox: true }));
-  assert.equal(browser.page.canToggle('browser-use'), true); browser.page.aboutToDisappear();
+  assert.equal(browser.page.canToggle('agent-browser'), true); browser.page.aboutToDisappear();
   h.page.states = h.page.states.map(state => state.id === 'web-access' ? { ...state, installed: true, enabled: true } : state);
   await h.page.toggle('web-access', false); assert.equal(h.calls.at(-1)[0], 'save'); assert.equal(h.calls.at(-1)[3].enabled, false);
   h.page.aboutToDisappear();
@@ -84,10 +84,10 @@ test('curated page submits installation and sandbox settings through the shared 
   const h = fixture(); h.page.targetId = 'new'; await h.page.refresh();
   await h.page.install('web-access'); await new Promise(setImmediate); assert.deepEqual(h.calls[0], ['web-access', 'new', '1']);
   h.page.aboutToDisappear();
-  const browser = fixture('browser-use'); browser.page.targetId = 'new'; await browser.page.refresh();
+  const browser = fixture('agent-browser'); browser.page.targetId = 'new'; await browser.page.refresh();
   browser.runtime.save = async (...args) => { browser.calls.push(args); };
-  await browser.page.configure('browser-use', false, true);
-  assert.equal(browser.calls[0][0], 'browser-use'); assert.equal(browser.calls[0][1], 'new');
+  await browser.page.configure('agent-browser', false, true);
+  assert.equal(browser.calls[0][0], 'agent-browser'); assert.equal(browser.calls[0][1], 'new');
   assert.equal(browser.calls[0][2].enabled, false); assert.equal(browser.calls[0][2].noSandbox, true); assert.equal(browser.calls[0][3], '1');
   browser.page.aboutToDisappear();
 });
@@ -109,7 +109,7 @@ test('plugin mutations report busy immediately and clear it after failures',asyn
  h.page.onBusyChanged=value=>busy=value;
  h.runtime.install=async()=>{await new Promise(resolve=>release=resolve);throw Error('installation failed');};
  const install=h.page.install('web-access');assert.equal(busy,true);release();await install;
- assert.equal(busy,false);assert.equal(h.page.working,'');assert.equal(h.page.errorMessage('web-access'),'installation failed');assert.equal(h.page.errorMessage('browser-use'),'');h.page.aboutToDisappear();
+ assert.equal(busy,false);assert.equal(h.page.working,'');assert.equal(h.page.errorMessage('web-access'),'installation failed');assert.equal(h.page.errorMessage('agent-browser'),'');h.page.aboutToDisappear();
 });
 
 
@@ -125,23 +125,23 @@ test('failed reads retry status without installing anything',async()=>{
 });
 
 test('shared runtime read failures never show stale enabled states, and root restrictions do not block read retries',async()=>{
- const h=fixture('browser-use');h.page.targetId='new';const status=h.runtime.status;let fail=false;
+ const h=fixture('agent-browser');h.page.targetId='new';const status=h.runtime.status;let fail=false;
  h.runtime.status=async(id,target)=>{if(fail)throw Error('runtime unavailable');return{...await status(id,target),installed:true,enabled:true,rootUser:true,noSandbox:false};};
  await h.page.refresh();fail=true;await h.page.refresh();
- assert.equal(h.page.label('browser-use'),zh('settings_could_not_read_232'));assert.equal(h.page.errorMessage('browser-use'),'runtime unavailable');assert.equal(h.page.canRunAction('browser-use'),true);
- fail=false;await h.page.runAction('browser-use');
- assert.equal(h.calls.length,0);assert.equal(h.page.readFailures.length,0);assert.equal(h.page.label('browser-use'),'');assert.equal(h.page.switchOn('browser-use'),true);h.page.aboutToDisappear();
+ assert.equal(h.page.label('agent-browser'),zh('settings_could_not_read_232'));assert.equal(h.page.errorMessage('agent-browser'),'runtime unavailable');assert.equal(h.page.canRunAction('agent-browser'),true);
+ fail=false;await h.page.runAction('agent-browser');
+ assert.equal(h.calls.length,0);assert.equal(h.page.readFailures.length,0);assert.equal(h.page.label('agent-browser'),'');assert.equal(h.page.switchOn('agent-browser'),true);h.page.aboutToDisappear();
 });
 
 test('retrying a failed configuration retains its intent and never routes through installation',async()=>{
- const h=fixture('browser-use');h.page.targetId='new';await h.page.refresh();let fail=true;const saves=[];
+ const h=fixture('agent-browser');h.page.targetId='new';await h.page.refresh();let fail=true;const saves=[];
  h.runtime.save=async(...args)=>{saves.push(args);if(fail)throw Error('save failed');};
- await h.page.configure('browser-use',false,true);
- assert.equal(h.page.label('browser-use'),zh('settings_action_failed_411'));
- fail=false;await h.page.runAction('browser-use');
- assert.equal(saves.length,2);assert.equal(saves[1][0],'browser-use');assert.equal(saves[1][1],'new');
+ await h.page.configure('agent-browser',false,true);
+ assert.equal(h.page.label('agent-browser'),zh('settings_action_failed_411'));
+ fail=false;await h.page.runAction('agent-browser');
+ assert.equal(saves.length,2);assert.equal(saves[1][0],'agent-browser');assert.equal(saves[1][1],'new');
  assert.equal(saves[1][2].enabled,false);assert.equal(saves[1][2].noSandbox,true);
- assert.equal(h.calls.length,0);assert.equal(h.page.errorMessage('browser-use'),'');h.page.aboutToDisappear();
+ assert.equal(h.calls.length,0);assert.equal(h.page.errorMessage('agent-browser'),'');h.page.aboutToDisappear();
 });
 
 test('late read failures cannot replace a newer service event or leak into another device',async()=>{

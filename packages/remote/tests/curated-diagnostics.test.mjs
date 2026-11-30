@@ -4,12 +4,12 @@ import { curatedErrorCode, curatedErrorMessage, curatedFailure } from '../src/cu
 
 test('curated failures classify known technical causes without retaining messages or command output', () => {
   const cases = [
-    [{ code: 'ECONNRESET', message: 'private host' }, 'download-tools', 'PLUGIN_NETWORK_FAILED'],
+    [{ code: 'ECONNRESET', message: 'private host' }, 'download-browser', 'PLUGIN_NETWORK_FAILED'],
     [{ cause: { code: 'ENOTFOUND' } }, 'prepare', 'PLUGIN_NETWORK_FAILED'],
     [{ name: 'TimeoutError' }, 'prepare', 'PLUGIN_NETWORK_FAILED'],
     [{ code: 'ENOSPC' }, 'files', 'PLUGIN_STORAGE_FULL'],
     [{ code: 'EPERM' }, 'files', 'PLUGIN_PERMISSION_FAILED'],
-    [{ code: 'ENOENT' }, 'extract-tools', 'PLUGIN_COMMAND_MISSING'],
+    [{ code: 'ENOENT' }, 'extract-browser', 'PLUGIN_COMMAND_MISSING'],
     [{ code: 'ENOENT' }, 'files', 'PLUGIN_RESOURCE_MISSING'],
     [Error('PLUGIN_INTEGRITY_FAILED'), 'download-browser', 'PLUGIN_INTEGRITY_FAILED'],
     [Object.assign(Error('DEPENDENCY_INSTALL_FAILED'), { diagnostic: 'token secret /private/path' }), 'dependencies', 'DEPENDENCY_INSTALL_FAILED'],

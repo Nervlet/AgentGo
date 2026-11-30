@@ -131,7 +131,7 @@ test('different release bridges coexist until explicit idle maintenance, which p
  await fs.copyFile(fileURLToPath(new URL('../../packages/remote/package.json',import.meta.url)),path.join(root,'old-release','packages','remote','package.json'));
   // Keep packages/remote and root plugins aligned with the distributed runtime layout.
   await fs.cp(fileURLToPath(new URL('../../plugins',import.meta.url)),path.join(root,'old-release','plugins'),{recursive:true,
-    filter: value => !value.split(path.sep).some(part => ['.venv','__pycache__'].includes(part)) && !/\/packages\/(web-access|browser-use)\/node_modules(?:\/|$)/.test(value)});
+    filter: value => !value.split(path.sep).some(part => ['.venv','__pycache__'].includes(part)) && !/\/packages\/(web-access|agent-browser)\/node_modules(?:\/|$)/.test(value)});
  const daemonFile=path.join(oldSrc,'daemon.mjs');const daemonSource=await fs.readFile(daemonFile,'utf8');
  assert.ok(daemonSource.includes("export const VERSION = '"+VERSION+"';"));
  await fs.writeFile(daemonFile,daemonSource.replace("export const VERSION = '"+VERSION+"';","export const VERSION = '0.1.1';"));
@@ -182,7 +182,7 @@ test('automatic App handover waits for a real command, upgrades an unknown legac
   await fs.copyFile(fileURLToPath(new URL('../../packages/remote/package.json',import.meta.url)),path.join(remote,'package.json'));
   await fs.symlink(fileURLToPath(new URL('../../packages/remote/node_modules',import.meta.url)),path.join(remote,'node_modules'),'dir');
   await fs.cp(fileURLToPath(new URL('../../plugins',import.meta.url)),path.join(directory,'plugins'),{recursive:true,
-   filter:value=>!value.split(path.sep).some(part=>['.venv','__pycache__'].includes(part))&&!/\/packages\/(web-access|browser-use)\/node_modules(?:\/|$)/.test(value)});
+   filter:value=>!value.split(path.sep).some(part=>['.venv','__pycache__'].includes(part))&&!/\/packages\/(web-access|agent-browser)\/node_modules(?:\/|$)/.test(value)});
   await fs.writeFile(path.join(directory,'.ready'),digest.repeat(64));
   const cliPath=path.join(remote,'src/cli.mjs');
   if(name==='old-release') {

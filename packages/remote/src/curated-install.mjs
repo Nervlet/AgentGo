@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { McpClient, StdioTransport } from '@earendil-works/pi-mcp';
 import { PLUGIN_ROOT, approvedUrl, digest, releaseKey, releaseDigest } from './curated-catalog.mjs';
 import { workerEnvironment } from './environment.mjs';
+import { agentBrowserExecutable, openAgentBrowser } from './agent-browser.mjs';
 
 const require = createRequire(import.meta.url);
 export async function atomicJson(file, value) {
@@ -44,8 +45,12 @@ export async function download(url, destination, expected, fetchImpl, limit = 40
   if (hash.digest('hex') !== expected) throw Error('PLUGIN_INTEGRITY_FAILED');
 }
 function validateNpmLock(pkg, lock, entry) {
-  if (pkg.dependencies?.['pi-web-access'] !== entry.upstreamVersion || lock.lockfileVersion !== 3 ||
-      lock.packages?.['node_modules/pi-web-access']?.version !== entry.upstreamVersion) throw Error('PLUGIN_LOCK_INVALID');
+  const dependency = entry.id === 'web-access' ? 'pi-web-access' : 'agent-browser';
+  if (pkg.dependencies?.[dependency] !== entry.upstreamVersion || lock.lockfileVersion !== 3 ||
+      lock.packages?.['node_modules/' + dependency]?.version !== entry.upstreamVersion) throw Error('PLUGIN_LOCK_INVALID');
+  if (entry.id === 'agent-browser') for (const suffix of ['darwin-arm64','linux-x64-gnu','linux-arm64-gnu']) {
+    if (lock.packages?.['node_modules/@agent-browser/cli-' + suffix]?.version !== entry.upstreamVersion) throw Error('PLUGIN_LOCK_INVALID');
+  }
   for (const [name, item] of Object.entries(lock.packages)) {
     if (!name) continue;
     if (!name.startsWith('node_modules/') || name.split('/').includes('..') || item.link ||
@@ -71,13 +76,13 @@ export async function installRelease(entry, directory, { fetchImpl = fetch, envi
       if (bytes.length !== file.size || digest(bytes) !== file.sha256) throw Error('PLUGIN_INTEGRITY_FAILED');
     }
     progress('installing'); diagnosticStage('dependencies');
+    const pkg = JSON.parse(await fs.readFile(path.join(stage, 'package.json'), 'utf8'));
+    const lock = JSON.parse(await fs.readFile(path.join(stage, 'package-lock.json'), 'utf8'));
+    validateNpmLock(pkg, lock, entry);
+    const npm = path.join(path.dirname(require.resolve('npm/package.json')), 'bin/npm-cli.js');
+    await command(process.execPath, [npm, 'ci', '--omit=dev', '--ignore-scripts', '--legacy-peer-deps', '--no-audit', '--no-fund'],
+      { cwd: stage, signal, env: { ...environment, ...(environment.HTTPS_PROXY ? { npm_config_https_proxy: environment.HTTPS_PROXY } : {}) } });
     if (entry.id === 'web-access') {
-      const pkg = JSON.parse(await fs.readFile(path.join(stage, 'package.json'), 'utf8'));
-      const lock = JSON.parse(await fs.readFile(path.join(stage, 'package-lock.json'), 'utf8'));
-      validateNpmLock(pkg, lock, entry);
-      const npm = path.join(path.dirname(require.resolve('npm/package.json')), 'bin/npm-cli.js');
-      await command(process.execPath, [npm, 'ci', '--omit=dev', '--ignore-scripts', '--legacy-peer-deps', '--no-audit', '--no-fund'],
-        { cwd: stage, signal, env: { ...environment, ...(environment.HTTPS_PROXY ? { npm_config_https_proxy: environment.HTTPS_PROXY } : {}) } });
       progress('verifying'); diagnosticStage('verify');
       const client = new McpClient({ name: 'AgentGo plugin check', version: '1', requestTimeoutMs: 20000 });
       try {
@@ -86,24 +91,19 @@ export async function installRelease(entry, directory, { fetchImpl = fetch, envi
         if (!(await client.listTools()).some(tool => tool.name === 'web_search')) throw Error('PLUGIN_TOOLS_MISSING');
       } finally { await client.close(); }
     } else {
-      const target = entry.platforms[platform]; diagnosticStage('download-tools');
-      await download(approvedUrl(target.uv.url, 'uv'), path.join(stage, 'uv.tar.gz'), target.uv.sha256, fetchImpl, 40 * 1024 * 1024, signal);
-      diagnosticStage('extract-tools'); await fs.mkdir(path.join(stage, 'bin'));
-      await command('tar', ['-xzf', path.join(stage, 'uv.tar.gz'), '--strip-components=1', '-C', path.join(stage, 'bin')], { signal });
-      const uv = path.join(stage, 'bin/uv'); diagnosticStage('dependencies');
-      await command(uv, ['sync', '--frozen', '--only-group', 'browser', '--python', '3.12', '--managed-python', '--no-build'],
-        { cwd: stage, signal, env: { ...environment, UV_PYTHON_INSTALL_DIR: path.join(directory, 'python'), UV_CACHE_DIR: path.join(directory, 'cache'), UV_NO_PROGRESS: '1' } });
+      const target = entry.platforms[platform];
+      const version = await command(agentBrowserExecutable(stage,platform), ['--version'], {cwd:stage,signal});
+      if (version.trim() !== 'agent-browser ' + entry.upstreamVersion) throw Error('PLUGIN_LOCK_INVALID');
       diagnosticStage('download-browser');
       await download(approvedUrl(target.chrome.url, 'chrome'), path.join(stage, 'chrome.zip'), target.chrome.sha256, fetchImpl, 400 * 1024 * 1024, signal);
       diagnosticStage('extract-browser'); await fs.mkdir(path.join(stage, 'browser'));
       await command('unzip', ['-q', path.join(stage, 'chrome.zip'), '-d', path.join(stage, 'browser')], { signal });
-      await fs.rm(path.join(stage, 'chrome.zip')); await fs.rm(path.join(stage, 'uv.tar.gz'));
-      // Venv scripts contain their creation path. Use Python directly after publication.
+      await fs.rm(path.join(stage, 'chrome.zip'));
       progress('verifying'); diagnosticStage('verify');
       const checkData = path.join(stage, 'check-profile');
-      await command(path.join(stage, '.venv/bin/python'), [path.join(stage, 'server.py'), '--check'], { cwd: stage, timeout: 90000, signal,
-        env: { ...environment, AGENTGO_BROWSER_DATA: checkData, AGENTGO_BROWSER_EXECUTABLE: path.join(stage, 'browser', target.chrome.executable), AGENTGO_BROWSER_NO_SANDBOX: noSandbox ? '1' : '0' } });
-      await fs.rm(checkData, { recursive: true, force: true });
+      const browser = await openAgentBrowser({directory:stage,data:checkData,chrome:path.join(stage,'browser',target.chrome.executable),environment,noSandbox});
+      try { await browser.callTool('browser_list_tabs',{}); }
+      finally { await browser.close().catch(()=>{}); await fs.rm(checkData,{recursive:true,force:true}); }
     }
     signal?.throwIfAborted(); await fs.writeFile(path.join(stage, '.ready'), releaseDigest(entry), { mode: 0o600 });
     await fs.rename(stage, release);

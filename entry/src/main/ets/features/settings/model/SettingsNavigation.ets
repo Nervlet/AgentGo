@@ -1,10 +1,10 @@
 import { localized } from '../../../shared/i18n/Localization';
 import { windowSupportsSplit } from '../../../shared/model/WindowLayout';
-export type SettingsPageRoute = 'identity' | 'general' | 'cloud-sync' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'web-access' | 'browser-use' | 'network' | 'appearance' | 'terminal' | 'about';
-export type SettingsCategory = 'identity' | 'general' | 'cloud-sync' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'web-access' | 'browser-use' | 'network' | 'appearance' | 'terminal' | 'about';
+export type SettingsPageRoute = 'identity' | 'general' | 'cloud-sync' | 'overview' | 'connections' | 'host' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'web-access' | 'agent-browser' | 'network' | 'appearance' | 'terminal' | 'about';
+export type SettingsCategory = 'identity' | 'general' | 'cloud-sync' | 'connections' | 'credentials' | 'accounts' | 'agents' | 'mcp' | 'web-access' | 'agent-browser' | 'network' | 'appearance' | 'terminal' | 'about';
 
 /** Built-in Agent features that share one settings page. */
-export function isFeaturePage(page: string): boolean { return page === 'web-access' || page === 'browser-use'; }
+export function isFeaturePage(page: string): boolean { return page === 'web-access' || page === 'agent-browser'; }
 
 export function settingsUseSplit(width: number): boolean {
   return windowSupportsSplit(width);
@@ -16,7 +16,7 @@ export function settingsSidebarWidth(width: number): number {
 
 export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
   const page = pages[pages.length - 1];
-  if (page === 'identity' || page === 'general' || page === 'cloud-sync' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'web-access' || page === 'browser-use' || page === 'network' || page === 'credentials' || page === 'appearance' || page === 'terminal' || page === 'about') return page;
+  if (page === 'identity' || page === 'general' || page === 'cloud-sync' || page === 'accounts' || page === 'agents' || page === 'mcp' || page === 'web-access' || page === 'agent-browser' || page === 'network' || page === 'credentials' || page === 'appearance' || page === 'terminal' || page === 'about') return page;
   return 'connections';
 }
 
@@ -66,7 +66,7 @@ export function settingsGroups(): SettingsNavigationGroup[] { return [
     { category: 'agents', icon: 'file', title: localized($r('app.string.settings_agent_instructions')) },
     { category: 'mcp', icon: 'plug', title: localized($r('app.string.settings_mcp_services_55')) },
     { category: 'web-access', icon: 'search', title: localized($r('app.string.settings_web_access')) },
-    { category: 'browser-use', icon: 'browser', title: localized($r('app.string.settings_browser_use')) }
+    { category: 'agent-browser', icon: 'browser', title: localized($r('app.string.settings_agent_browser')) }
   ] },
   { title: localized($r('app.string.settings_application_group')), items: [
     { category: 'identity', icon: 'key', title: localized($r('app.string.identity_title')) },

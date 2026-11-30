@@ -1,8 +1,0 @@
-[dependency-groups]
-browser = ["browser-use[cli]==0.13.10"]
-
-[tool.uv.dependency-groups]
-browser = { requires-python = ">=3.12,<3.13" }
-
-[tool.uv]
-environments = ["python_version == '3.12'"]

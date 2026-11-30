@@ -100,7 +100,7 @@ test('changing authentication clears incompatible credentials while keeping an u
 
 
 test('built-in features and network acceleration are top-level categories that keep their route across fold changes',()=>{
- for(const category of ['cloud-sync','web-access','browser-use','network','appearance','terminal']){
+ for(const category of ['cloud-sync','web-access','agent-browser','network','appearance','terminal']){
   const pages=nav.selectSettingsCategory(['overview','connections'],category);
   assert.deepEqual(plain(pages),['overview',category]);assert.equal(nav.settingsCategory(pages),category);assert.equal(nav.settingsRootDetail(pages),true);
   for(const width of [390,940,390]){
@@ -110,7 +110,7 @@ test('built-in features and network acceleration are top-level categories that k
   assert.deepEqual(plain(nav.backSettingsPage(pages,390)),['overview']);assert.deepEqual(plain(nav.backSettingsPage(pages,940)),[]);
  }
  assert.deepEqual(plain(nav.settingsGroups().map(group=>group.items.map(item=>item.category))),
-  [['connections','credentials','network'],['accounts','agents','mcp','web-access','browser-use'],['identity','general','cloud-sync','appearance','terminal']]);
+  [['connections','credentials','network'],['accounts','agents','mcp','web-access','agent-browser'],['identity','general','cloud-sync','appearance','terminal']]);
 });
 
 

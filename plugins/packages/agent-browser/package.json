@@ -1,0 +1,7 @@
+{
+  "name": "@agentgo/plugin-agent-browser",
+  "private": true,
+  "dependencies": {
+    "agent-browser": "0.45.0"
+  }
+}

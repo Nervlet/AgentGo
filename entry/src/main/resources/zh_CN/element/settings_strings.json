@@ -2617,7 +2617,7 @@
       "value": "网页访问"
     },
     {
-      "name": "settings_browser_use",
+      "name": "settings_agent_browser",
       "value": "浏览器操作"
     },
     {
@@ -2625,8 +2625,8 @@
       "value": "基于开源项目 pi-web-access。"
     },
     {
-      "name": "settings_browser_use_attribution",
-      "value": "基于开源项目 browser-use，按会话保留登录状态。"
+      "name": "settings_agent_browser_attribution",
+      "value": "基于开源项目 agent-browser，按会话保留浏览器数据。"
     },
     {
       "name": "settings_view_feature_blocker",

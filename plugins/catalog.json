@@ -6,6 +6,7 @@
       "id": "web-access",
       "name": "Web Access",
       "upstream": "https://github.com/nicobailon/pi-web-access",
+      "upstreamVersion": "0.36.0",
       "files": {
         "package.json": {
           "sha256": "cf95a33ba66a41d02cd434420deeadca6dce1703a789520766b53bfa6a4cc6e2",
@@ -15,65 +16,45 @@
           "sha256": "ed3b46cc676fb890ad1c8908785c7cf7d44765315799bca92c12adbfe52a62ba",
           "size": 106028
         }
-      },
-      "upstreamVersion": "0.36.0"
+      }
     },
     {
-      "id": "browser-use",
-      "name": "Browser Use",
-      "upstream": "https://github.com/browser-use/browser-use",
+      "id": "agent-browser",
+      "name": "Browser",
+      "upstream": "https://github.com/vercel-labs/agent-browser",
+      "upstreamVersion": "0.45.0",
       "files": {
-        "pyproject.toml": {
-          "sha256": "80df2e3e532fd118c1e345daad34f31c308ffb609dc2a9057aa49f4dcce8b3e5",
-          "size": 191
+        "package.json": {
+          "sha256": "ed5b3e106e5200f4a426202d3a2c204d8d298fb12545c5e2c35d7ab46c4bd927",
+          "size": 120
         },
-        "uv.lock": {
-          "sha256": "704f0c67b58c3044c1b64658df28120f24af244da030ab9c865fc6e2f2755359",
-          "size": 780480
-        },
-        "server.py": {
-          "sha256": "a7d5ae238328ff33f0bccc753f7407a4492909922ed2d9c50686bbc963f14b96",
-          "size": 5312
+        "package-lock.json": {
+          "sha256": "ba1280ce7a1fbf1067c9201257f34f7e3bd2cfda0182299a6f39b61f25f489a1",
+          "size": 4473
         }
       },
-      "upstreamVersion": "0.13.10",
       "platforms": {
         "darwin-arm64": {
-          "uv": {
-            "version": "0.12.23",
-            "url": "https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-apple-darwin.tar.gz",
-            "sha256": "50487ae565ccd96e499056b4674d438f4c53170202617b4c759defe0c6a1b544"
-          },
           "chrome": {
-            "version": "154.0.8037.92",
-            "url": "https://storage.googleapis.com/chrome-for-testing-public/154.0.8037.92/mac-arm64/chrome-mac-arm64.zip",
-            "sha256": "b62e904b6571c5ff5108ed7812cf93ac6d1c4027f10ae47ac34d8e229ed88001",
+            "version": "158.0.8127.88",
+            "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/mac-arm64/chrome-mac-arm64.zip",
+            "sha256": "6caf16b007aafaf6d4a4db252262be8ebbf0d91a2af005257e388996dbe463d6",
             "executable": "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
           }
         },
         "linux-x64": {
-          "uv": {
-            "version": "0.12.23",
-            "url": "https://github.com/astral-sh/uv/releases/download/0.12.23/uv-x86_64-unknown-linux-gnu.tar.gz",
-            "sha256": "9167d72b3319674b6303c4cbe071854bba13ebdf3d76b1a7cbdc175471fb66d6"
-          },
           "chrome": {
-            "version": "154.0.8037.92",
-            "url": "https://storage.googleapis.com/chrome-for-testing-public/154.0.8037.92/linux64/chrome-linux64.zip",
-            "sha256": "ff43322f335e436b2f4dcdfeeec5db032299e335a7e8c1c618b326e100ce8732",
+            "version": "158.0.8127.88",
+            "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/linux64/chrome-linux64.zip",
+            "sha256": "59e3b43f8b3aaa292238fbdcfb36a93127debd53e212510dcdc2cc8812b4b57e",
             "executable": "chrome-linux64/chrome"
           }
         },
         "linux-arm64": {
-          "uv": {
-            "version": "0.12.23",
-            "url": "https://github.com/astral-sh/uv/releases/download/0.12.23/uv-aarch64-unknown-linux-gnu.tar.gz",
-            "sha256": "6524bd338177ed50d035d39354e12545e993bbeba2ecbddf0480c5b3a81d313f"
-          },
           "chrome": {
-            "version": "154.0.8037.92",
-            "url": "https://storage.googleapis.com/chrome-for-testing-public/154.0.8037.92/linux-arm64/chrome-linux-arm64.zip",
-            "sha256": "c0af361aab66b24c72e36a4326dce4d7edf4bc23f9aede8af988c2cb6ea3fec0",
+            "version": "158.0.8127.88",
+            "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.88/linux-arm64/chrome-linux-arm64.zip",
+            "sha256": "91669b5de79af808d498037dd974e4b09461776a1b5240b3bb656abd17e5d3ab",
             "executable": "chrome-linux-arm64/chrome"
           }
         }

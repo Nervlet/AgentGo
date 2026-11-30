@@ -23,11 +23,15 @@ test('bundled plugin manifest is reproducible and fixes every source file withou
   const lock = JSON.parse(await fs.readFile(new URL('../../plugins/packages/web-access/package-lock.json', import.meta.url)));
   assert.ok(!Object.hasOwn(pkg, 'version')); assert.ok(!Object.hasOwn(lock, 'version')); assert.ok(!Object.hasOwn(lock.packages[''], 'version'));
   assert.equal(lock.packages['node_modules/pi-web-access'].version, pkg.dependencies['pi-web-access']);
-  const pythonProject = await fs.readFile(new URL('../../plugins/packages/browser-use/pyproject.toml', import.meta.url), 'utf8');
-  assert.match(pythonProject, /\[dependency-groups\]/); assert.doesNotMatch(pythonProject, /^version\s*=/m);
-  const pythonLock = await fs.readFile(new URL('../../plugins/packages/browser-use/uv.lock', import.meta.url), 'utf8');
-  assert.doesNotMatch(pythonLock, /name = "agentgo-browser-use"/);
-  assert.match(pythonLock, /name = "browser-use"\nversion = "0\.13\.10"/);
+  const browser = catalog.plugins.find(entry => entry.id === 'agent-browser');
+  assert.equal(browser.upstreamVersion, '0.45.0');
+  assert.deepEqual(Object.keys(browser.files).sort(), ['package-lock.json','package.json']);
+  const nativeLock = JSON.parse(await fs.readFile(new URL('../../plugins/packages/agent-browser/package-lock.json', import.meta.url)));
+  for (const suffix of ['darwin-arm64','linux-x64-gnu','linux-arm64-gnu']) {
+    const binary = nativeLock.packages['node_modules/@agent-browser/cli-' + suffix];
+    assert.equal(binary.version,browser.upstreamVersion);
+    assert.match(binary.integrity,/^sha512-/);
+  }
 });
 
 test('bundled manifest rejects independent source URLs and unsupported adapter formats', async () => {

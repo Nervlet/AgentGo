@@ -51,16 +51,13 @@ The phone runtime embeds Mihomo outbound adapters in `libagentgo_mihomo.so`; the
 
 The optional Web Access MCP CLI is `pi-web-access` 0.36.0, MIT, copyright (c) 2025
 Nico Bailon; [upstream](https://github.com/nicobailon/pi-web-access).
-The optional Browser Use MCP server is `browser-use` 0.13.10, MIT, copyright (c)
-2024 Gregor Zunic; [upstream](https://github.com/browser-use/browser-use).
-Full notices are retained in `plugins/licenses/` and curated publication assets.
-The npm and Python dependency versions and hashes are recorded in their package
-lock and `uv.lock`; downloaded packages preserve their upstream license files.
-These optional engines execute on the selected SSH host, outside the HAP.
+The optional Browser tool runs [Vercel agent-browser](https://github.com/vercel-labs/agent-browser)
+0.45.0 (Apache-2.0) from platform-specific native npm packages.
+Full notices are retained in `plugins/licenses/` and the npm locks fix dependency
+versions and integrity. The engines are installed on the selected SSH host,
+outside the HAP.
 
-Browser installation downloads official uv 0.12.23 (MIT or Apache-2.0), managed
-Python 3.12, and Google Chrome for Testing 154.0.8037.92 from pinned official
-locations. `plugins/browser-assets.json` records archive hashes and platform
-paths. These archives are fetched separately on demand and retain their upstream
-notices. AgentGo's thin launcher sets profile/process options without changing the
-upstream browser automation implementation.
+Browser installation separately fetches Google Chrome for Testing 158.0.8127.88
+from approved official URLs. `plugins/browser-assets.json` records archive hashes
+and platform paths. These archives retain their upstream notices. AgentGo
+wraps the CLI with isolated profiles and a bounded set of tools.

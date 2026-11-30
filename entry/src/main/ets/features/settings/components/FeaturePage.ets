@@ -9,7 +9,7 @@ import { FormAction } from '../../../shared/components/FormAction';
 import { SettingsDevicePicker } from './SettingsDevicePicker';
 import { RemoteFeaturePanel } from './RemoteFeaturePanel';
 
-/** Built-in Web Access and Browser Use features run on the selected SSH device. */
+/** Built-in Web Access and Browser features run on the selected SSH device. */
 @Component
 export struct FeaturePage {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
@@ -18,7 +18,7 @@ export struct FeaturePage {
     return localized(resource, ...args);
   }
 
-  /** web-access or browser-use. */
+  /** web-access or agent-browser. */
   @Prop feature: string = 'web-access';
   @Prop @Watch('hostsChanged') hosts: HostProfile[] = [];
   @Prop tasks: TaskSession[] = [];
@@ -56,7 +56,7 @@ export struct FeaturePage {
   }
   private title(): string {
     if (this.feature === 'web-access') return this.localized($r('app.string.settings_web_access'));
-    return this.localized($r('app.string.settings_browser_use'));
+    return this.localized($r('app.string.settings_agent_browser'));
   }
 
   @Builder private curatedPanel(feature: string) {
@@ -79,7 +79,7 @@ export struct FeaturePage {
             this.curatedPanel('web-access')
           } else if (this.targetId) {
             // A separate branch gives each feature its own panel instead of reusing the previous feature's rows.
-            this.curatedPanel('browser-use')
+            this.curatedPanel('agent-browser')
           } else {
             Column({ space: ComponentMetrics.spaceMd }) {
               Text(this.localized($r('app.string.settings_feature_requires_ssh_connection'))).id('feature-requires-ssh')

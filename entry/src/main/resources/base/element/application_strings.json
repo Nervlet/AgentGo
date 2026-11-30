@@ -817,8 +817,8 @@
       "value": "Installation submitted. Check its status later"
     },
     {
-      "name": "application_curated_plugins_support_enabling_and_disabling_browser_use_also_s",
-      "value": "Web Access and Browser Use support only enabling and disabling. Browser Use also supports browser sandbox settings"
+      "name": "application_curated_plugins_support_enabling_and_disabling_agent_browser_also_s",
+      "value": "Web Access and Browser support only enabling and disabling. Browser also supports browser sandbox settings"
     },
     {
       "name": "application_plugin_enabled",

@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { resolveToolchain } from './harmony-toolchain.mjs';
 
 export const SETTINGS_PAGES = ['general', 'cloud-sync', 'connections', 'credentials', 'accounts', 'agents', 'mcp', 'network',
-  'web-access', 'browser-use', 'appearance', 'terminal'];
+  'web-access', 'agent-browser', 'appearance', 'terminal'];
 const SESSION_ROW = /^(?:recent-|pinned-)?task-session-/;
 const CRASH = /jscrash|cppcrash|appfreeze|JS Crash|uncaught exception/i;
 

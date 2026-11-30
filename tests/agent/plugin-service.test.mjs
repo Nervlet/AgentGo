@@ -15,7 +15,7 @@ function serviceHarness(saved = {}) {
   const { PluginService: service } = loadEts('entry/src/main/ets/core/application/PluginService.ets', {
 
     '../plugins/CuratedPluginRuntime': { CuratedPluginRuntime: { configure() {}, setHosts() {}, subscribe: () => () => {} } },
-    '../plugins/CuratedPluginModels': { isCuratedPlugin: id => ['web-access','browser-use'].includes(id) },
+    '../plugins/CuratedPluginModels': { isCuratedPlugin: id => ['web-access','agent-browser'].includes(id) },
     './SessionNamingPreferences': { SessionNamingPreferences },
     '../network/NetworkProxyRuntime': { NetworkProxyRuntime: runtime.runtime }, '../network/NetworkProxyModels': models
   });

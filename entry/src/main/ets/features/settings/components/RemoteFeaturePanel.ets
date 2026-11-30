@@ -27,7 +27,7 @@ export struct RemoteFeaturePanel {
     return localized(resource, ...args);
   }
 
-  /** web-access or browser-use. */
+  /** web-access or agent-browser. */
   @Prop @Watch('contextChanged') featureId: string = '';
   @Prop @Watch('contextChanged') targetId: string = '';
   @Prop @Watch('contextChanged') visible: boolean = true;
@@ -86,7 +86,7 @@ export struct RemoteFeaturePanel {
     if (this.loading || this.working) return false;
     if (this.readFailure(id)) return true;
     if (this.pending(this.state(id))) return false;
-    return this.actionFailure(id)?.action === 'configure' || !(id === 'browser-use' && this.state(id)?.rootUser && !this.state(id)?.noSandbox);
+    return this.actionFailure(id)?.action === 'configure' || !(id === 'agent-browser' && this.state(id)?.rootUser && !this.state(id)?.noSandbox);
   }
   private async runAction(id: string): Promise<void> {
     if (!this.canRunAction(id)) return;
@@ -184,7 +184,7 @@ export struct RemoteFeaturePanel {
   }
   private canToggle(id: string): boolean {
     const state = this.state(id);
-    return this.canConfigure(id) && !!state && (state.installed || !(id === 'browser-use' && state.rootUser && !state.noSandbox));
+    return this.canConfigure(id) && !!state && (state.installed || !(id === 'agent-browser' && state.rootUser && !state.noSandbox));
   }
   /** The switch also reports value changes made by a status read; only a real change is saved. */
   private async toggle(id: string, value: boolean): Promise<void> {
@@ -193,7 +193,7 @@ export struct RemoteFeaturePanel {
     else if (value) await this.install(id);
   }
   private title(id: string): string {
-    return id === 'web-access' ? this.localized($r('app.string.settings_web_access')) : this.localized($r('app.string.settings_browser_use'));
+    return id === 'web-access' ? this.localized($r('app.string.settings_web_access')) : this.localized($r('app.string.settings_agent_browser'));
   }
   private blockers(id: string): CuratedPluginBlocker[] { return this.state(id)?.blockingSessions ?? []; }
   private blockerTitle(blocker: CuratedPluginBlocker): string {
@@ -216,7 +216,7 @@ export struct RemoteFeaturePanel {
           .backgroundColor(Color.Transparent).accessibilityText(this.localized($r('app.string.settings_view_feature_blocker'), this.title(id), this.blockerTitle(blocker)))
           .onClick((): void => { this.openBlocker(blocker.sessionId); })
       }, (blocker: CuratedPluginBlocker): string => blocker.sessionId)
-      if (id === 'browser-use' && this.state(id)?.rootUser) {
+      if (id === 'agent-browser' && this.state(id)?.rootUser) {
         Row({ space: ComponentMetrics.spaceSm }) {
           Checkbox({ name: 'no-sandbox' }).id('curated-browser-no-sandbox').select(this.state(id)?.noSandbox ?? false)
             .width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).enabled(this.canConfigure(id))
@@ -232,7 +232,7 @@ export struct RemoteFeaturePanel {
     FeatureSwitchRow({ rowId: 'curated-' + id, title: this.localized($r('app.string.settings_enable')),
       accessibleName: this.localized($r('app.string.settings_enable_feature_named'), this.title(id)),
       description: id === 'web-access' ? this.localized($r('app.string.settings_search_the_web_and_extract_article_text_422')) : this.localized($r('app.string.settings_interact_with_web_pages_in_a_remote_browser_423')),
-      details: id === 'web-access' ? this.localized($r('app.string.settings_web_access_attribution')) : this.localized($r('app.string.settings_browser_use_attribution')),
+      details: id === 'web-access' ? this.localized($r('app.string.settings_web_access_attribution')) : this.localized($r('app.string.settings_agent_browser_attribution')),
       status: this.label(id), tone: this.tone(id), progress: this.pending(this.state(id)) ? remoteAuthoredMessage(this.state(id)?.message ?? '') : '',
       switchOn: this.switchOn(id), pending: !this.state(id) && !this.readFailure(id), canToggle: this.canToggle(id), onToggle: (value: boolean): void => { this.toggle(id, value); },
       actionId: 'curated-retry-' + id, actionLabel: this.action(id), canAct: this.canRunAction(id),

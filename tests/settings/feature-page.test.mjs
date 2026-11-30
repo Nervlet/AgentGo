@@ -17,13 +17,13 @@ test('SSH features remember the selected device and fall back to the first host 
  const h=harness();h.page.aboutToAppear();
  assert.deepEqual([...h.page.targetOptions()],['A','B']);assert.equal(h.page.targetId,'ssh-1');assert.equal(h.page.targetIndex(),0);
  h.page.selectTarget(1);assert.equal(h.page.targetId,'ssh-2');assert.equal(h.page.targetIndex(),1);
- const reopened=new h.Page();reopened.feature='browser-use';reopened.hosts=h.page.hosts;reopened.aboutToAppear();assert.equal(reopened.targetId,'ssh-2');
+ const reopened=new h.Page();reopened.feature='agent-browser';reopened.hosts=h.page.hosts;reopened.aboutToAppear();assert.equal(reopened.targetId,'ssh-2');
  reopened.hosts=[{id:'ssh-1',name:'A'}];reopened.hostsChanged();assert.equal(reopened.targetId,'ssh-1');
  reopened.hosts=[];reopened.hostsChanged();assert.equal(reopened.targetId,'');
 });
 
 test('each SSH feature has its own title',()=>{
- for(const [feature,title] of [['web-access','网页访问'],['browser-use','浏览器操作']]){
+ for(const [feature,title] of [['web-access','网页访问'],['agent-browser','浏览器操作']]){
   const h=harness(feature);assert.equal(h.page.title(),title);
  }
 });

@@ -61,7 +61,7 @@ export class PluginService {
       description: localized($r('app.string.application_configure_network_routes_for_model_requests_and_resource_download')), targets }];
     plugins.push({ id: 'session-naming', name: localized($r('app.string.application_automatic_chat_naming')), description: localized($r('app.string.application_enabled_by_default_generates_short_titles_after_the_first_reply_f')),
       targets: [{targetId: 'local', name: localized($r('app.string.application_all_chats_app_wide_setting')), kind: 'app'}] });
-    ['web-access', 'browser-use'].forEach((id: string): void => { plugins.push({ id, name: id === 'web-access' ? 'Web Access' : 'Browser Use',
+    ['web-access', 'agent-browser'].forEach((id: string): void => { plugins.push({ id, name: id === 'web-access' ? 'Web Access' : 'Browser',
       description: id === 'web-access' ? localized($r('app.string.application_curated_third_party_plugin_web_search_text_extraction_and_paginat')) : localized($r('app.string.application_curated_third_party_plugin_local_headless_browser_with_login_stat')),
       targets: targets.filter((target: PluginTarget): boolean => target.kind === 'ssh') }); });
     return Promise.resolve(plugins);
@@ -130,8 +130,8 @@ export class PluginService {
       snapshot = await PluginService.get(id, target);
       if ((patch.enabled === undefined && patch.noSandbox === undefined) || patch.mode !== undefined || patch.subscriptionUrl !== undefined ||
         patch.subscriptionContent !== undefined || patch.selectedNode !== undefined || patch.reuseLocalSubscription !== undefined ||
-        (patch.noSandbox !== undefined && id !== 'browser-use'))
-        throw new Error(localized($r('app.string.application_curated_plugins_support_enabling_and_disabling_browser_use_also_s')));
+        (patch.noSandbox !== undefined && id !== 'agent-browser'))
+        throw new Error(localized($r('app.string.application_curated_plugins_support_enabling_and_disabling_agent_browser_also_s')));
       const state = await CuratedPluginRuntime.save(id, target, { enabled: patch.enabled ?? snapshot.curated!.enabled,
         noSandbox: patch.noSandbox }, revision ?? snapshot.revision);
       return { message: state.enabled ? localized($r('app.string.application_plugin_enabled')) : localized($r('app.string.application_plugin_disabled')), snapshot: PluginService.curatedSnapshot(target, state) };

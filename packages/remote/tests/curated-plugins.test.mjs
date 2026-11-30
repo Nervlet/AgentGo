@@ -10,9 +10,9 @@ import { embeddedCatalog, validateCatalog, releaseDigest, releaseKey, digest } f
 
 test('browser catalog requires verified Linux ARM64 dependencies', async () => {
   const catalog = await embeddedCatalog();
-  const browser = catalog.plugins.find(entry => entry.id === 'browser-use');
+  const browser = catalog.plugins.find(entry => entry.id === 'agent-browser');
   const target = browser.platforms['linux-arm64'];
-  assert.match(target.uv.url, /uv-aarch64-unknown-linux-gnu\.tar\.gz$/);
+  assert.deepEqual(Object.keys(target),['chrome']);
   assert.equal(target.chrome.executable, 'chrome-linux-arm64/chrome');
   delete browser.platforms['linux-arm64'];
   assert.throws(() => validateCatalog(catalog), /缺少目标平台/);
@@ -31,7 +31,7 @@ async function fixture(t, options = {}) {
     }, ...options });
   await service.start(); t.after(async () => { await service.close(); await fs.rm(directory, { recursive: true, force: true }); });
   async function install(id = 'web-access', request = 'install-1') {
-    if (id === 'browser-use' && process.getuid?.() === 0 && !service.state(id).noSandbox) await service.configure(id, { enabled: false, noSandbox: true });
+    if (id === 'agent-browser' && process.getuid?.() === 0 && !service.state(id).noSandbox) await service.configure(id, { enabled: false, noSandbox: true });
     await service.install(id, request, String(service.state(id).revision));
     await service.installations.get(id); await service.tick();
   }
@@ -48,7 +48,7 @@ test('first installations enable despite unrelated Agent jobs and phone leases; 
   let reject = false;
   const h = await fixture(t, { isBusy: () => true, installer: async entry => { if (reject) throw Error('PLUGIN_INTEGRITY_FAILED'); return '/versions/' + entry.id; } });
   h.service.lease('unrelated-phone', true);
-  for (const id of ['web-access', 'browser-use']) {
+  for (const id of ['web-access', 'agent-browser']) {
     await h.install(id); const status = await h.service.status(id);
     assert.equal(status.state, 'ready'); assert.equal(status.enabled, true); assert.deepEqual(status.blockingSessions, []);
   }
@@ -61,13 +61,13 @@ test('first installations enable despite unrelated Agent jobs and phone leases; 
 test('structured installation failures preserve stage and UUID across polling/restart and clear after a successful retry', async t => {
   let fail = true;
   const h = await fixture(t, { installer: async (_entry, _directory, { diagnosticStage }) => {
-    diagnosticStage('extract-tools');
+    diagnosticStage('extract-browser');
     if (fail) throw Object.assign(Error('private command path /home/user/secret'), { code: 'ENOENT', diagnostic: 'API key secret' });
     return '/versions/web-access';
   } });
   await h.install(); const first = await h.service.status('web-access');
-  assert.equal(first.failure.stage, 'extract-tools'); assert.equal(first.failure.code, 'PLUGIN_COMMAND_MISSING');
-  assert.match(first.message, /解压运行工具/); assert.equal(JSON.stringify(first.failure).includes('secret'), false);
+  assert.equal(first.failure.stage, 'extract-browser'); assert.equal(first.failure.code, 'PLUGIN_COMMAND_MISSING');
+  assert.match(first.message, /解压浏览器/); assert.equal(JSON.stringify(first.failure).includes('secret'), false);
   assert.equal((await h.service.status('web-access')).failure.id, first.failure.id);
   const saved = JSON.parse(await fs.readFile(h.service.file('web-access'), 'utf8'));
   assert.deepEqual(saved.failure, first.failure); assert.equal(JSON.stringify(saved).includes('/home/user'), false);
@@ -135,50 +135,50 @@ test('remote runs pin versions before MCP discovery; HTTP tools and calls keep t
   await h.service.call('web-access', 'remote-task', 'echo', { text: 'next-run' });
   assert.equal(path.basename(h.calls.at(-1).versionDirectory), h.service.state('web-access').installedKey);
 });
-test('ordinary Browser Use updates retain a running backend and close it before the next run opens its profile', async t => {
+test('ordinary Browser updates retain a running backend and close it before the next run opens its profile', async t => {
   const events = [];
   const h = await fixture(t, { backendFactory: async (_id, session, directory) => {
     events.push('open:' + path.basename(directory));
     return { listTools: async () => [{ name: 'echo', inputSchema: { type: 'object' } }], callTool: async () => ({ content: [] }),
       close: async () => { await new Promise(setImmediate); events.push('close:' + path.basename(directory)); } };
   } });
-  await h.install('browser-use'); const old = h.service.state('browser-use').installedKey;
-  h.service.lease('browser-task', true); await h.service.tools('browser-use', 'browser-task');
-  await h.service.call('browser-use', 'browser-task', 'echo', {});
-  await h.upgrade('browser-use', 'update-2'); const next = h.service.state('browser-use').installedKey;
-  await h.service.call('browser-use', 'browser-task', 'echo', {}); assert.deepEqual(events, ['open:' + old]);
+  await h.install('agent-browser'); const old = h.service.state('agent-browser').installedKey;
+  h.service.lease('browser-task', true); await h.service.tools('agent-browser', 'browser-task');
+  await h.service.call('agent-browser', 'browser-task', 'echo', {});
+  await h.upgrade('agent-browser', 'update-2'); const next = h.service.state('agent-browser').installedKey;
+  await h.service.call('agent-browser', 'browser-task', 'echo', {}); assert.deepEqual(events, ['open:' + old]);
   h.service.lease('browser-task', false); h.service.lease('browser-task', true);
-  await h.service.tools('browser-use', 'browser-task');
+  await h.service.tools('agent-browser', 'browser-task');
   assert.deepEqual(events, ['open:' + old, 'close:' + old, 'open:' + next]);
 });
-test('engine upgrades wait only for Browser Use users, list those tasks, and preserve login data; Web Access remains independent', async t => {
+test('engine upgrades wait only for Browser users, list those tasks, and preserve login data; Web Access remains independent', async t => {
   const h = await fixture(t, { isBusy: () => true, sessionInfo: id => ({ title: id === 'browser-task' ? '登录中的浏览器任务' : '无关任务' }) });
-  await h.install(); await h.install('browser-use');
+  await h.install(); await h.install('agent-browser');
   h.service.lease('web-task', true); await h.service.tools('web-access', 'web-task');
-  h.service.lease('browser-task', true); await h.service.tools('browser-use', 'browser-task');
-  await h.service.call('browser-use', 'browser-task', 'echo', {});
-  const profile = path.join(h.directory, 'browser-use/sessions/browser-task/profile');
+  h.service.lease('browser-task', true); await h.service.tools('agent-browser', 'browser-task');
+  await h.service.call('agent-browser', 'browser-task', 'echo', {});
+  const profile = path.join(h.directory, 'agent-browser/sessions/browser-task/profile');
   await fs.mkdir(profile, { recursive: true }); await fs.writeFile(path.join(profile, 'cookie'), 'saved-login');
-  await h.upgrade('browser-use', 'update-2', '999.0.0.1');
-  const waiting = await h.service.status('browser-use'); assert.equal(waiting.state, 'waiting');
+  await h.upgrade('agent-browser', 'update-2', '999.0.0.1');
+  const waiting = await h.service.status('agent-browser'); assert.equal(waiting.state, 'waiting');
   assert.deepEqual(waiting.blockingSessions, [{ sessionId: 'browser-task', title: '登录中的浏览器任务' }]);
   assert.match(waiting.message, /浏览器任务/); assert.deepEqual(h.closes, []);
   await h.upgrade('web-access', 'update-2'); assert.equal((await h.service.status('web-access')).installed, true);
   h.service.leases.set('browser-task', Date.now() - 1); await h.service.tick();
-  assert.equal((await h.service.status('browser-use')).state, 'ready'); assert.equal(h.service.busy(), true);
-  assert.deepEqual(h.closes, ['browser-use:browser-task']);
+  assert.equal((await h.service.status('agent-browser')).state, 'ready'); assert.equal(h.service.busy(), true);
+  assert.deepEqual(h.closes, ['agent-browser:browser-task']);
   assert.equal(await fs.readFile(path.join(profile, 'cookie'), 'utf8'), 'saved-login');
-  const backup = (await fs.readdir(path.join(h.directory, 'browser-use'))).find(name => name.startsWith('profile-backup-'));
-  assert.equal(await fs.readFile(path.join(h.directory, 'browser-use', backup, 'browser-task/profile/cookie'), 'utf8'), 'saved-login');
+  const backup = (await fs.readdir(path.join(h.directory, 'agent-browser'))).find(name => name.startsWith('profile-backup-'));
+  assert.equal(await fs.readFile(path.join(h.directory, 'agent-browser', backup, 'browser-task/profile/cookie'), 'utf8'), 'saved-login');
 });
-test('discovering Browser Use tools alone does not delay an engine upgrade; that run can still call its pinned version', async t => {
+test('discovering Browser tools alone does not delay an engine upgrade; that run can still call its pinned version', async t => {
   const h = await fixture(t, { isBusy: () => true, sessionInfo: () => ({ active: true }) });
-  await h.install(); await h.install('browser-use');
+  await h.install(); await h.install('agent-browser');
   h.service.environment('ordinary-agent'); await h.service.tools('web-access', 'ordinary-agent');
-  const old = h.service.state('browser-use').installedKey; await h.service.tools('browser-use', 'ordinary-agent');
-  await h.upgrade('browser-use', 'update-2', '999.0.0.1');
-  assert.equal((await h.service.status('browser-use')).installed, true);
-  await h.service.call('browser-use', 'ordinary-agent', 'echo', { text: 'pinned after discovery' });
+  const old = h.service.state('agent-browser').installedKey; await h.service.tools('agent-browser', 'ordinary-agent');
+  await h.upgrade('agent-browser', 'update-2', '999.0.0.1');
+  assert.equal((await h.service.status('agent-browser')).installed, true);
+  await h.service.call('agent-browser', 'ordinary-agent', 'echo', { text: 'pinned after discovery' });
   assert.equal(path.basename(h.calls.at(-1).versionDirectory), old);
 });
 test('updates never close an in-flight tool call or change its schema; changing that plugin remains blocked until it completes', async t => {
@@ -204,11 +204,11 @@ test('startup resumes a validated waiting installation while other jobs run, but
   const release = path.join(h.directory, 'web-access/versions', directoryKey);
   await fs.mkdir(release, { recursive: true }); await fs.writeFile(path.join(release, '.ready'), releaseDigest(entry));
   state.pending = { requestId: 'resume-install', entry, directoryKey, state: 'waiting' }; await h.service.save('web-access');
-  const browser = h.service.state('browser-use'); browser.pending = { requestId: 'incomplete', entry: h.service.approved('browser-use'), state: 'installing' }; await h.service.save('browser-use');
+  const browser = h.service.state('agent-browser'); browser.pending = { requestId: 'incomplete', entry: h.service.approved('agent-browser'), state: 'installing' }; await h.service.save('agent-browser');
   await h.service.close();
   const resumed = new CuratedPluginService(h.directory, { isBusy: () => true }); await resumed.start(); t.after(() => resumed.close());
   assert.equal((await resumed.status('web-access')).state, 'ready'); assert.equal((await resumed.status('web-access')).enabled, true);
-  assert.equal((await resumed.status('browser-use')).state, 'interrupted'); assert.equal((await resumed.status('browser-use')).enabled, false);
+  assert.equal((await resumed.status('agent-browser')).state, 'interrupted'); assert.equal((await resumed.status('agent-browser')).enabled, false);
 });
 test('daemon shutdown cancels dependency work and marks installation interrupted without enabling it', async t => {
   let cancelled = false;
@@ -261,7 +261,7 @@ test('App runtime replacement updates changed adapter content in the background,
   t.after(() => resumed.close()); await resumed.start(); await started;
   assert.equal((await resumed.status('web-access')).installed, true);
   assert.equal((await resumed.status('web-access')).enabled, false);
-  assert.equal((await resumed.status('browser-use')).state, 'not-installed');
+  assert.equal((await resumed.status('agent-browser')).state, 'not-installed');
   const updating = resumed.installations.get('web-access'); finish(); await updating; await resumed.tick();
   assert.notEqual(resumed.state('web-access').installedKey, old);
   assert.equal(resumed.state('web-access').installed.upstreamVersion, h.service.state('web-access').installed.upstreamVersion);
