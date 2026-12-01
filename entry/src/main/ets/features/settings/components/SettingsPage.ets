@@ -27,6 +27,7 @@ import { HostEditor } from './HostEditor';
 import { CredentialsPage } from './CredentialsPage';
 import { AgentAccountsPage } from './AgentAccountsPage';
 import { SettingsSidebar } from './SettingsSidebar';
+import { settingsContentKind, settingsContentMaxWidth, settingsContentWidth } from '../model/SettingsLayout';
 import { SettingsPageRoute, SettingsCategory, isFeaturePage, settingsGroups, SettingsNavigationGroup, SettingsNavigationItem, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
 
 /** Owns the stable settings detail tree; routing decisions remain with the workbench. */
@@ -86,6 +87,7 @@ export struct SettingsPage {
   onLeaveAllowed: () => void = (): void => {};
   onLeaveCancelled: () => void = (): void => {};
   @StorageProp('settingsDraftError') private draftError: string = '';
+  @State private detailPaneWidth: number = 0;
   private settingsScroller: Scroller = new Scroller();
   private scrollTimer: number = -1;
 
@@ -107,10 +109,13 @@ export struct SettingsPage {
   }
   private configuredHosts(): HostProfile[] { return this.hosts; }
   private activeSettingsPage(): SettingsPageRoute | '' { return this.settingsPages[this.settingsPages.length - 1] ?? ''; }
-  private settingsPaneWidth(): number { return Math.max(0, this.viewportWidth - settingsSidebarWidth(this.viewportWidth)); }
-  // Wide panes keep a readable line length; the content stays left-aligned with the page inset.
+  private measureDetailPane(size: SizeOptions): void {
+    const width = Number(size.width);
+    if (Number.isFinite(width) && width > 0 && width !== this.detailPaneWidth) this.detailPaneWidth = width;
+  }
   private settingsDetailWidth(): number {
-    return Math.min(this.settingsPaneWidth(), ComponentMetrics.settingsContentMaxWidth + 2 * ComponentMetrics.pageInset);
+    const available = this.detailPaneWidth || this.viewportWidth - settingsSidebarWidth(this.viewportWidth);
+    return settingsContentWidth(available, settingsContentKind(this.activeSettingsPage()));
   }
   private settingsDetailBackVisible(): boolean { return !settingsUseSplit(this.viewportWidth) || !settingsRootDetail(this.settingsPages); }
   private settingsPageTitle(): string {
@@ -262,8 +267,10 @@ export struct SettingsPage {
             } else if (this.activeSettingsPage() === 'about') {
               AboutPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
             } else this.settingsDetailPage()
-          }.width('100%').height('100%').constraintSize({ maxWidth: ComponentMetrics.settingsContentMaxWidth + 2 * ComponentMetrics.pageInset })
-        }.id('settings-detail').layoutWeight(1).height('100%').alignItems(HorizontalAlign.Start)
+          }.id('settings-detail-content').width('100%').height('100%').alignItems(HorizontalAlign.Center)
+            .constraintSize({ maxWidth: settingsContentMaxWidth(settingsContentKind(this.activeSettingsPage())) })
+        }.id('settings-detail').layoutWeight(1).height('100%').alignItems(HorizontalAlign.Center)
+          .onSizeChange((_old: SizeOptions, size: SizeOptions): void => this.measureDetailPane(size))
       }.id('settings-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
     }.width('100%').height('100%')
   }

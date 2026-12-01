@@ -4,6 +4,7 @@ import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { SettingsRow } from './SettingsRow';
 import { FormField } from '../../../shared/components/FormField';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { settingsContentMaxWidth } from '../model/SettingsLayout';
 import { SettingsSection } from './SettingsSection';
 import { SettingsSaveBar } from './SettingsSaveBar';
 import { PageHeader } from '../../../shared/components/PageHeader';
@@ -421,5 +422,6 @@ export struct CredentialsPage {
         }.padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).width('100%').alignItems(HorizontalAlign.Start).enabled(!this.busy)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart)
     }.id('credentials-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
+      .constraintSize({ maxWidth: settingsContentMaxWidth(this.page === 'list' && !this.selectionMode ? 'list' : 'form') })
   }
 }

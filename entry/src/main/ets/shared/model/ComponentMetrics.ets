@@ -38,6 +38,8 @@ export class ComponentMetrics {
   public static readonly pageTitle: number = 22;
   public static readonly pageNestedTitle: number = 20;
   public static readonly settingsContentMaxWidth: number = 720;
+  public static readonly settingsListMaxWidth: number = 960;
+  public static readonly settingsEditorMaxWidth: number = 1120;
   public static readonly settingsRowHeight: number = 80;
   public static readonly settingsInlineWidth: number = 480;
   public static readonly identityContentMaxWidth: number = 360;

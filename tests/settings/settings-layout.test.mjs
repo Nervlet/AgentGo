@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import { loadEts } from '../helpers/ets-loader.mjs';
 import { applicationHosts } from '../helpers/application-hosts.mjs';
 const nav = loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets');
+const layout = loadEts('entry/src/main/ets/features/settings/model/SettingsLayout.ets');
+const { ComponentMetrics: M } = loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets');
 const plain = value => JSON.parse(JSON.stringify(value));
 
 test('wide settings reserve a narrow navigation column and usable editor width; compact screens remain one page', () => {
@@ -20,6 +22,33 @@ test('wide settings reserve a narrow navigation column and usable editor width; 
     assert.ok(width - left >= 424); assert.ok(left < width - left);
   }
   assert.equal(nav.settingsUseSplit(NaN), false);
+});
+
+test('one content-width policy fills narrow panes and gives wider desktop lists and document editors more room', () => {
+  const list = ['connections', 'accounts', 'credentials', 'mcp'];
+  const reading = ['overview', 'general', 'network', 'identity', 'cloud-sync', 'web-access', 'agent-browser', 'appearance', 'terminal', 'about'];
+  for (const route of list) assert.equal(layout.settingsContentKind(route), 'list');
+  for (const route of reading) assert.equal(layout.settingsContentKind(route), 'reading');
+  assert.equal(layout.settingsContentKind('host'), 'form');
+  assert.equal(layout.settingsContentKind('agents'), 'editor');
+  for (const kind of ['list', 'reading', 'form', 'editor']) {
+    for (const viewport of [320, 390, 599, 600, 840]) {
+      const pane = viewport - nav.settingsSidebarWidth(viewport);
+      assert.equal(layout.settingsContentWidth(pane, kind), pane, `${kind} at ${viewport} vp`);
+    }
+  }
+  const gutter = 2 * M.pageInset;
+  const wide = 1680 - nav.settingsSidebarWidth(1680);
+  for (const [kind, cap] of [['list', M.settingsListMaxWidth], ['reading', M.settingsContentMaxWidth],
+    ['form', M.formMaxWidth], ['editor', M.settingsEditorMaxWidth]]) {
+    const content = layout.settingsContentWidth(wide, kind);
+    assert.equal(content, cap + gutter);
+    assert.ok(wide > content);
+  }
+  assert.ok(M.settingsEditorMaxWidth > M.settingsListMaxWidth && M.settingsListMaxWidth > M.settingsContentMaxWidth);
+  assert.ok(M.settingsContentMaxWidth > M.formMaxWidth);
+  assert.equal(layout.settingsContentWidth(850, 'list'), 850);
+  assert.equal(layout.settingsContentWidth(NaN, 'form'), 0);
 });
 
 test('wide overview opens connections once; folding preserves the chosen category and editor route', () => {

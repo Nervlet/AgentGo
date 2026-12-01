@@ -6,6 +6,7 @@ import { DeviceMcpRuntime } from '../../../core/mcp/DeviceMcpRuntime';
 import { DeviceMcpServer } from '../../../core/mcp/DeviceMcpModels';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { settingsContentMaxWidth } from '../model/SettingsLayout';
 import { FormField } from '../../../shared/components/FormField';
 import { FormAction } from '../../../shared/components/FormAction';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
@@ -405,5 +406,6 @@ export struct McpPage {
         }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart)
     }.id('mcp-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
+      .constraintSize({ maxWidth: settingsContentMaxWidth(this.editing ? 'form' : 'list') })
   }
 }

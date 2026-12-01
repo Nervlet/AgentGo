@@ -3,6 +3,7 @@ import { SavedSecretView } from './SavedSecretView';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { SettingsRow } from './SettingsRow';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { settingsContentMaxWidth } from '../model/SettingsLayout';
 import { FormField } from '../../../shared/components/FormField';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
@@ -531,5 +532,6 @@ export struct AgentAccountsPage {
           .width(this.page === 'codex' ? '100%' : 0).height('100%').visibility(this.page === 'codex' ? Visibility.Visible : Visibility.None)
       }.width('100%').layoutWeight(1).alignItems(VerticalAlign.Top)
     }.id('agent-accounts-page').width('100%').height('100%').backgroundColor($r('app.color.settings_background'))
+      .constraintSize({ maxWidth: settingsContentMaxWidth(this.page === 'list' || this.page === 'catalog' ? 'list' : 'form') })
   }
 }
