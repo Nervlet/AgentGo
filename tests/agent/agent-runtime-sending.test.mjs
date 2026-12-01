@@ -514,18 +514,19 @@ test('well-formed queue rejection releases outbox while event delivery never re-
 });
 
 test('fork uses real returned history, durable target routing and draft acknowledgement across recreation',async()=>{
- const sourceMessage={id:'user-prior',role:'user',text:'Original source with /work/image.png',runId:'prior',createdAt:'2026-09-15T00:00:00Z'};
+ const sourceMessage={id:'user-prior',piEntryId:'native-prior',role:'user',text:'Original source with /work/image.png',runId:'prior',createdAt:'2026-09-15T00:00:00Z'};
+ const anchor='pi-'+sourceMessage.piEntryId;
  const targetTask={...task,id:'task-branch',draft:sourceMessage.text};let loseAck=true;
  const branchSnapshot={sessionId:targetTask.id,cwd:'/project',projectId:task.projectId,title:'Branch',status:'idle',activeRunId:null,latestSeq:0,updatedAt:'2026-09-15T00:00:00Z',messages:[]};
  const h=harness({capabilities:featureCaps,snapshotPatch:{messages:[sourceMessage]},featureRequest:async(method,params)=>{
   if(method==='session.fork'){
-   assert.equal(params.sourceSessionId,task.id);assert.equal(params.targetSessionId,targetTask.id);assert.equal(params.messageId,sourceMessage.id);
+   assert.equal(params.sourceSessionId,task.id);assert.equal(params.targetSessionId,targetTask.id);assert.equal(params.messageId,anchor);
    if(loseAck)throw Error('lost fork ACK');
    return {snapshot:normalize(branchSnapshot),draft:sourceMessage.text,duplicate:true};
   }
   if(method==='session.resume'&&params.sessionId===targetTask.id)return {snapshot:normalize(branchSnapshot)};
  }});
- await h.runtime.connect(task,host);await assert.rejects(h.runtime.fork(task,host,sourceMessage.id,targetTask),/ACK/);
+ await h.runtime.connect(task,host);await assert.rejects(h.runtime.fork(task,host,anchor,targetTask),/ACK/);
  assert.equal(h.records.get(targetTask.id).fork.sourceSessionId,task.id);
  assert.equal(h.runtime.view(task.id).snapshot.messages.length,1,'source remains untouched');
  loseAck=false;await h.runtime.connect(targetTask,host);
@@ -538,6 +539,18 @@ test('fork uses real returned history, durable target routing and draft acknowle
  h.runtime.acknowledgeForkDraft(targetTask.id);
  assert.equal(h.records.get(targetTask.id).forkDraft,undefined);
  assert.equal(h.runtime.view(targetTask.id).forkDraft,undefined);
+});
+
+test('a definite native anchor rejection removes the target routing record',async()=>{
+ const branch={...task,id:'rejected-branch'};
+ const h=harness({capabilities:featureCaps,featureRequest:async(method)=>{
+  if(method==='session.fork')throw new AgentRemoteError('FORK_MESSAGE_UNAVAILABLE','Not written to history');
+ }});
+ await h.runtime.connect(task,host);
+ await assert.rejects(h.runtime.fork(task,host,'transport-only',branch));
+ assert.equal(h.calls.some(call=>call.method==='session.fork'),false);
+ await assert.rejects(h.runtime.fork(task,host,'pi-missing',branch),/Not written/);
+ assert.equal(h.records.has(branch.id),false);
 });
 
 test('authoritative queue event before a lost reply confirms delivery and clears the draft only once',async()=>{

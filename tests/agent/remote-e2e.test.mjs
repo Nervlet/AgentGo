@@ -35,11 +35,12 @@ async function until(read,predicate,description){
  }throw Error('Timed out: '+description+' '+JSON.stringify(value));
 }
 function sse(response,delta,finishReason=null){response.write('data: '+JSON.stringify({id:'controlled-completion',object:'chat.completion.chunk',created:1,model:'deepseek-flash',choices:[{index:0,delta,finish_reason:finishReason}]})+'\n\n');}
-test('actual Pi executes write, edit, bash and read directly while bridge detach and resume preserve the run',{timeout:60000},async t=>{
+test('actual Pi keeps executing through bridge detach, resume and history fork',{timeout:60000},async t=>{
  const root=await fs.mkdtemp(path.join(os.tmpdir(),'nervlet-e2e-'));const dataDir=path.join(root,'data'),project=path.join(root,'project');await fs.mkdir(project);
- let requests=0,daemonPid,releaseWrite,releaseRest;const clients=[];
+ let requests=0,daemonPid,releaseWrite,releaseRest,releaseFollow;const clients=[];
  const writeGate=new Promise(resolve=>{releaseWrite=resolve;});
  const restGate=new Promise(resolve=>{releaseRest=resolve;});
+ const followGate=new Promise(resolve=>{releaseFollow=resolve;});
  const calls=[
   {name:'write',args:{path:'direct.txt',content:'direct execution\n'}},
   {name:'edit',args:{path:'direct.txt',edits:[{oldText:'direct execution',newText:'direct edit'}]}},
@@ -51,7 +52,8 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
   if(request.url!=='/v1/chat/completions'){response.writeHead(404);response.end();return;}
   const chunks=[];for await(const chunk of request)chunks.push(chunk);
   const body=JSON.parse(Buffer.concat(chunks));assert.equal(request.headers.authorization,'Bearer '+fakeKey);assert.equal(body.model,'deepseek-flash');
-  requests++;if(requests===1)await writeGate;else if(requests===2)await restGate;response.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
+  requests++;if(requests===1)await writeGate;else if(requests===2)await restGate;else if(requests===6)await followGate;
+  response.writeHead(200,{'content-type':'text/event-stream','cache-control':'no-cache'});
   sse(response,{role:'assistant'});
   const call=calls[requests-1];
   if(call){sse(response,{reasoning_content:'Checking '+call.name});sse(response,{content:'Using '+call.name});sse(response,{tool_calls:[{index:0,id:'controlled-'+call.name,type:'function',function:{name:call.name,arguments:JSON.stringify(call.args)}}]});sse(response,{},'tool_calls');}
@@ -60,7 +62,7 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  t.after(async()=>{
-  releaseWrite();releaseRest();
+  releaseWrite();releaseRest();releaseFollow();
   try{const cleanup=bridge(dataDir);clients.push(cleanup);const maintenanceHello=await cleanup.call('hello',{protocolVersion:3,apiVersion:1});
    const state=await cleanup.call('session.read',{sessionId:'e2e-task'});
    if(state.activeRunId){await cleanup.call('run.stop',{sessionId:'e2e-task',runId:state.activeRunId});await until(()=>cleanup.call('session.read',{sessionId:'e2e-task'}),s=>!s.activeRunId,'cleanup');}
@@ -110,6 +112,18 @@ test('actual Pi executes write, edit, bash and read directly while bridge detach
  const patch=(await second.call('session.changes',{sessionId:'e2e-task',turnId,path:'direct.txt'})).changes.patch;
  assert.match(patch,/\+direct edit/);assert.doesNotMatch(patch,/direct execution/);
  const follow=await second.call('run.start',{sessionId:'e2e-task',requestId:'follow-up',prompt:'Summarize the result without more tools.',model,credential:{apiKey:fakeKey}});
+ const streaming=await until(()=>second.call('session.read',{sessionId:'e2e-task'}),
+  state=>requests===6&&state.messages.some(message=>message.role==='user'&&message.runId===follow.runId&&message.piEntryId),'persisted follow-up');
+ const anchor=streaming.messages.find(message=>message.role==='user'&&message.runId===follow.runId);
+ const params={sourceSessionId:'e2e-task',targetSessionId:'e2e-fork',messageId:'pi-'+anchor.piEntryId};
+ const fork=await second.call('session.fork',params);
+ assert.equal(fork.draft,'Summarize the result without more tools.');
+ assert.equal(fork.snapshot.activeRunId,null);assert.equal(fork.snapshot.messages.length,finished.messages.length);
+ assert.equal((await second.call('session.fork',params)).duplicate,true);
+ assert.equal((await second.call('session.read',{sessionId:'e2e-task'})).activeRunId,follow.runId);
+ assert.equal((await second.call('session.changes',{sessionId:'e2e-fork',turnId,path:'direct.txt'})).changes.patch,patch);
+ assert.equal(requests,6,'fork neither starts a model request nor reruns source tools');
+ releaseFollow();
  const next=await until(()=>second.call('session.read',{sessionId:'e2e-task'}),s=>s.status==='idle'&&!s.activeRunId,'follow-up completion');
  assert.equal(next.messages.length,8);assert.equal(next.messages.at(-1).runId,follow.runId);
  assert.equal(next.messages.at(-2).role,'user');assert.ok(next.messages.every(message=>message.piEntryId));

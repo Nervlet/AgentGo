@@ -2675,7 +2675,7 @@
     },
     {
       "name": "prepare_session_fork",
-      "description": "Prepare and persist a native preview for a history fork or editing the latest user message, retaining the original draft and attachments. sessionId and messageId must come from queries. editing=false supports remote project sessions only; editing=true supports the latest user message in local or remote sessions with session.edit. Return needsInteraction and sent=false. Execution begins only after the user reviews the native chat preview and sends it; this tool does not send automatically.",
+      "description": "Prepare a draft without sending it. sessionId and messageId must come from queries. editing=false creates a new remote project chat from a durably saved user message, returns the new sessionId, and leaves the source chat and any running work unchanged. editing=true opens an in-place preview for the latest user message in an idle local or remote chat with session.edit. The user reviews the draft in native chat and chooses whether to send it.",
       "scope": "session",
       "readOnly": false,
       "inputSchema": {
@@ -2706,7 +2706,7 @@
     },
     {
       "name": "cancel_session_fork",
-      "description": "Cancel the current fork or edit preview and restore its original draft and attachments using the native chat flow. If delivery cannot be confirmed, retain the original task for querying. Do not send again or guess sessionId.",
+      "description": "Cancel the current in-place edit preview and restore the original draft and attachments. This does not delete a newly created history fork. Do not guess sessionId.",
       "scope": "session",
       "readOnly": false,
       "inputSchema": {
@@ -3696,7 +3696,7 @@
       "tools": [
         "prepare_session_fork"
       ],
-      "reason": "Shared services persist a fork preview; the user reviews context and attachments in native chat and sends it. Tools do not send automatically."
+      "reason": "Shared services create a separate history fork and open its draft in native chat. The source may keep running; tools never send the draft."
     },
     {
       "id": "workspace.fileTransfer",

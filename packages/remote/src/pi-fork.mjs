@@ -31,8 +31,24 @@ function readSource(piDir, cwd, sdk) {
     return { file, mtime: stat.mtimeMs };
   }).sort((a, b) => b.mtime - a.mtime);
   for (const candidate of candidates) {
-    const content = fs.readFileSync(candidate.file, 'utf8');
-    const lines = content.split('\n').filter(line => line.trim());
+    const fd = fs.openSync(candidate.file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+    let complete;
+    try {
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile() || (process.getuid && stat.uid !== process.getuid()))
+        fail('UNSAFE_DATA_DIRECTORY', 'Pi 会话文件权限不正确');
+      // Pin the read to this size. Pi may append while we read, but only a
+      // newline-terminated record belongs to the captured history.
+      const bytes = Buffer.allocUnsafe(stat.size);
+      let offset = 0;
+      while (offset < bytes.length) {
+        const count = fs.readSync(fd, bytes, offset, bytes.length - offset, offset);
+        if (!count) fail('FORK_HISTORY_INVALID', '原会话历史不完整，无法安全创建分支');
+        offset += count;
+      }
+      complete = bytes.toString('utf8', 0, Math.max(0, bytes.lastIndexOf(10) + 1));
+    } finally { fs.closeSync(fd); }
+    const lines = complete.split('\n').filter(line => line.trim());
     let header;
     try { header = JSON.parse(lines[0]); } catch { continue; }
     if (header?.type !== 'session' || typeof header.cwd !== 'string' || path.resolve(header.cwd) !== cwd) continue;
@@ -55,8 +71,8 @@ function readSource(piDir, cwd, sdk) {
 
 /**
  * Fork the real Pi branch immediately before a durable historical user entry.
- * The source must be idle (enforced by the service). This never replays a visible
- * transcript or writes the source. The target Pi directory must not exist.
+ * The source can still be appending. This never replays a visible transcript
+ * or writes the source. The target Pi directory must not exist.
  */
 export async function forkPiSession({ sourceDir, targetDir, cwd, historyCwd = cwd, entryId }, { load = loadPi } = {}) {
   identifier(entryId, 'Pi message id');
@@ -104,7 +120,12 @@ export async function forkPiSession({ sourceDir, targetDir, cwd, historyCwd = cw
       fs.fsyncSync(fd);
     } finally { fs.closeSync(fd); }
     if (retained.some(entry => entry.type === 'custom' && entry.customType === TURN_CHANGES_TYPE && entry.data.state === 'completed'))
-      fs.cpSync(path.join(source, 'changes.git'), path.join(target, 'changes.git'), {recursive:true});
+      fs.cpSync(path.join(source, 'changes.git'), path.join(target, 'changes.git'), {
+        recursive:true,
+        // Older diffs use retained trees. The active turn may be replacing the
+        // private Git index or publishing loose objects and refs atomically.
+        filter: file => path.basename(file) !== 'index' && !path.basename(file).endsWith('.lock') && !path.basename(file).startsWith('tmp_')
+      });
     fs.renameSync(pendingFile, sessionFile);
   } catch (error) {
     try { fs.unlinkSync(pendingFile); } catch {}

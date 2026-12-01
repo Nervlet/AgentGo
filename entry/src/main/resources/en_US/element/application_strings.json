@@ -161,8 +161,12 @@
       "value": "Project execution location changed. Reopen it and retry"
     },
     {
-      "name": "application_the_fork_or_edit_draft_was_saved_review_it_in_the_native_chat_and",
-      "value": "The fork or edit draft was saved. Review it in the native chat and tap Send. No remote fork or message execution has started."
+      "name": "application_fork_created_review_draft",
+      "value": "The fork is ready. Review the draft in the new chat. Nothing was sent."
+    },
+    {
+      "name": "application_edit_draft_saved",
+      "value": "The edited draft was saved. Review it in the chat. Nothing was sent."
     },
     {
       "name": "application_unknown_fork_operation",

@@ -75,17 +75,25 @@ test('global dispatch preserves target draft both after immediate acceptance and
  assert.ok(!recovered.calls.some(c=>c.method==='run.start'));
 });
 
-test('fork RPCs and the recovery journal use native entry IDs while displayed transport IDs stay stable',async()=>{
+test('fork uses an off-page native anchor without changing the running source outbox or view',async()=>{
  const message={id:'user-live',piEntryId:'native-question',role:'user',text:'Question',runId:'past',createdAt:'now'};
  const branch={...task,id:'native-branch'};
- const h=harness({capabilities:['sessions.resume','session.fork'],snapshotPatch:{messages:[message],history:{total:1}},
+ const h=harness({capabilities:['sessions.resume','session.fork'],
+  snapshotPatch:{status:'running',activeRunId:'latest',messages:[message],history:{before:'native-question',total:12}},
   featureRequest:async(method,params,{snapshot})=>{
    if(method!=='session.fork')return undefined;
-   assert.equal(params.messageId,'pi-native-question');assert.equal(h.records.get(branch.id).fork.messageId,'pi-native-question');
-   return {snapshot:{...snapshot,sessionId:branch.id,messages:[],history:{total:0}},draft:message.text};
+   assert.equal(params.messageId,'pi-off-page');assert.equal(h.records.get(branch.id).fork.messageId,'pi-off-page');
+   return {snapshot:{...snapshot,status:'idle',activeRunId:null,sessionId:branch.id,messages:[],history:{total:0}},draft:'Earlier question'};
   }});
- await h.runtime.connect(task,host);assert.equal(await h.runtime.fork(task,host,message.id,branch),message.text);
- assert.equal(h.runtime.view(task.id).snapshot.messages[0].id,'user-live');assert.equal(h.records.get(branch.id).fork,undefined);
+ await h.runtime.connect(task,host);
+ h.records.get(task.id).control={kind:'queue',requestId:'pending'};
+ const before=normalize(h.records.get(task.id)), viewBefore=normalize(h.runtime.view(task.id));
+ const count=h.views.filter(view=>view.taskId===task.id).length;
+ assert.equal(await h.runtime.fork(task,host,'pi-off-page',branch),'Earlier question');
+ assert.deepEqual(normalize(h.runtime.view(task.id)),viewBefore);
+ assert.deepEqual(normalize(h.records.get(task.id)),before);
+ assert.equal(h.views.filter(view=>view.taskId===task.id).length,count);
+ assert.equal(h.records.get(branch.id).fork,undefined);
 });
 
 test('accumulated history survives checkpoints, resynchronization and overlapping reconnect snapshots',async()=>{

@@ -1196,7 +1196,8 @@ export struct ConversationPane {
     finally { this.recovering = false; }
   }
   private canFork(message: ChatMessageState): boolean {
-    return !this.task.workspace && message.role === 'user' && !this.inForkPreview() && this.agentConnected && !this.agentBusy && !this.running() && this.capabilities.includes('session.fork');
+    return !this.task.workspace && message.role === 'user' && !!message.piEntryId && !this.inForkPreview() &&
+      this.agentConnected && !this.contextChanging && this.capabilities.includes('session.fork');
   }
   private placeholder(): string {
     if (this.task.forkDraft?.editing) return this.localized($r('app.string.chat_edit_the_last_message_and_resend_136'));

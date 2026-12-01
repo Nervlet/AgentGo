@@ -198,20 +198,21 @@ export class RunService {
     return this.store.deleteSession(params);
   }
   async forkSessionAt(params){
-    const source=this.store.snapshot(params.sourceSessionId);const target=params.targetSessionId;this.store.directory(target);
+    const source=this.store.record(params.sourceSessionId).snapshot;const target=params.targetSessionId;this.store.directory(target);
     if(source.workspace)fail('WORKSPACE_FORK','独立工作区的历史分支请在新会话中创建，避免两个会话共用同一 Worktree');
     const messageId=text(params.messageId,'消息标识',240);
     const existing=this.store.sessions.get(target)?.snapshot;
     if(existing){if(existing.fork?.sourceSessionId===source.sessionId&&existing.fork?.messageId===messageId)return {snapshot:this.store.snapshot(target),draft:existing.fork.draft,duplicate:true};fail('SESSION_CONFLICT','目标会话已存在');}
-    this.isBusy();
-    if(source.activeRunId||this.active.has(source.sessionId)||this.recovering.has(source.sessionId)||this.mutating.has(source.sessionId)||this.mutating.has(target))fail('RUN_ACTIVE','请等当前任务结束后再创建分支');
-    const message=this.store.record(source.sessionId).history.message(messageId.replace(/^pi-/,''));
-    if(message.role!=='user')fail('FORK_UNAVAILABLE','只能从已有的用户消息创建分支');
+    if(this.mutating.has(source.sessionId)||this.mutating.has(target)||this.worktrees?.preparing.has(source.sessionId))
+      fail('RUN_ACTIVE','会话仍在处理中');
+    // Exclude deletion, workspace changes and new run admissions only. The
+    // existing worker stays subscribed and owns its stream and queue.
     this.mutating.add(source.sessionId);this.mutating.add(target);
     const stage=this.store.directory(target)+'.fork-'+randomUUID();
     try{
-      await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,cwd:source.cwd,historyCwd:source.historyCwd,entryId:message.piEntryId});
-      const draft=message.text;const fork={sourceSessionId:source.sessionId,messageId,draft};
+      const {draft}=await this.forkSession({sourceDir:this.store.directory(source.sessionId),targetDir:stage,
+        cwd:source.cwd,historyCwd:source.historyCwd,entryId:messageId.replace(/^pi-/,'')});
+      const fork={sourceSessionId:source.sessionId,messageId,draft};
       const snapshot=this.store.commitFork(stage,{sessionId:target,cwd:source.cwd,model:source.model,projectId:typeof params.projectId==='string'?params.projectId:source.projectId,title:typeof params.title==='string'?params.title:source.title+' · 分支'},fork);
       return {snapshot,draft,duplicate:false};
     }finally{this.mutating.delete(source.sessionId);this.mutating.delete(target);fs.rmSync(stage,{recursive:true,force:true});}

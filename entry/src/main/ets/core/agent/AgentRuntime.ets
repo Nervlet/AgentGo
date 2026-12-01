@@ -1154,17 +1154,15 @@ export class AgentRuntime {
     if (record.forkDraft !== undefined) { record.forkDraft = undefined; this.cache.put(record); }
     const session = this.session(taskId); session.forkDraft = undefined;
   }
-  async fork(sourceTask: TaskSession, host: HostProfile, messageId: string, targetTask: TaskSession): Promise<string> {
+  async fork(sourceTask: TaskSession, host: HostProfile, canonicalMessageId: string, targetTask: TaskSession): Promise<string> {
     const source = this.session(sourceTask.id); this.requireCapability(source, 'session.fork');
-    if (source.busy || source.sending || source.snapshot?.activeRunId) throw new Error(localized($r('app.string.agent_create_a_branch_after_the_current_task_finishes_226')));
-    if (sourceTask.id === targetTask.id || sourceTask.projectId !== targetTask.projectId ||
+    if (sourceTask.id === targetTask.id || sourceTask.workspace || sourceTask.projectId !== targetTask.projectId ||
       sourceTask.directory !== targetTask.directory || source.target !== this.target(sourceTask, host))
       throw new Error(localized($r('app.string.agent_a_session_branch_must_keep_the_current_project_and_227')));
-    const message = source.snapshot?.messages.find((item) => item.id === messageId && item.role === 'user');
-    if (!message) throw new Error(localized($r('app.string.agent_this_user_message_no_longer_exists_refresh_and_try_228')));
-    const canonicalMessageId = message.piEntryId ? 'pi-' + message.piEntryId : messageId;
-    const sourceRecord = this.cache.get(sourceTask.id);
-    if (sourceRecord.pending || sourceRecord.control || sourceRecord.fork) throw new Error(localized($r('app.string.agent_confirm_the_previous_pending_operation_first_211')));
+    // The selected Pi entry can be outside the current in-memory history page
+    // after restart. The daemon checks it against the committed native branch.
+    if (!/^pi-[A-Za-z0-9_-]{1,100}$/.test(canonicalMessageId))
+      throw new Error(localized($r('app.string.agent_this_user_message_no_longer_exists_refresh_and_try_228')));
     const target = this.session(targetTask.id); const record = this.cache.get(targetTask.id);
     if (record.enabled && (!record.fork || record.fork.sourceSessionId !== sourceTask.id || record.fork.messageId !== canonicalMessageId))
       throw new Error(localized($r('app.string.agent_the_target_session_already_exists_restore_the_existing_branch_229')));
@@ -1175,7 +1173,6 @@ export class AgentRuntime {
     target.sourceTask = targetTask; target.hostId = host.id; target.target = this.target(targetTask, host);
     target.accountId = source.accountId; target.modelId = source.modelId; target.thinkingLevel = source.thinkingLevel; target.fastMode = source.fastMode;
     const generation = source.generation; const rpc = source.rpc!;
-    source.busy = true; this.publish(source);
     try {
       const result = await rpc.request('session.fork', { sourceSessionId: sourceTask.id, targetSessionId: targetTask.id,
         messageId: canonicalMessageId, projectId: targetTask.projectId, title: targetTask.title });
@@ -1184,7 +1181,15 @@ export class AgentRuntime {
       this.acceptSnapshot(target, result.snapshot);
       record.fork = undefined; record.forkDraft = result.draft; this.cache.put(record); target.forkDraft = result.draft; this.publish(target);
       return result.draft;
-    } finally { if (source.generation === generation) { source.busy = false; this.publish(source); } }
+    } catch (error) {
+      // A missing, invalid or stale native anchor is a rejection, not a lost
+      // acknowledgement. Retain the routing record for unconfirmed outcomes.
+      const rejected = ['FORK_MESSAGE_UNAVAILABLE', 'FORK_SOURCE_UNAVAILABLE', 'FORK_HISTORY_INVALID', 'WORKSPACE_FORK',
+        'SESSION_NOT_FOUND', 'SESSION_DELETED', 'SESSION_CONFLICT', 'INVALID_ARGUMENT', 'RUN_ACTIVE'];
+      if (error instanceof AgentRemoteError && rejected.includes((error as AgentRemoteError).code))
+        this.cache.remove(targetTask.id);
+      throw error as Error;
+    }
   }
   async verify(account: AgentAccountInfo, task: TaskSession | undefined): Promise<AgentAccountValidation> {
     if (!validAgentProvider(account.provider)) throw new Error(localized($r('app.string.agent_this_model_provider_is_not_supported_yet_select_another_230')));

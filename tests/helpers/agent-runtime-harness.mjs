@@ -37,6 +37,7 @@ export function harness({identityAccess=()=>()=>{},locale={language:'zh-CN'},pau
   class Cache {
     get(id){return normalize(records.get(id)||{taskId:id,accountId:'',enabled:false,afterSeq:0});}
     put(value){records.set(value.taskId,normalize(value));}
+    remove(id){records.delete(id);}
   }
   class Channel {
     constructor(_transport,_trust,_credentials,listener,onData){channels.push(this);this.closed=false;this.listener=listener;this.onData=onData;this.ready=Promise.resolve();this.done=new Promise(resolve=>{this.finish=resolve;});}

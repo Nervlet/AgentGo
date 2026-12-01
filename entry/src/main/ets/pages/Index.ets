@@ -1477,11 +1477,16 @@ struct Index {
   }
   @State private forkBusy: boolean = false;
   private async forkAgent(messageId: string, editing: boolean = false): Promise<void> {
-    const source = this.task(); if (!source || this.forkBusy || !this.store || this.attachmentsBusy()) return;
-    this.forkBusy = true;
-    try { await ApplicationRuntime.forks().preview(source.id, messageId, editing); }
-    catch (error) { this.toast((error as Error).message); }
-    finally { this.forkBusy = false; }
+    const source = this.task(); if (!source || this.forkBusy || !this.store || (editing && this.attachmentsBusy())) return;
+    if (editing) this.forkBusy = true;
+    try {
+      const targetId = await ApplicationRuntime.forks().preview(source.id, messageId, editing);
+      if (targetId !== source.id && this.selectedTaskId === source.id) {
+        const target = this.tasks.find((task: TaskSession) => task.id === targetId);
+        if (target) this.selectTask(target, '', true);
+      }
+    } catch (error) { this.toast((error as Error).message); }
+    finally { if (editing) this.forkBusy = false; }
   }
   private async sendEditedMessage(task: TaskSession): Promise<void> {
     if (!task.forkDraft?.entryId || this.forkBusy) return;
@@ -1510,14 +1515,6 @@ struct Index {
     finally { this.forkBusy = false; }
   }
   private prepareForkTarget(target: TaskSession, _host: HostProfile): Promise<void> { return ApplicationRuntime.forks().prepareTarget(target.id); }
-  private async sendForkDraft(source: TaskSession, _host: HostProfile): Promise<void> {
-    if (this.forkBusy) return;
-    this.forkBusy = true;
-    try { await ApplicationRuntime.forks().sendFork(source.id); }
-    catch (error) { this.toast((error as Error).message); }
-    finally { this.forkBusy = false; }
-  }
-
   /** Capture click order before awaiting SSH/model work; late acknowledgements cannot overtake newer sends. */
   private async sendAndRemember(task: TaskSession): Promise<void> {
     const generation = this.restoreGeneration;
@@ -1527,7 +1524,7 @@ struct Index {
 
   private async send(): Promise<void> {
     const task = this.task(); if (!task || this.forkBusy || this.voiceInput.busy) return;
-    if (this.sessionContextChanging(task) || this.identitySendTask) return;
+    if (this.sessionContextChanging(task) || this.identitySendTask || ApplicationRuntime.forks().busy(task.id)) return;
     if (!AppIdentityRuntime.signedIn() && !(await this.waitForSendIdentity(task))) return;
     if (task.forkDraft?.editing) { await this.sendEditedMessage(task); return; }
     if (isGlobalTask(task)) {
@@ -1535,7 +1532,7 @@ struct Index {
       return;
     }
     const host = this.host(); if (!host) return;
-    if (task.forkDraft) { await this.sendForkDraft(task, host); return; }
+    if (task.forkDraft) { this.toast(this.localized($r('app.string.application_complete_or_cancel_the_fork_draft_first'))); return; }
     try {
       if (task.forkOrigin && !task.forkOrigin.contextReady) await this.prepareForkTarget(task, host);
       const current = this.tasks.find((item: TaskSession) => item.id === task.id);
@@ -1564,7 +1561,7 @@ struct Index {
     this.observeSessionActivity(this.task(), this.agentView);
     this.refreshAgentAccounts();
     const task = this.task(); const host = this.host();
-    if (task && host && !host.removed &&
+    if (task && host && !host.removed && !ApplicationRuntime.forks().busy(task.id) &&
       (!task.forkOrigin || task.forkOrigin.contextReady || AgentRuntime.manager().isEnabled(task.id)))
       AgentRuntime.manager().ensureConnected(task, host, resume === true || entered).catch(() => {});
   }
@@ -1654,8 +1651,8 @@ struct Index {
       try { this.agentView = LocalAgentRuntime.manager().open(this.task()); } catch (error) { this.toast((error as Error).message); }
       return;
     }
-    if (!this.task() || !this.host()) return;
     const task = this.task(); const host = this.host();
+    if (!task || !host || ApplicationRuntime.forks().busy(task.id)) return;
     this.prepareForkTarget(task, host).then(() => AgentRuntime.manager().connect(task, host))
       .catch((error: Error) => {
         // Failures recorded on the session already appear in the connection banner.

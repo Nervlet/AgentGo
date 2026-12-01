@@ -50,7 +50,7 @@ export function copyTaskDeletion(value?: TaskDeletion): TaskDeletion | undefined
   return value ? { stage: value.stage, hostname: value.hostname, port: value.port, username: value.username } : undefined;
 }
 
-/** A branch preview belongs to the source locally until its first send. */
+/** The original input retained during an in-place edit preview. */
 export interface TaskForkDraft {
   editing?: boolean;
   entryId?: string;
@@ -223,7 +223,7 @@ export function reusableGlobalDraft(tasks: TaskSession[], selectedTaskId: string
 /** Unsent input stays recoverable locally without becoming a conversation in the sidebar. */
 export function isTaskDraft(task: TaskSession): boolean {
   if (task.scope === 'project' && task.remoteHistory === true) return false;
-  // A fork target exists only after Send. Even an empty first-message branch must remain recoverable.
+  // Even an empty first-message branch must remain visible and recoverable.
   if (task.forkOrigin) return false;
   return task.status === 'idle' && !task.messages.some((message: ChatMessage) =>
     message.role === 'user' || message.role === 'assistant');

@@ -154,6 +154,21 @@ test('fork refuses existing target history and leaves both histories intact', as
   assert.deepEqual(fs.readFileSync(file), before);
 });
 
+test('fork ignores a concurrent partial tail, even if it parses, but cannot anchor to it', async t => {
+  const f = await fixture(t);
+  f.user('older question'); f.assistant('older answer');
+  const chosen = f.user('saved question'); const tail = f.assistant('live answer');
+  const file = f.manager.getSessionFile();
+  fs.appendFileSync(file, JSON.stringify({type:'message', id:'uncommitted', parentId:tail,
+    message:{role:'user', content:'missing final newline'}}));
+  const before = fs.readFileSync(file);
+  await assert.rejects(() => f.fork('uncommitted'), {code:'FORK_MESSAGE_UNAVAILABLE'});
+  assert.equal(fs.existsSync(f.targetDir), false);
+  assert.equal((await f.fork(chosen)).draft, 'saved question');
+  assert.deepEqual(f.resume().buildSessionContext().messages.map(m => m.role), ['user', 'assistant']);
+  assert.deepEqual(fs.readFileSync(file), before);
+});
+
 test('fork rejects incomplete parent chains and malformed persisted lines without creating target', async t => {
   const f = await fixture(t);
   const chosen = f.user('draft'); f.assistant('answer');

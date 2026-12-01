@@ -161,8 +161,12 @@
       "value": "项目执行地址已变化，请重新打开后重试"
     },
     {
-      "name": "application_the_fork_or_edit_draft_was_saved_review_it_in_the_native_chat_and",
-      "value": "分支或编辑草稿已保存，请在原生会话页核对后点击发送；尚未创建远程分支或执行消息。"
+      "name": "application_fork_created_review_draft",
+      "value": "分支已创建，请在新会话中核对草稿。草稿未发送。"
+    },
+    {
+      "name": "application_edit_draft_saved",
+      "value": "编辑草稿已保存，请在会话中核对。草稿未发送。"
     },
     {
       "name": "application_unknown_fork_operation",

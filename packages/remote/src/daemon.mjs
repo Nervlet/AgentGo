@@ -18,7 +18,7 @@ import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from 
 import { API_VERSION } from './protocol.mjs';
 import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
 import { RuntimeUpdateGate } from './runtime-update.mjs';
-export const VERSION = '0.1.48';
+export const VERSION = '0.1.49';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -52,7 +52,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
     runs.isBusy();
     const ids=new Set([...runs.active.keys(),...runs.recovering.keys(),...runs.mutating,
       ...worktrees.integrating.keys(),...worktrees.preparing.keys()]);
-    return {targetVersion:updateGate.target(),blockedSessions:[...ids].map(sessionId=>({sessionId,title:store.snapshot(sessionId).title})),
+    return {targetVersion:updateGate.target(),blockedSessions:[...ids].filter(sessionId=>store.sessions.has(sessionId)).map(sessionId=>({sessionId,title:store.record(sessionId).snapshot.title})),
       commandJobs:commands.busyCount(),pluginBusy:!!(plugins.curated.busy()||plugins.curated.installations.size||plugins.curated.activation),admissions};
   }
   function busy(){return runs.isBusy()||commands.isBusy()||admissions>0||plugins.curated.busy()||plugins.curated.installations.size||plugins.curated.activation;}
@@ -128,6 +128,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               // The snapshot is the initial event boundary. Do not await between
               // ensure, subscription and the response below: live worker events
               // must follow this one snapshot, without replaying its history.
+              if(runs.mutating.has(p.sessionId)&&!store.sessions.has(p.sessionId))fail('RUN_ACTIVE','会话仍在处理中');
               const snapshot=store.ensure(p);
               subscribed.add(snapshot.sessionId);
               result={snapshot};break;

@@ -10,6 +10,7 @@ import { controlText } from './helpers/control.mjs';
 import {RunService} from '../src/run-service.mjs';
 import {createPiRun,loadPi} from '../src/pi-adapter.mjs';
 import {createWorkerRun} from '../src/worker-runtime.mjs';
+import {forkPiSession} from '../src/pi-fork.mjs';
 const model={provider:'deepseek',modelId:'deepseek-flash'},credential={apiKey:'private-key-never-persist'};
 class Child extends EventEmitter{sent=[];send(message,callback){this.sent.push(message);callback?.();}kill(){this.emit('exit',0);}}
 function fixture(t,options={}){const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-features-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));const store=new EventStore(root);store.ensure({sessionId:'source',cwd:root});const children=[];const runs=new RunService(store,{sdkReady:()=>true,workerFactory:()=>{const child=new Child();children.push(child);return child;},...options});return {root,store,runs,children};}
@@ -102,6 +103,57 @@ test('fork commits native Pi data, preserves source, and retries idempotently',a
  assert.equal((await runs.forkSessionAt(params)).duplicate,true);assert.deepEqual(fs.readFileSync(native.file),original);
  assert.equal(new EventStore(root).snapshot('branch').fork.sourceSessionId,'source');
 });
+test('forking while the source streams preserves its active run, queue and Pi history',async t=>{
+ const {root,store,runs,children}=fixture(t);
+ const first=start(runs),native=nativeHistory(store.directory('source'),root,first.runId);
+ native.user('Earlier prompt');native.assistant([{type:'text',text:'Earlier answer'}]);
+ finish(children[0]);
+ const next=runs.start({sessionId:'source',requestId:'next',prompt:'Streaming now',model,credential});
+ native.append('custom',{customType:'agentgo.run',data:{runId:next.runId}});
+ const anchor=native.user('Streaming now');enqueue(runs,next.runId,{mode:'followUp'});
+ const child=children[1], sent=structuredClone(child.sent), before=store.snapshot('source');
+ const original=fs.readFileSync(native.file);
+ const params={sourceSessionId:'source',targetSessionId:'branch',messageId:'pi-'+anchor};
+ const result=await runs.forkSessionAt(params);
+ assert.equal(result.draft,'Streaming now');
+ assert.deepEqual(result.snapshot.messages.map(m=>m.text),['Earlier prompt','Earlier answer']);
+ assert.equal(result.snapshot.activeRunId,null);
+ assert.equal((await runs.forkSessionAt(params)).duplicate,true);
+ assert.deepEqual(store.snapshot('source'),before);
+ assert.deepEqual(child.sent,sent);
+ assert.deepEqual(fs.readFileSync(native.file),original);
+ child.emit('message',{type:'event',eventType:'message.delta',data:{messageId:'live-answer',contentIndex:0,contentType:'text',delta:'still streaming'}});
+ assert.equal(store.snapshot('source').activeRunId,next.runId);
+ assert.equal(store.snapshot('source').queue[0].status,'queued');
+ finish(child);
+ assert.equal(store.snapshot('source').activeRunId,null);
+});
+
+test('a live transport user cannot be forked before a complete Pi entry exists',async t=>{
+ const {root,store,runs,children}=fixture(t);
+ const {runId}=start(runs),native=nativeHistory(store.directory('source'),root,runId);
+ await assert.rejects(runs.forkSessionAt({sourceSessionId:'source',targetSessionId:'branch',messageId:'user-'+runId}),
+  {code:'FORK_MESSAGE_UNAVAILABLE'});
+ assert.equal(fs.existsSync(store.directory('branch')),false);
+ assert.equal(store.snapshot('source').activeRunId,runId);
+ finish(children[0]);
+});
+
+test('source can settle during fork and the same target can be recovered after a lost reply',async t=>{
+ let release;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const {root,store,runs,children}=fixture(t,{forkSession:async args=>{await gate;return forkPiSession(args);}});
+ const {runId}=start(runs),native=nativeHistory(store.directory('source'),root,runId),id=native.user('Original');
+ const params={sourceSessionId:'source',targetSessionId:'branch',messageId:'pi-'+id};
+ const pending=runs.forkSessionAt(params);
+ await assert.rejects(runs.forkSessionAt(params),{code:'RUN_ACTIVE'});
+ assert.throws(()=>runs.start({sessionId:'source',requestId:'edit',prompt:'edited',model,credential,replaceEntryId:id}),{code:'RUN_ACTIVE'});
+ native.assistant([{type:'text',text:'Source finishes'}]);finish(children[0]);release();
+ assert.equal((await pending).draft,'Original');
+ assert.equal((await runs.forkSessionAt(params)).duplicate,true);
+ assert.equal(store.snapshot('source').messages.at(-1).text,'Source finishes');
+});
+
 test('failed fork leaves no empty target and cannot race source execution',async t=>{
  let release;const {root,store,runs,children}=fixture(t,{forkSession:()=>new Promise((resolve,reject)=>{release=()=>reject(Error('synthetic failure'));})});
  const {runId}=start(runs),native=nativeHistory(store.directory('source'),root,runId),id=native.user('Original');finish(children[0]);

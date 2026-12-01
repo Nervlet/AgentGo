@@ -215,10 +215,14 @@ test('restoring failed queued input preserves the current draft and never sends 
   p.restoreQueued('Failed message');assert.deepEqual(drafts,[['Still editing\n\nFailed message',p.task.id]]);
 });
 
-test('historical user fork capability is gated by connection and settled run', () => {
+test('only anchored users can fork, even while the remote source is running', () => {
   const h=harness();h.open();const p=h.pane;p.capabilities=['session.fork'];p.agentConnected=true;
-  assert.equal(p.canFork({role:'user'}),true);assert.equal(p.canFork({role:'assistant'}),false);
-  p.task.status='running'; p.agentRunning=true;assert.equal(p.canFork({role:'user'}),false);
+  const user={role:'user',piEntryId:'historical'};
+  assert.equal(p.canFork(user),true);assert.equal(p.canFork({...user,role:'assistant'}),false);
+  p.task.status='running';p.agentRunning=true;p.agentBusy=true;
+  assert.equal(p.canFork(user),true);assert.equal(p.canFork({role:'user'}),false);
+  p.contextChanging=true;assert.equal(p.canFork(user),false);
+  p.contextChanging=false;p.agentConnected=false;assert.equal(p.canFork(user),false);
 });
 
 test('fork preview truncates only the presented history and cancellation restores the original reading anchor', () => {
