@@ -5,13 +5,14 @@ import {generateSessionTitle} from '../../../plugins/packages/session-naming/src
 import {generatePromptSuggestion} from '../../../plugins/packages/session-naming/src/prompt-suggestion.mjs';
 import {normalizeModel,normalizeCredential} from './model.mjs';
 import {redact} from './secrets.mjs';
+import {sideChatModelContext,sideChatAnswer} from './side-chat-context.mjs';
 let started=false;
 process.umask(0o077);
 process.on('disconnect',()=>process.exit(0));
 process.on('message',async config=>{
   if(started||config?.type!=='generate')return;started=true;
   const releaseProxy=installProxyTransport();let releaseGuard=()=>{};
-  const suggestion=config.purpose==='suggestion';
+  const suggestion=config.purpose==='suggestion', side=config.purpose==='side';
   const generate=suggestion?generatePromptSuggestion:generateSessionTitle;
   let value=null;
   try {
@@ -19,7 +20,12 @@ process.on('message',async config=>{
     releaseGuard=installProviderFetchGuard(selection.provider==='radius'?radiusGateway(selection):undefined);
     const {sdk,ai}=await loadPi();
     const {modelRuntime,model,thinkingLevel}=await prepareProviderRuntime({...selection,thinkingLevel:undefined},credential.apiKey,sdk,ai,credential);
-    value=await generate(config.messages,{
+    if(side){
+      const context=sideChatModelContext(config.request.question,config.request.previous,config.context);
+      const response=await modelRuntime.streamSimple(model,context,{maxTokens:1800,reasoning:thinkingLevel}).result();
+      const answer=sideChatAnswer(response);
+      value=answer?redact(answer,credential.apiKey):null;
+    }else value=await generate(config.messages,{
       currentTitle:config.currentTitle,
       complete:async(prompt,signal)=>{
         const result=await modelRuntime.streamSimple(model,{messages:[{role:'user',content:[{type:'text',text:prompt}],timestamp:Date.now()}]},
@@ -29,5 +35,5 @@ process.on('message',async config=>{
       }
     });
   }catch{}finally{releaseGuard();releaseProxy();if(config.credential)config.credential.apiKey='';}
-  if(process.connected)process.send(suggestion?{suggestion:value}:{title:value},()=>process.exit(0));else process.exit(0);
+  if(process.connected)process.send(side?{sideAnswer:value}:suggestion?{suggestion:value}:{title:value},()=>process.exit(0));else process.exit(0);
 });

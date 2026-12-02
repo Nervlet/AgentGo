@@ -2011,6 +2011,62 @@
     {
       "name": "image_viewer_zoom_percent",
       "value": "%1$d%%"
+    },
+    {
+      "name": "side_chat_title",
+      "value": "Side Chat"
+    },
+    {
+      "name": "side_chat_close",
+      "value": "Close Side Chat"
+    },
+    {
+      "name": "side_chat_stop",
+      "value": "Stop the side reply"
+    },
+    {
+      "name": "side_chat_send",
+      "value": "Send to Side Chat"
+    },
+    {
+      "name": "side_chat_hint",
+      "value": "Ask about this chat without interrupting the main task. Side Chat does not use tools."
+    },
+    {
+      "name": "side_chat_placeholder",
+      "value": "Ask a side question"
+    },
+    {
+      "name": "side_chat_waiting",
+      "value": "Waiting for the side reply…"
+    },
+    {
+      "name": "side_chat_text_only",
+      "value": "Side Chat takes text only. Your main draft and attachments were kept."
+    },
+    {
+      "name": "side_chat_keep_draft",
+      "value": "Finish the current side question or draft first. Your main draft was kept."
+    },
+    {
+      "name": "side_chat_question_limit",
+      "value": "Use a side question of no more than 4,000 characters."
+    },
+    {
+      "name": "side_chat_sign_in",
+      "value": "Sign in to your Huawei account before asking in Side Chat."
+    },
+    {
+      "name": "side_chat_failed",
+      "value": "No side reply was received. Try again."
+    },
+    {
+      "name": "side_chat_connect",
+      "value": "Connect the chat and select a model to ask a side question."
+    },
+    {
+      "name": "side_chat_runtime_required",
+      "value": "Side Chat needs a newer remote Runtime."
     }
   ]
 }

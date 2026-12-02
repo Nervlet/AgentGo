@@ -34,6 +34,7 @@ export struct ComposerActions {
   onBeforeOpen: () => void = () => {};
   onAddFiles: () => void = () => {};
   onAddImages: () => void = () => {};
+  onSideChat: () => void = () => {};
   onResources: () => Promise<AgentResource[]> = async () => [];
   onCommand: (command: string) => void = () => {};
 
@@ -79,6 +80,7 @@ export struct ComposerActions {
     Column({ space: 2 }) {
       this.menuItem('image', this.localized($r('app.string.chat_photos_and_images')), () => this.onAddImages())
       this.menuItem('file', this.localized($r('app.string.chat_upload_file')), () => this.onAddFiles())
+      this.menuItem('chat', this.localized($r('app.string.side_chat_title')), () => this.onSideChat())
       if (this.showResources) {
         Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ left: 8, right: 8, top: 3, bottom: 3 })
         this.menuItem('command', this.localized($r('app.string.chat_skills_and_commands')), () => this.openResources())

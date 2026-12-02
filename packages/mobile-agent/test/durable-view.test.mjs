@@ -9,7 +9,7 @@ import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { readDurableView, createDurableReader } from '../src/durable-view.mjs';
 import { createPhoneRuntime } from './phone-harness.mjs';
 
-const emptyView = { fastMode: false, history: {total:0,revision:'0',before:undefined,after:undefined}, execution:{status:'idle',requestStatus:undefined,reason:undefined}, retiredReceipts:[] };
+const emptyView = { sideMessages: [], fastMode: false, history: {total:0,revision:'0',before:undefined,after:undefined}, execution:{status:'idle',requestStatus:undefined,reason:undefined}, retiredReceipts:[] };
 const selection = { provider: 'test', modelId: 'model', thinkingLevel: 'high' };
 const models = { getAuth: async () => undefined, getModel: (provider, modelId) => provider === 'test' && modelId === 'model' ? { id: modelId, provider } : undefined,
   streamSimple: () => { throw Error('A viewer must not call a model'); } };

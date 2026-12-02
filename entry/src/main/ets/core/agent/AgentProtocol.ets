@@ -25,6 +25,8 @@ export interface AgentModel {
   provider: string; modelId: string; accountSubject?: string; baseUrl?: string;
   thinkingLevel?: string; fastMode?: boolean; config?: AgentModelConfig;
 }
+export interface SideChatTurn { question: string; answer: string; }
+export interface SideChatPassage { role: string; text: string; }
 export interface AgentCredential { apiKey: string; authType?: 'oauth'; accountId?: string; expiresAt?: number; }
 export interface AgentParams {
   recoverySeq?: number; modelRevision?: number; proxyRevision?: number;
@@ -36,7 +38,7 @@ export interface AgentParams {
   inspect?: boolean; maintenance?: boolean; expectedPid?: number; targetVersion?: string;
   apiVersion?: number; protocolVersion?: number; sessionId?: string; cwd?: string; projectId?: string; title?: string; titleRevision?: number;
   before?: string; after?: string; around?: string; revision?: string; detailRef?: string; field?: string;
-  requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential;
+  requestId?: string; prompt?: string; model?: AgentModel; credential?: AgentCredential; sideTurns?: SideChatTurn[];
   runId?: string; mode?: 'steer' | 'followUp'; customInstructions?: string;
   sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
   pluginId?: string; config?: NetworkProxyPatch; node?: string;
@@ -105,6 +107,7 @@ export interface AgentResult {
   curatedPlugin?: CuratedPluginState; pluginTools?: CuratedToolDefinition[]; pluginJob?: CuratedToolJob;
   messages?: AgentMessage[]; history?: AgentHistory; navigation?: AgentNavigation; detail?: AgentDetail;
   commandJob?: ApplicationJobOutput; delegatedRun?: ApplicationJobOutput; cwd?: string;
+  sideAnswer?: string | null;
   title?: string | null; suggestion?: string | null; updated?: boolean; deleted?: boolean; sessionId?: string; sdkReady?: boolean; resources?: AgentResource[];
   pid?: number; inspectionOnly?: boolean;
   apiVersion?: number; protocolVersion?: number; version?: string; runtimeSha256?: string; capabilities?: string[]; snapshot?: AgentSnapshot;

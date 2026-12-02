@@ -17,7 +17,7 @@ import { AgentAccountInfo, agentProviderModels, agentAccountModels, agentSession
 import { AgentAccountRuntime } from '../AgentAccountRuntime';
 import { AgentEvent, AgentEventData, AgentSnapshot, AgentModel, AgentNavigation, AgentNavigationEntry, AgentDetail } from '../AgentProtocol';
 import { applyAgentEvent, validAgentMessage, validAgentHistory, validAgentNavigation, mergeAgentHistory } from '../AgentState';
-import { AgentMessage } from '../AgentProtocol';
+import { AgentMessage, SideChatTurn, SideChatPassage } from '../AgentProtocol';
 import { LocalDurableStorage } from './LocalDurableStorage';
 import { LocalAgentPacket, LocalAgentCommand, LocalAgentRecord, LocalDurableView, LocalViewQuery, LocalExecutionState, LocalHistoryPatch, LocalToolExecutor, LocalToolReceipt } from './LocalAgentProtocol';
 import { applyLocalHistoryPatch } from './LocalAgentProjection';
@@ -30,7 +30,7 @@ import { localImagePreview } from './LocalImagePreview';
 import { findCapabilityDefinition } from '../../application/CapabilityDefinitions';
 interface LocalNamingMessage { role: string; text: string; }
 class LocalNamingJob {
-  taskId: string = ''; runId: string = ''; key: string = ''; suggestion: boolean = false;
+  taskId: string = ''; runId: string = ''; key: string = ''; suggestion: boolean = false; sideChat: boolean = false;
   account?: AgentAccountInfo; timer: number = -1;
   resolve: (title: string | null) => void = () => {};
 }
@@ -45,7 +45,7 @@ class LocalSession {
   scheduler: LocalToolScheduler = new LocalToolScheduler();
   pausing: boolean = false;
   account?: AgentAccountInfo; publishTimer: number = -1;
-  snapshot: AgentSnapshot; runId: string = '';
+  snapshot: AgentSnapshot; runId: string = ''; sideMessages: SideChatPassage[] = [];
   execution: LocalExecutionState = { status: 'idle' };
   accessQueue: Promise<void> = Promise.resolve();
   accountId: string = ''; modelId: string = ''; thinkingLevel: string = ''; fastMode: boolean = false;
@@ -222,6 +222,7 @@ export class LocalAgentRuntime {
         lastError: previous.lastError, messages: value.messages, history: value.history };
       session.snapshot = session.loaded ? mergeAgentHistory(session.snapshot, incoming, direction) : incoming;
     }
+    if (value.sideMessages) session.sideMessages = value.sideMessages;
     session.execution = value.execution;
     let changed = false;
     if (!session.runId) {
@@ -390,7 +391,42 @@ export class LocalAgentRuntime {
     } catch (_) { if (this.naming.get(key) === job) this.cancelAuxiliaryText(key); }
     return pending;
   }
+  cancelSideChat(taskId: string, requestId: string): void {
+    const key = 'side:' + taskId;
+    if (this.naming.get(key)?.runId === requestId) this.cancelAuxiliaryText(key);
+  }
+  async askSideChat(task: TaskSession, requestId: string, prompt: string, sideTurns: SideChatTurn[], current: () => boolean): Promise<string | null> {
+    const identity = AppIdentityRuntime.access();
+    const session = this.sessions.get(task.id);
+    const key = 'side:' + task.id;
+    if (!session || !this.foreground || !this.engineReady || this.naming.has(key) || !current()) return null;
+    const job = new LocalNamingJob();
+    job.key = key; job.taskId = task.id; job.runId = requestId; job.sideChat = true;
+    const pending = new Promise<string | null>((resolve) => { job.resolve = resolve; });
+    const context = JSON.stringify(session.sideMessages);
+    this.naming.set(key, job); job.timer = setTimeout(() => this.cancelAuxiliaryText(key), 40000);
+    try {
+      const modelId = session.modelId;
+      const accountId = session.accountId;
+      const account = (await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo) => value.id === accountId);
+      if (!account || !supportsLocalProvider(account.provider)) { this.cancelSideChat(task.id, requestId); return null; }
+      const credential = await AgentAccountRuntime.credentialForConnection(account.id);
+      credential.apiKey = '';
+      if (!current() || !this.foreground || this.naming.get(key) !== job) { this.cancelSideChat(task.id, requestId); return null; }
+      job.account = account;
+      identity();
+      await this.sendCommand({ kind: 'name', taskId: task.id, runId: requestId, prompt, sideTurns,
+        context,
+        credentialReference: localCredentialReference(requestId, account.provider === 'openai-codex' ? credential.accountId : undefined),
+        selection: { provider: account.provider, modelId, baseUrl: account.baseUrl, config: account.config } });
+    } catch (_) { this.cancelSideChat(task.id, requestId); }
+    return pending;
+  }
   private async handleNaming(packet: LocalAgentPacket, job: LocalNamingJob): Promise<void> {
+    if (packet.kind === 'side.result') {
+      if (job.sideChat) this.finishTitle(job, typeof packet.sideAnswer === 'string' ? packet.sideAnswer.slice(0, 12000) : null);
+      return;
+    }
     if (packet.kind === 'name.result') {
       const value = job.suggestion ? packet.suggestion : packet.title;
       const clean = typeof value === 'string' && value.trim().length > 0 && value.length <= (job.suggestion ? 160 : 80) ? value.trim() : null;
@@ -535,7 +571,9 @@ export class LocalAgentRuntime {
       this.engineReady = true; this.sessions.forEach((s: LocalSession) => { this.publish(s); this.restore(s); }); return;
     }
     const titleJob = this.naming.get(packet.taskId ?? '');
-    const naming = titleJob?.runId === packet.runId ? titleJob : this.naming.get('suggestion:' + (packet.taskId ?? ''));
+    const sideJob = this.naming.get('side:' + (packet.taskId ?? ''));
+    const naming = sideJob?.runId === packet.runId ? sideJob :
+      titleJob?.runId === packet.runId ? titleJob : this.naming.get('suggestion:' + (packet.taskId ?? ''));
     if (naming && packet.runId === naming.runId) { await this.handleNaming(packet, naming); return; }
     const session = this.sessions.get(packet.taskId ?? ''); const runId = packet.runId ?? '';
     const access = this.access.get(packet.taskId ?? '');
@@ -577,12 +615,14 @@ export class LocalAgentRuntime {
         const value = JSON.parse(packet.context) as LocalDurableView;
         if (!value.messages || !value.messages.every(validAgentMessage) || !value.history || !validAgentHistory(value.history, false)) throw new Error(localized($r('app.string.agent_invalid_edited_history_405')));
         session.snapshot.messages = value.messages; session.snapshot.history = value.history;
+        session.sideMessages = value.sideMessages ?? [];
         this.publish(session, '', session.record.resume.replaceEntryId); await reply();
       } else if (packet.kind === 'projection') {
         if (typeof packet.context !== 'string' || packet.context.length > 8 * 1024 * 1024) throw new Error(localized($r('app.string.agent_session_display_records_are_too_large_377')));
         const patch = JSON.parse(packet.context) as LocalHistoryPatch;
         if (!patch || !Array.isArray(patch.messages) || !patch.messages.every(validAgentMessage) || !patch.history || !validAgentHistory(patch.history, false) ||
           !this.validExecution(patch.execution) || new Set(patch.messages.map((message: AgentMessage) => message.id)).size !== patch.messages.length) throw new Error(localized($r('app.string.agent_invalid_session_display_records_378')));
+        if (patch.sideMessages) session.sideMessages = patch.sideMessages;
         applyLocalHistoryPatch(session.snapshot, patch); session.execution = patch.execution; this.publish(session); await reply();
       } else if (packet.kind === 'tool.committed') {
         if (!packet.toolCallId || !/^durable-[1-9]\d*$/.test(packet.toolCallId)) throw new Error(localized($r('app.string.agent_invalid_operation_receipt_id_406')));

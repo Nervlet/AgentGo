@@ -91,6 +91,7 @@ export function harness(localeState) {
     '../../../core/workspace/WorkbenchModels': workspaceModel,
     '../../workspace/service/WorkspaceRuntime': { WorkspaceRuntime: branchRuntime },
     '../../../core/agent/AgentAccount': agentAccountModel,
+    '../model/SideChat': loadEts('entry/src/main/ets/features/chat/model/SideChat.ets'),
     '../model/ConversationResources': loadEts('entry/src/main/ets/features/chat/model/ConversationResources.ets'),
     '../model/ConversationNavigation': localModels?.navigation ?? navigation,
     '../model/ConversationPresentation': localModels?.conversation ?? conversationPresentation,

@@ -2011,6 +2011,62 @@
     {
       "name": "image_viewer_zoom_percent",
       "value": "%1$d%%"
+    },
+    {
+      "name": "side_chat_title",
+      "value": "旁聊"
+    },
+    {
+      "name": "side_chat_close",
+      "value": "关闭旁聊"
+    },
+    {
+      "name": "side_chat_stop",
+      "value": "停止旁聊回复"
+    },
+    {
+      "name": "side_chat_send",
+      "value": "发送到旁聊"
+    },
+    {
+      "name": "side_chat_hint",
+      "value": "可以就当前对话提问，不打断主任务。旁聊不调用工具。"
+    },
+    {
+      "name": "side_chat_placeholder",
+      "value": "输入旁聊问题"
+    },
+    {
+      "name": "side_chat_waiting",
+      "value": "正在等待旁聊回复…"
+    },
+    {
+      "name": "side_chat_text_only",
+      "value": "旁聊只支持文字，主聊天的草稿和附件已保留。"
+    },
+    {
+      "name": "side_chat_keep_draft",
+      "value": "请先处理当前旁聊的问题或草稿，主聊天的草稿已保留。"
+    },
+    {
+      "name": "side_chat_question_limit",
+      "value": "旁聊问题不能超过 4000 个字符。"
+    },
+    {
+      "name": "side_chat_sign_in",
+      "value": "请先登录华为账号，再发送旁聊问题。"
+    },
+    {
+      "name": "side_chat_failed",
+      "value": "未收到旁聊回复，请重试。"
+    },
+    {
+      "name": "side_chat_connect",
+      "value": "请连接当前会话并选择模型，再发送旁聊问题。"
+    },
+    {
+      "name": "side_chat_runtime_required",
+      "value": "旁聊需要更新远端 Runtime。"
     }
   ]
 }

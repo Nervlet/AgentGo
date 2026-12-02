@@ -1,5 +1,6 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { projectArtifact, projectEntries, plain } from './durable-projection.mjs';
+import { SIDE_CONTEXT_ENTRIES, boundedSideChatPassages, sideChatPassage } from '../../remote/src/side-chat-context.mjs';
 import { findSubmission, isRecoveryRequest, publicRequestId } from './durable-requests.mjs';
 
 export const HISTORY_PAGE_SIZE = 40;
@@ -43,6 +44,9 @@ export function createDurableHistory(root, storage, cache = {}) {
         else cache.turns.splice(lo, 0, latest);
       }
     }
+  }
+  function sideMessages(entries) {
+    return boundedSideChatPassages(entries.slice(-SIDE_CONTEXT_ENTRIES).flatMap(entry => (entry.model ?? []).map(sideChatPassage).filter(Boolean)));
   }
   function project(entries, live) {
     const messages = projectEntries(entries), turns = cache.turns;
@@ -102,7 +106,7 @@ export function createDurableHistory(root, storage, cache = {}) {
     else if (direction === 'after' || direction === 'around') entries = await forward(numeric(direction === 'around' ? entryId : cursor) + (direction === 'after' ? 1 : 0), latest);
     else entries = latest ? await backward(latest) : [];
     const messages = project(entries, live);
-    return { messages, history: await describe(entries, latest, messages) };
+    return { messages, history: await describe(entries, latest, messages), ...(direction === 'latest' ? { sideMessages: sideMessages(entries) } : {}) };
   }
   async function delta(requestId, live) {
     await loadTurns(requestId); const latest = await end();
@@ -125,7 +129,7 @@ export function createDurableHistory(root, storage, cache = {}) {
     const entries = new Set(tail.map(entry => String(entry.id))), retained = all.filter(message => entries.has(message.piEntryId));
     const ids = new Set(retained.map(message => message.id));
     for (const id of sent.keys()) if (!ids.has(id)) sent.delete(id);
-    return { messages, history: await describe(tail, latest, retained) };
+    return { messages, history: await describe(tail, latest, retained), sideMessages: sideMessages(tail) };
   }
   async function navigation(requestId, offset = 0, revision) {
     if (!Number.isSafeInteger(offset) || offset < 0) throw Error('会话导航位置无效');

@@ -12,13 +12,14 @@ import { fail, text, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
 import { BuiltinPluginService } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
+import { SideChatService } from './side-chat-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
 import {WorktreeService} from './worktree-service.mjs';
 import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from './workspace-git.mjs';
 import { API_VERSION } from './protocol.mjs';
 import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
 import { RuntimeUpdateGate } from './runtime-update.mjs';
-export const VERSION = '0.1.49';
+export const VERSION = '0.1.50';
 
 function acquireLock(paths) {
   // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
@@ -47,7 +48,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
   if(!acquireLock(paths))return null;
   const sockets=new Set();let closing=false,admissions=0;
   const updateGate=new RuntimeUpdateGate(VERSION);
-  let store,runs,server,plugins,titles,commands,worktrees;
+  let store,runs,server,plugins,titles,sideChats,commands,worktrees;
   function updateStatus(){
     runs.isBusy();
     const ids=new Set([...runs.active.keys(),...runs.recovering.keys(),...runs.mutating,
@@ -74,18 +75,20 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
     commands=new CommandJobService(paths.data,{environment:()=>plugins.environment()});
     await plugins.start();
     titles=new SessionTitleService(store,{environment:()=>plugins.environment(),...runOptions.titleOptions});
+    sideChats=new SideChatService(store,{environment:sessionId=>plugins.environment(sessionId),...runOptions.sideChatOptions});
     server=net.createServer(socket=>{
       sockets.add(socket);socket.on('error',()=>{});
       const subscribed=new Set();let initialized=false,inspected=false,queue=Promise.resolve();
       const onEvent=event=>{if(subscribed.has(event.sessionId))sendFrame(socket,{v:3,event});};
       store.on('event',onEvent);
-      socket.on('close',()=>{updateGate.release(socket);sockets.delete(socket);store.off('event',onEvent);});
+      socket.on('close',()=>{sideChats.closeOwner(socket);updateGate.release(socket);sockets.delete(socket);store.off('event',onEvent);});
       async function handle(request){
+        if(socket.destroyed)return;
         const id=typeof request?.id==='string'?request.id:null;
         let admitted=false;
         try {
           if(closing)fail('SERVER_STOPPING','远端服务正在更新，请重新连接');
-          if(request?.method==='hello'){initialized=false;inspected=false;updateGate.release(socket);}
+          if(request?.method==='hello'){initialized=false;inspected=false;sideChats.closeOwner(socket);updateGate.release(socket);}
           if(request?.v!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
           text(id,'请求标识',160);text(request.method,'方法',80);
           const p=request.params??{};if(typeof p!=='object'||Array.isArray(p)||p===null)fail('INVALID_ARGUMENT','参数无效');
@@ -93,7 +96,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
           const runAdmission=['run.start','run.continue','run.retry','session.compact','workspace.integrate','workspace.revert'].includes(request.method)||
             (request.method==='run.enqueue'&&p.mode!=='steer');
           const commandAdmission=request.method==='command.start';
-          const otherAdmission=['session.fork','session.title.generate','session.suggestion.generate','workspace.initializeGit','workspace.configure','plugins.curated.install','credentials.check'].includes(request.method);
+          const otherAdmission=['session.fork','session.title.generate','session.suggestion.generate','session.side.ask','workspace.initializeGit','workspace.configure','plugins.curated.install','credentials.check'].includes(request.method);
           const duplicate=runAdmission?runs.lookup(p).accepted:commandAdmission?commands.has(p.jobId):false;
           if((runAdmission||commandAdmission||otherAdmission)&&!duplicate){updateGate.admit();admissions++;admitted=true;}
           let result;
@@ -102,7 +105,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               if(p.inspect!==true&&p.apiVersion!==API_VERSION)fail('CLIENT_API_MISMATCH','The app and remote Agent APIs are incompatible. Existing connections and tasks were left running. Update the app or use a compatible remote runtime.');
               inspected=p.inspect===true;initialized=!inspected;if(inspected)subscribed.clear();
-              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model','plugins.network-proxy.revisions','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.steer','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','session.artifacts','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
+              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model','plugins.network-proxy.revisions','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.steer','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','session.side','session.artifacts','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;
@@ -138,7 +141,9 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             case 'session.suggestion.generate':await plugins.prepare();result=await titles.generate(p,'suggestion');break;
             case 'session.suggestion.cancel':titles.cancel(p.sessionId,'suggestion');result={cancelled:true};break;
             case 'session.title.set':titles.cancel(p.sessionId);result=store.setTitle(p);break;
-            case 'session.delete':titles.cancelAll(p.sessionId);result=await runs.deleteSession(p);subscribed.delete(p.sessionId);break;
+            case 'session.side.ask':result=await sideChats.ask(p,socket);break;
+            case 'session.side.cancel':result={cancelled:sideChats.cancel(p,socket)};break;
+            case 'session.delete':titles.cancelAll(p.sessionId);result=await runs.deleteSession(p);sideChats.cancelSession(p.sessionId);subscribed.delete(p.sessionId);break;
             case 'session.list':result={sessions:store.list()};break;
             case 'session.read':result=store.snapshot(p.sessionId);break;
             case 'session.history':result={snapshot:store.snapshot(p.sessionId,p)};break;
@@ -192,7 +197,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
       // Match the App frame budget; individual methods retain their own limits.
       const decoder=new JsonLineDecoder(request=>{queue=queue.then(()=>{
         // Auxiliary requests must not serialize the next user prompt behind model generation.
-        if(['session.title.generate','session.suggestion.generate'].includes(request?.method)){void handle(request);return;}
+        if(['session.title.generate','session.suggestion.generate','session.side.ask'].includes(request?.method)){void handle(request);return;}
         return handle(request);
       }).catch(()=>socket.destroy());},error=>{sendFrame(socket,{v:3,id:null,error:publicError(error)});if(error.code==='FRAME_TOO_LARGE')socket.end();},4*1024*1024);
       socket.on('data',data=>decoder.push(data));
@@ -205,7 +210,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
     if(closePromise)return closePromise;
     closing=true;
     closePromise=(async()=>{
-      titles.close();await runs.shutdown();await plugins.close();
+      sideChats.close();titles.close();await runs.shutdown();await plugins.close();
       for(const socket of sockets){socket.end();setTimeout(()=>socket.destroy(),200).unref();}
       await new Promise(resolve=>server.close(resolve));releaseLock();
       try{fs.unlinkSync(paths.socket);}catch{}

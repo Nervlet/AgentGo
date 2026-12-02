@@ -33,6 +33,7 @@ import { AgentRpcClient, AgentRemoteError } from './AgentRpcClient';
 import { AGENT_API_VERSION, AgentHandshakeError, requireCompatibleAgent } from './AgentHandshake';
 import { connectRemoteAgent } from './RemoteAgentConnection';
 import { AgentSessionCache, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
+import { SideChatTurn } from './AgentProtocol';
 export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string; fastMode?: boolean;
   /** Host/transport/setup failure only; run failures belong to their transcript turn. */
@@ -228,6 +229,31 @@ export class AgentRuntime {
     const session = this.sessions.get(taskId);
     if (session?.connected && session.rpc && session.capabilities.includes('session.suggestion'))
       session.rpc.request('session.suggestion.cancel', { sessionId: taskId }).catch(() => {});
+  }
+  cancelSideChat(taskId: string, requestId: string): void {
+    const session = this.sessions.get(taskId);
+    session?.rpc?.request('session.side.cancel', { sessionId: taskId, requestId }).catch(() => {});
+  }
+  async askSideChat(task: TaskSession, requestId: string, prompt: string, sideTurns: SideChatTurn[], current: () => boolean): Promise<string | null> {
+    const identity = AppIdentityRuntime.access();
+    const session = this.sessions.get(task.id);
+    if (!session?.connected || !session.rpc || !session.capabilities.includes('session.side') || sessionDeletionPending(task.id)) return null;
+    const rpc = session.rpc;
+    const generation = session.generation;
+    const choice = session.snapshot?.model;
+    const modelId = session.modelId;
+    const accountId = session.accountId;
+    const accounts = await AgentAccountRuntime.store().list();
+    const account = choice ? accountForModel(accounts, choice) : accounts.find((item: AgentAccountInfo) => item.id === accountId);
+    if (!account || !current()) return null;
+    const credential = await this.connectionCredential(session, account);
+    try {
+      if (!current() || generation !== session.generation || rpc !== session.rpc || !session.connected) return null;
+      identity();
+      const model = choice ?? modelForAccount(account, agentSessionModelId(account, modelId));
+      const result = await rpc.request('session.side.ask', { sessionId: task.id, requestId, prompt, sideTurns, model, credential }, 40000);
+      return current() && rpc === session.rpc && generation === session.generation ? result.sideAnswer ?? null : null;
+    } finally { credential.apiKey = ''; }
   }
   async syncTitle(task: TaskSession): Promise<void> {
     const session = this.sessions.get(task.id);

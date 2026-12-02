@@ -330,6 +330,49 @@ test('phone next-prompt generation is separate from naming and never invokes too
  assert.equal(packets.filter(p=>['tool','storage','event'].includes(p.kind)).length,0);
 });
 
+test('phone side questions run alongside the main model and can cancel only their own transport', { timeout: 8000 }, async () => {
+  const packets = [];
+  let main, mainSignal, sideSignal, seenContext, done, sideDone;
+  const finished = new Promise(resolve => { done = resolve; });
+  const sideFinished = new Promise(resolve => { sideDone = resolve; });
+  const runtime = createPhoneRuntime(packet => {
+    packets.push(packet);
+    if (packet.type === 'run.completed' || packet.type === 'run.failed') done(packet);
+    if (packet.kind === 'side.result' && packet.runId === 'side-2') sideDone(packet);
+  }, { models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_model, ctx, options) => {
+    if (options.sessionId?.startsWith('side-')) {
+      assert.equal(getCurrentTools(ctx.messages).length, 0);
+      seenContext = JSON.parse(ctx.messages[0].content[0].text);
+      if (options.sessionId === 'side-2') return stream(answer([{ type: 'text', text: 'Separate reply' }]));
+      sideSignal = options.signal;
+      return { result: () => new Promise(resolve => options.signal.addEventListener('abort', () => resolve(answer([], 'aborted')), { once: true })) };
+    }
+    mainSignal = options.signal;
+    main = new AssistantMessageEventStream();
+    return main;
+  } } });
+  const selection = { provider: 'test', modelId: 'fake' };
+  runtime.receive({ ...scope, kind: 'start', prompt: 'Main work', selection });
+  for (let i = 0; i < 100 && !main; i++) await tick();
+  assert.ok(main);
+  const question = { taskId: scope.taskId, kind: 'name', prompt: 'Explain the output', selection,
+    sideTurns: [{ question: 'What file?', answer: 'settings.json' }], context: '[{"role":"toolResult","text":"saved earlier"}]' };
+  runtime.receive({ ...question, runId: 'side-1' });
+  assert.equal(sideSignal.aborted, false);
+  runtime.receive({ ...scope, kind: 'name.stop', runId: 'side-1' });
+  assert.equal(sideSignal.aborted, true);
+  assert.equal(mainSignal?.aborted, false);
+  runtime.receive({ ...question, runId: 'side-2' });
+  assert.equal((await sideFinished).sideAnswer, 'Separate reply');
+  assert.equal(seenContext.recentMainChat[0].text, 'saved earlier');
+  assert.equal(seenContext.earlierSideChat[0].answer, 'settings.json');
+  const message = answer([{ type: 'text', text: 'Main answer' }]);
+  main.push({ type: 'done', reason: message.stopReason, message }); main.end(message);
+  assert.equal((await finished).type, 'run.completed');
+  assert.equal(packets.some(p => p.runId.startsWith('side-') && p.kind !== 'side.result'), false);
+  assert.equal(projected(packets).some(m => m.text.includes('Separate reply')), false);
+});
+
  test('new prompt cancels background naming without blocking the actual Agent',async()=>{
   const packets=[];let calls=0,namingSignal,runtime;runtime=createPhoneRuntime(p=>{packets.push(p);},{models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_m,_c,options)=>{if(++calls===1){namingSignal=options.signal;return {result:()=>new Promise(()=>{})};}return stream(answer([{type:'text',text:'正常回复'}]));}}});
   runtime.receive({...scope,kind:'name',context:JSON.stringify([{role:'user',text:'修复登录超时'}]),selection:{provider:'test',modelId:'fake'}});await tick();

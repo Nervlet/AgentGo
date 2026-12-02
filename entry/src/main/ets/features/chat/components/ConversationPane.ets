@@ -17,6 +17,7 @@ import { ConversationQueueBar } from './ConversationQueueBar';
 import { ComposerActions } from './ComposerActions';
 import { ComposerContextPicker } from './ComposerContextPicker';
 import { GitBranchChoices } from '../../workspace/service/WorkspaceService';
+import { sideChatCommand } from '../model/SideChat';
 import { insertResourceCommand } from '../model/ConversationResources';
 import { activityLabel } from '../model/ConversationSessionPresentation';
 import { TaskAttachment, LOCAL_ATTACHMENT_TARGET, attachmentTarget } from '../../../core/workspace/TaskAttachment';
@@ -170,6 +171,7 @@ export struct ConversationPane {
   onSteerQueued: (requestId: string) => Promise<void> = async () => {};
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
+  onSideChat: (fromComposer: boolean) => void = () => {};
   onEdit: (messageId: string) => void = () => {};
   onContinue: () => Promise<void> = async () => {};
   @State private recoveryError: string = '';
@@ -1137,12 +1139,18 @@ export struct ConversationPane {
     return this.task.draft.trim().length > 0 || (this.task.attachments?.length ?? 0) > 0;
   }
   private primaryContinue(): boolean { return this.showContinue() && !this.hasComposerContent(); }
-  private primaryCanSend(): boolean { return this.primaryContinue() ? this.canContinue() : this.canSend(); }
+  private primaryCanSend(): boolean { return this.isSideCommand() ? !this.voiceActive() && !this.composerComposing :
+    this.primaryContinue() ? this.canContinue() : this.canSend(); }
+  private isSideCommand(): boolean { return sideChatCommand(this.task.draft) !== undefined; }
   private primarySend(): void {
     if (this.primaryContinue()) { this.continueExecution(); return; }
     this.send();
   }
   private send(): void {
+    if (this.isSideCommand()) {
+      if (!this.voiceActive() && !this.composerComposing) this.onSideChat(true);
+      return;
+    }
     if (!this.canSend()) return;
     haptic('tap');
     this.jumpToLatest();
@@ -1676,7 +1684,7 @@ export struct ConversationPane {
               availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
               onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
               onAddFiles: () => this.onAddAttachments(), onAddImages: () => this.onAddImages(),
-              onResources: () => this.onResources(), onCommand: (command: string) => this.useCommand(command) })
+              onResources: () => this.onResources(), onCommand: (command: string) => this.useCommand(command), onSideChat: () => this.onSideChat(false) })
           }, (taskId: string) => taskId)
           if (this.showSessionControl()) {
             ForEach([this.task.id], (taskId: string) => {
@@ -1731,10 +1739,13 @@ export struct ConversationPane {
                 .border({ width: 0.5, color: $r('app.color.component_border') })
             }.id('agent-send').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
               .backgroundColor(Color.Transparent).enabled(this.primaryCanSend())
-              .accessibilityText(this.primaryContinue() ? this.localized($r('app.string.chat_continue_the_unfinished_task')) :
+              .accessibilityText(this.isSideCommand() ? this.localized($r('app.string.side_chat_send')) :
+                this.primaryContinue() ? this.localized($r('app.string.chat_continue_the_unfinished_task')) :
                 (this.running() ? this.localized($r('app.string.chat_add_to_queue')) : (this.inForkPreview() ? this.localized($r('app.string.chat_create_fork_and_send')) : this.globalSession() ? this.localized($r('app.string.chat_send_to_global_assistant')) : this.localized($r('app.string.chat_send_to_remote_agent')))))
               .onClick(() => this.primarySend())
-              .gesture(LongPressGesture({ repeat: false }).onAction(() => { if (this.running() && this.agentConnected) this.stopRun(); }))
+              .gesture(LongPressGesture({ repeat: false }).onAction(() => {
+                if (!this.isSideCommand() && this.running() && this.agentConnected) this.stopRun();
+              }))
           }.width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
           }
         }.width('100%').padding({ left: 2, right: 2, bottom: 2 })
