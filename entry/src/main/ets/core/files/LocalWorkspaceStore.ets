@@ -80,6 +80,14 @@ export class LocalWorkspaceStore {
     return { path, content, revision: await this.digest(bytes), exists: true };
   }
   nativePath(input: string): string { return this.native(localWorkspacePath(input)); }
+  /** Serialize shell mutations with the same file gateway that owns native editor saves. */
+  runInWorkspace<T>(operation: (directory: string) => Promise<T>): Promise<T> {
+    return this.serial(async (): Promise<T> => {
+      const root = this.native(LOCAL_WORKSPACE_ROOT);
+      try { return await operation(root); }
+      finally { this.changed(); }
+    });
+  }
   read(path: string): Promise<LocalFileDocument> { return this.serial((): Promise<LocalFileDocument> => this.readNow(path)); }
   documentImage(path: string, limit: number): Promise<Uint8Array | undefined> {
     return this.serial(async (): Promise<Uint8Array | undefined> => {

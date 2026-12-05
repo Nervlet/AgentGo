@@ -16,6 +16,7 @@ function sharedComposition(trace={}) {
  const vault={list:async()=>[],read(){throw Error('initialization must not read secrets');}};
  return {
   '../core/application/PromptSuggestionPreferences':{PromptSuggestionPreferences:{initialize(){}}},
+  '../core/files/LocalWorkspaceShell':{LocalWorkspaceShell:class{}},
   '../core/application/PromptSuggestionFlow':{PromptSuggestionFlow:class{offer(){return '';}setForeground(){}dispose(){}}},
   '../core/sync/CloudSyncRuntime':{CloudSyncRuntime:{configure(context,state){trace.sync={context,state};},foreground(){},dispose(){}}},
 
@@ -64,7 +65,7 @@ test('ApplicationRuntime initializes plugin targets from persistence without any
   '../core/ssh/SshRuntime':{SshRuntime:{configure(){},manager:()=>({})}},
   './AppAppearanceRuntime':{AppAppearanceRuntime:{preferences:()=>({}),save(){}}},
   '../core/workspace/WorkbenchModels':model,'../core/storage/WorkbenchStore':{WorkbenchStore},'../core/application/ApplicationWorkbench':workbench,'../core/application/ApplicationService':{ApplicationService},'../core/application/ApplicationSettings':{ApplicationSettings},
-  '../core/agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{localConfigured=true;},manager:()=>{if(!localConfigured)throw Error('手机 Agent 尚未初始化');return {setTools:fn=>{toolExecutor=fn;},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
+  '../core/agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{localConfigured=true;},manager:()=>{if(!localConfigured)throw Error('手机 Agent 尚未初始化');return {setTools:fn=>{toolExecutor=fn;},setLocalShell(){},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
   '../core/agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{remoteConfigured=true;},manager:()=>({subscribe(){},unsubscribe(){}})}},
   '../core/instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{instructionsConfigured++;},dispose:()=>{instructionsDisposed++;}}},
   '../features/settings/service/FeedbackRuntime':{FeedbackRuntime:{configure(){},dispose(){}}},
@@ -130,7 +131,7 @@ test('ApplicationRuntime retries failed native or plugin initialization without 
    '../core/workspace/WorkbenchModels':model,'../core/storage/WorkbenchStore':{WorkbenchStore},'../core/application/ApplicationWorkbench':workbench,'../core/application/ApplicationService':{ApplicationService},'../core/application/ApplicationSettings':{ApplicationSettings},
    '../core/agent/AgentRuntime':{AgentRuntime:{foreground(){},configure:()=>{},manager:()=>({subscribe(){},unsubscribe(){}})}},
    '../core/agent/local/LocalAgentRuntime':{LocalAgentRuntime:{configure:()=>{if(++localAttempts===1&&failure==='local')throw Error('initialization failed');localConfigured=true;},
-    manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
+    manager:()=>{assert.equal(localConfigured,true);return {setTools:fn=>{toolExecutor=fn;},setLocalShell(){},setExecutionPolicy(){},setForeground(){},executionChanged(){},open(){},restoreTasks(){}};}}},
    '../core/instructions/MachineInstructionsRuntime':{MachineInstructionsRuntime:{configure:()=>{},dispose:()=>{}}},
    '../features/settings/service/FeedbackRuntime':{FeedbackRuntime:{configure(){},dispose(){}}},
   '../core/files/LocalFilesRuntime':{LocalFilesRuntime:{configure(){},dispose(){},store:()=>({execute:async()=>''})}},

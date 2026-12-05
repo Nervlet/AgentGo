@@ -24,6 +24,7 @@ function harness(initial=new Map(), durableViews=new Map(), locale={language:'zh
     '../../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{beginSession(){},releaseSession(){}}},
     '../../mcp/McpHttp':{McpHttp:class {cancelRun(){}cancel(){}}},
     './LocalToolScheduler':loadEts('entry/src/main/ets/core/agent/local/LocalToolScheduler.ets'),
+    './LocalAgentProtocol':loadEts('entry/src/main/ets/core/agent/local/LocalAgentProtocol.ets'),
     './LocalImagePreview':{localImagePreview:async(ref,read)=>{await read(0);return {detailRef:ref,field:'thumbnail',text:'small-jpeg',mimeType:'image/jpeg',nextOffset:10,hasMore:false};}},
     '../../application/CapabilityDefinitions':loadEts('entry/src/main/ets/core/application/CapabilityDefinitions.ets'),
     './LocalAgentHttp':{LocalAgentHttp:class {cancelRun(){}cancel(){}async request(packet,_account,key){http.push({packet,key:plain(key)});}}}
@@ -79,6 +80,37 @@ test('global lifecycle exposes a paused flag independently of translated status 
   await h.runtime.handle(JSON.stringify({ kind: 'event', taskId: h.task.id, runId: start.runId, type: 'run.paused', data: {} }));
   assert.equal(h.runtime.view(h.task.id).paused, true); assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId, null);
   h.runtime.stop(h.task.id); assert.equal(h.runtime.view(h.task.id).paused, false);
+});
+
+test('only a supported local run can dispatch a shell call and cancellation is scoped to that call', async () => {
+  const h = harness();
+  const disabled = await h.start();
+  assert.equal(disabled.localShellAvailable, undefined);
+  await h.runtime.handle(JSON.stringify({ ...disabled, kind: 'tool', id: 'shell-disabled',
+    name: 'local_shell', toolCallId: 'durable-1', args: { command: 'pwd' } }));
+  assert.ok(h.commands.at(-1).error);
+
+  const enabled = harness();
+  let continueShell, ownsRun;
+  const wait = new Promise(resolve => { continueShell = resolve; });
+  enabled.runtime.setLocalShell({ available: () => true, async execute(args, active) {
+    assert.equal(args.command, 'pwd');
+    ownsRun = active;
+    await wait;
+    return 'stopped';
+  } });
+  const start = await enabled.start();
+  assert.equal(start.localShellAvailable, true);
+  const call = enabled.runtime.handle(JSON.stringify({ ...start, kind: 'tool', id: 'one-shell',
+    name: 'local_shell', toolCallId: 'durable-2', args: { command: 'pwd' } }));
+  await tick();
+  assert.equal(ownsRun(), true);
+  await enabled.runtime.handle(JSON.stringify({ ...start, kind: 'tool.cancel', id: 'other-shell' }));
+  assert.equal(ownsRun(), true);
+  await enabled.runtime.handle(JSON.stringify({ ...start, kind: 'tool.cancel', id: 'one-shell' }));
+  assert.equal(ownsRun(), false);
+  continueShell();
+  await call;
 });
 
 test('global runtime starts with no SSH and never puts credentials in its JS command or disk record',async()=>{

@@ -42,7 +42,13 @@ export interface LocalAgentCommand extends LocalViewQuery {
   replaceEntryId?: string;
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel; sideTurns?: SideChatTurn[];
   mcpServers?: McpServerInfo[]; title?: string; suggestPrompt?: boolean; credentialReference?: string; machineInstructions?: string; resume?: boolean;
+  localShellAvailable?: boolean;
   requestId?: string; abortPrevious?: boolean; accountId?: string; receiptIds?: string[];
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
+}
+export const LOCAL_WORKSPACE_SHELL_TOOL: string = 'local_shell';
+export interface LocalShellExecutor {
+  available(): boolean;
+  execute(args: AppToolArgs, active: () => boolean): Promise<string>;
 }
 export type LocalToolExecutor = (name: string, args: AppToolArgs, sourceId: string, operationId?: string) => Promise<string>;

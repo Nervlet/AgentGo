@@ -15,6 +15,7 @@ import { WorkbenchHistory } from './WorkbenchHistory';
 import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
 import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
 import { LocalFilesRuntime } from '../core/files/LocalFilesRuntime';
+import { LocalWorkspaceShell } from '../core/files/LocalWorkspaceShell';
 import { attachmentTarget } from '../core/workspace/TaskAttachment';
 import { FeedbackRuntime } from '../features/settings/service/FeedbackRuntime';
 import { DeviceMcpRuntime } from '../core/mcp/DeviceMcpRuntime';
@@ -272,6 +273,7 @@ export class ApplicationRuntime {
     LocalAgentRuntime.manager().setExecutionPolicy(()=>ApplicationRuntime.execution?.allowed()??false,
       (id:string,active:boolean):void=>ApplicationRuntime.execution?.activity('local-'+id,active));
     LocalAgentRuntime.manager().setTools((name, args, sourceId, operationId) => ApplicationRuntime.service().execute(name, args, sourceId, operationId));
+    LocalAgentRuntime.manager().setLocalShell(new LocalWorkspaceShell());
     ApplicationRuntime.foreground(ApplicationRuntime.foregroundActive);
   }
   static forks(): ApplicationForks { if (!ApplicationRuntime.forkOperations) throw new Error(localized($r('app.string.app_the_fork_service_is_not_ready_14'))); return ApplicationRuntime.forkOperations; }

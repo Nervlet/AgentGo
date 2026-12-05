@@ -20,6 +20,7 @@ import { applyAgentEvent, validAgentMessage, validAgentHistory, validAgentNaviga
 import { AgentMessage, SideChatTurn, SideChatPassage } from '../AgentProtocol';
 import { LocalDurableStorage } from './LocalDurableStorage';
 import { LocalAgentPacket, LocalAgentCommand, LocalAgentRecord, LocalDurableView, LocalViewQuery, LocalExecutionState, LocalHistoryPatch, LocalToolExecutor, LocalToolReceipt } from './LocalAgentProtocol';
+import { LOCAL_WORKSPACE_SHELL_TOOL, LocalShellExecutor } from './LocalAgentProtocol';
 import { applyLocalHistoryPatch } from './LocalAgentProjection';
 import { LocalAgentStore } from './LocalAgentStore';
 import { LocalAgentHttp } from './LocalAgentHttp';
@@ -39,7 +40,9 @@ class LocalSessionAccess {
   resolve: (value: LocalDurableView) => void = () => {};
   reject: (error: Error) => void = () => {};
 }
+interface LocalShellCall { cancelled: boolean; }
 class LocalSession {
+  shellCalls: Map<string, LocalShellCall> = new Map<string, LocalShellCall>();
   record: LocalAgentRecord; busy: boolean = false; error: string = ''; errorResource?: Resource; stopping: boolean = false;
   toolQueue: Promise<void> = Promise.resolve();
   scheduler: LocalToolScheduler = new LocalToolScheduler();
@@ -72,6 +75,7 @@ export class LocalAgentRuntime {
   private restart?: () => void;
   private foreground: boolean = true;
   private tools?: LocalToolExecutor;
+  private localShell?: LocalShellExecutor;
   private executable: () => boolean = (): boolean => this.foreground;
   private activity: (id: string, active: boolean) => void = () => {};
   setExecutionPolicy(executable: () => boolean, activity: (id: string, active: boolean) => void): void {this.executable=executable;this.activity=activity;}
@@ -128,6 +132,7 @@ export class LocalAgentRuntime {
   static configure(context: common.UIAbilityContext): void { if (!LocalAgentRuntime.current) LocalAgentRuntime.current = new LocalAgentRuntime(context); }
   static manager(): LocalAgentRuntime { if (!LocalAgentRuntime.current) throw new Error(localized($r('app.string.agent_on_device_agent_is_not_initialized_356'))); return LocalAgentRuntime.current; }
   setTools(executor: LocalToolExecutor): void { this.tools = executor; }
+  setLocalShell(executor: LocalShellExecutor): void { this.localShell = executor; }
   attach(sender: (command: LocalAgentCommand) => Promise<void>, restart: () => void): void {
     if (this.sender) this.detach();
     this.sender = sender; this.restart = restart; this.engineReady = false;
@@ -196,6 +201,7 @@ export class LocalAgentRuntime {
   }
   private async sendCommand(command: LocalAgentCommand): Promise<void> {
     if (!this.sender || !this.engineReady) throw new Error(localized($r('app.string.agent_on_device_agent_is_not_ready_try_again_later_370')));
+    if (command.kind === 'start' && this.localShell?.available()) command.localShellAvailable = true;
     await this.sender(command);
   }
   private session(id: string): LocalSession { const session = this.sessions.get(id); if (!session) throw new Error(localized($r('app.string.agent_global_session_is_not_open_371'))); return session; }
@@ -642,10 +648,24 @@ export class LocalAgentRuntime {
           receipt.state = 'completed'; receipt.result = packet.result; receipt.error = packet.error === true;
         }
         this.store.save(session.record); await reply();
+      } else if (packet.kind === 'tool.cancel') {
+        const call = session.shellCalls.get(packet.id ?? '');
+        if (call) call.cancelled = true;
       } else if (packet.kind === 'tool') {
+        const shell = packet.name === LOCAL_WORKSPACE_SHELL_TOOL ? this.localShell : undefined;
+        if (packet.name === LOCAL_WORKSPACE_SHELL_TOOL && (!packet.id || !shell?.available())) {
+          await reply('', localized($r('app.string.workspace_local_shell_unavailable'))); return;
+        }
+        const callId = packet.id ?? '';
+        const shellCall: LocalShellCall | undefined = shell ? { cancelled: false } : undefined;
+        if (shellCall) session.shellCalls.set(callId, shellCall);
+        const active = (): boolean => !session.stopping && !session.pausing && session.runId === runId &&
+          this.executable() && shellCall?.cancelled !== true;
         const operation = async (): Promise<void> => {
-          if (session.stopping || session.runId !== runId || !this.executable() || session.pausing) { await reply('', localized($r('app.string.agent_execution_stopped_408'))); return; }
-          if (!packet.toolCallId || !packet.name || !packet.args || !this.tools) { await reply('', localized($r('app.string.agent_invalid_app_tool_request_411'))); return; }
+          if (!active()) { await reply('', localized($r('app.string.agent_execution_stopped_408'))); return; }
+          if (!packet.toolCallId || !packet.name || !packet.args || (!shell && !this.tools)) {
+            await reply('', localized($r('app.string.agent_invalid_app_tool_request_411'))); return;
+          }
           const previous = session.record.receipts.find((r: LocalToolReceipt) => r.id === packet.toolCallId);
           if (previous && (previous.state === 'completed' || findCapabilityDefinition(packet.name)?.readOnly !== true)) {
             await reply(previous.result ?? '', previous.state === 'started' ? localized($r('app.string.agent_the_result_of_this_operation_is_unconfirmed_query_it_412')) : previous.error ? previous.result ?? localized($r('app.string.agent_tool_execution_failed_413')) : ''); return;
@@ -654,15 +674,16 @@ export class LocalAgentRuntime {
           if (!previous) session.record.receipts.push(receipt);
           this.store.save(session.record);
           try {
-            const result = await this.tools(packet.name, packet.args, taskId, taskId + ":" + packet.toolCallId);
+            const result = shell ? await shell.execute(packet.args, active) :
+              await this.tools!(packet.name, packet.args, taskId, taskId + ':' + packet.toolCallId);
             if (result.length > 1024 * 1024) throw new Error(localized($r('app.string.agent_tool_result_is_too_large_narrow_the_query_and_414')));
             receipt.result = result; receipt.state = 'completed'; this.store.save(session.record);
             await reply(receipt.result);
           } catch (error) { await reply('', (error as Error).message); }
         };
-        const running = session.scheduler.submit(findCapabilityDefinition(packet.name ?? '')?.readOnly === true, operation);
+        const running = session.scheduler.submit(!shell && findCapabilityDefinition(packet.name ?? '')?.readOnly === true, operation);
         session.toolQueue = Promise.all([session.toolQueue.catch(() => {}), running]).then(() => {});
-        await running;
+        try { await running; } finally { if (shellCall) session.shellCalls.delete(callId); }
       } else if (packet.kind === 'mcp.http') {
         await this.mcpHttp.request(packet, (command: LocalAgentCommand) => { this.sendCommand(command).catch(() => {}); },
           (): boolean => !session.stopping && !session.pausing && this.executable() && session.runId === runId);

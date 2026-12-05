@@ -1,6 +1,26 @@
 {
   "string": [
     {
+      "name": "workspace_local_shell_unavailable",
+      "value": "Local shell commands aren't available on this device."
+    },
+    {
+      "name": "workspace_local_shell_invalid_request",
+      "value": "Enter a command and use a timeout from 1 to 60 seconds."
+    },
+    {
+      "name": "workspace_local_shell_stopped",
+      "value": "The local command was stopped."
+    },
+    {
+      "name": "workspace_local_shell_timed_out",
+      "value": "The local command timed out."
+    },
+    {
+      "name": "workspace_local_shell_stop_unconfirmed",
+      "value": "Could not confirm the command stopped. Check the workspace before retrying."
+    },
+    {
       "name": "workspace_1_s_cannot_exceed_80_characters",
       "value": "%1$s cannot exceed 80 characters"
     },

@@ -4,12 +4,31 @@ import { toMcpToolDefinitions } from '../../application/tool-definitions.mjs';
 import { validateToolArguments } from '@earendil-works/pi-ai';
 
 const definitions = toMcpToolDefinitions(manifest);
+export const LOCAL_SHELL_TOOL = 'local_shell';
+const shell = {
+  name: LOCAL_SHELL_TOOL,
+  description: 'Run a non-interactive Shell command on this HarmonyOS PC in the same local /workspace as the Files pane. ' +
+    'Use relative paths. Only that workspace is mounted from the app. stdout and stderr are bounded. ' +
+    'If the OS omits the exit code, verify the result rather than assuming success. ' +
+    'Do not put credentials in shell commands. Use remote_exec instead when the user targets an SSH machine.',
+  inputSchema: {
+    type: 'object', required: ['command'], additionalProperties: false,
+    properties: {
+      command: { type: 'string', minLength: 1, maxLength: 8192, description: 'Shell command. It starts in the local workspace, not in the SSH project.' },
+      timeoutSeconds: { type: 'integer', minimum: 1, maximum: 60, description: 'Maximum execution time in seconds (default 20).' }
+    }
+  },
+  annotations: { readOnlyHint: false }
+};
 
 /** Production App-internal transport. The native executor owns authorization and operation receipts. */
 export class BuiltinMcpTransport {
   #messages = new Set(); #errors = new Set(); #closes = new Set(); #calls = new Map();
-  #state = 'idle'; #invoke;
-  constructor(invoke) { this.#invoke = invoke; }
+  #state = 'idle'; #invoke; #definitions;
+  constructor(invoke, { localShell = false } = {}) {
+    this.#invoke = invoke;
+    this.#definitions = localShell === true ? [...definitions, shell] : definitions;
+  }
   onMessage(listener) { this.#messages.add(listener); return () => this.#messages.delete(listener); }
   onError(listener) { this.#errors.add(listener); return () => this.#errors.delete(listener); }
   onClose(listener) { this.#closes.add(listener); return () => this.#closes.delete(listener); }
@@ -47,14 +66,15 @@ export class BuiltinMcpTransport {
     if (method === 'ping') { this.#reply(id, {}); return; }
     if (method === 'tools/list') {
       const cursor = params.cursor ?? '0';
-      if (typeof cursor !== 'string' || !/^(0|[1-9][0-9]*)$/.test(cursor) || Number(cursor) > definitions.length) {
+      if (typeof cursor !== 'string' || !/^(0|[1-9][0-9]*)$/.test(cursor) || Number(cursor) > this.#definitions.length) {
         this.#reply(id, undefined, { code: -32602, message: 'Invalid tool cursor' }); return;
       }
       const offset = Number(cursor), next = offset + 32;
-      this.#reply(id, { tools: definitions.slice(offset, next), ...(next < definitions.length ? { nextCursor: String(next) } : {}) }); return;
+      this.#reply(id, { tools: this.#definitions.slice(offset, next),
+        ...(next < this.#definitions.length ? { nextCursor: String(next) } : {}) }); return;
     }
     if (method !== 'tools/call') { this.#reply(id, undefined, { code: -32601, message: 'Method not found' }); return; }
-    const definition = definitions.find(tool => tool.name === params.name);
+    const definition = this.#definitions.find(tool => tool.name === params.name);
     const callId = params._meta?.['agentgo/operationId'];
     if (!definition || typeof callId !== 'string' || !callId || callId.length > 200) {
       this.#reply(id, undefined, { code: -32602, message: 'Invalid App tool or operation ID' }); return;
@@ -80,10 +100,10 @@ export class BuiltinMcpTransport {
   }
 }
 
-export async function createBuiltinMcp(invoke) {
+export async function createBuiltinMcp(invoke, options) {
   const client = new McpClient({ name: 'AgentGo local agent', version: '1.0.0' });
   try {
-    await client.connect(new BuiltinMcpTransport(invoke));
+    await client.connect(new BuiltinMcpTransport(invoke, options));
     const tools = await client.listTools();
     return { tools, async call(id, name, args, signal) {
       const result = await client.request('tools/call', { name, arguments: args, _meta: { 'agentgo/operationId': id } }, { signal });

@@ -17,6 +17,23 @@ test('real Pi MCP client negotiates, pages every App tool, validates and invokes
   } finally { await server.close(); }
 });
 
+test('local shell is offered only by the supported on-device catalog, with no mount or host arguments', async () => {
+  const calls = [];
+  const invoke = async (...args) => { calls.push(args); return '{"exitCode":0}'; };
+  const unsupported = await createBuiltinMcp(invoke);
+  const supported = await createBuiltinMcp(invoke, { localShell: true });
+  try {
+    assert.equal(unsupported.tools.some(tool => tool.name === 'local_shell'), false);
+    await assert.rejects(unsupported.call('hidden', 'local_shell', { command: 'pwd' }));
+    const tool = supported.tools.find(tool => tool.name === 'local_shell');
+    assert.equal(tool.annotations.readOnlyHint, false);
+    assert.deepEqual(Object.keys(tool.inputSchema.properties).sort(), ['command', 'timeoutSeconds']);
+    await assert.rejects(supported.call('invalid', 'local_shell', { command: 'pwd', timeoutSeconds: 61 }));
+    assert.equal(await supported.call('supported', 'local_shell', { command: 'pwd' }), '{"exitCode":0}');
+    assert.deepEqual(calls.map(call => call.slice(0, 3)), [['supported', 'local_shell', { command: 'pwd' }]]);
+  } finally { await Promise.all([unsupported.close(), supported.close()]); }
+});
+
 test('closing the internal MCP connection cancels waiters and signals accepted native work', async () => {
   let started, signal;
   const ready = new Promise(resolve => { started = resolve; });

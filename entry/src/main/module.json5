@@ -13,6 +13,7 @@
     "installationFree": false,
     "pages": "$profile:main_pages",
     "requestPermissions": [
+      { "name": "ohos.permission.EXEC_PUBLIC_CLI_TOOL" },
       {
         "name": "ohos.permission.DISTRIBUTED_DATASYNC",
         "reason": "$string:sync_account_permission",

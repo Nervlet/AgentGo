@@ -63,6 +63,33 @@ test('virtual paths reject traversal, app data, reserved staging paths and symli
   await assert.rejects(store.write('dangling', 'bad', 'missing'), /符号链接/);
   assert.equal((await store.list()).entries.length, 0);
 });
+test('shell shares the existing workspace and serializes external changes with editor saves', async t => {
+  const { store, root, files } = fixture(t);
+  await store.write('input.txt', 'from editor', 'missing');
+  let start, exit, changed = 0;
+  const entered = new Promise(resolve => { start = resolve; });
+  const hold = new Promise(resolve => { exit = resolve; });
+  const dispose = store.subscribe(() => { changed++; });
+  t.after(dispose);
+  const shell = store.runInWorkspace(async directory => {
+    assert.equal(directory, root);
+    assert.equal(fs.readFileSync(path.join(directory, 'input.txt'), 'utf8'), 'from editor');
+    fs.writeFileSync(path.join(directory, 'output.txt'), 'from shell');
+    start();
+    await hold;
+  });
+  await entered;
+  let saved = false;
+  const editor = store.write('next.txt', 'later', 'missing').then(() => { saved = true; });
+  await Promise.resolve();
+  assert.equal(changed, 0);
+  assert.equal(saved, false);
+  exit();
+  await Promise.all([shell, editor]);
+  assert.equal((await files.file('output.txt')).text, 'from shell');
+  assert.equal(changed, 2);
+});
+
 test('inline document images use the local workspace boundary and a byte budget', async t => {
  const { root, directory, files } = fixture(t);
  const raster = Buffer.from([137,80,78,71,13,10,26,10,0,1,2]);

@@ -1,6 +1,26 @@
 {
   "string": [
     {
+      "name": "workspace_local_shell_unavailable",
+      "value": "此设备不支持运行本机 Shell 命令。"
+    },
+    {
+      "name": "workspace_local_shell_invalid_request",
+      "value": "请输入命令，并将超时时长设为 1 至 60 秒。"
+    },
+    {
+      "name": "workspace_local_shell_stopped",
+      "value": "本机命令已停止。"
+    },
+    {
+      "name": "workspace_local_shell_timed_out",
+      "value": "本机命令执行超时。"
+    },
+    {
+      "name": "workspace_local_shell_stop_unconfirmed",
+      "value": "未能确认命令是否已停止。请检查工作区后再试。"
+    },
+    {
       "name": "workspace_1_s_cannot_exceed_80_characters",
       "value": "%1$s不能超过 80 个字符"
     },
