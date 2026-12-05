@@ -317,6 +317,10 @@
       "value": "Copy preview"
     },
     {
+      "name": "workspace_terminal_copy_selection",
+      "value": "Copy selected text"
+    },
+    {
       "name": "workspace_could_not_copy_try_again",
       "value": "Could not copy. Try again."
     },

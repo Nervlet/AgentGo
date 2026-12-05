@@ -6,6 +6,7 @@ import '@xterm/xterm/css/xterm.css';
 import './terminal.css';
 import { createTerminalFontLoader, createTerminalAppearanceController, readTerminalAppearance, SYSTEM_MONO_FAMILY } from './terminal-fonts.js';
 import { altInput, controlInput, terminalKeySequence } from './terminal-keys.js';
+import { bindTerminalClipboard } from './terminal-clipboard.js';
 
 // Terminal colors are independent of the App/system theme. Native surfaces use
 // the matching terminal_* resources, so padding and the Web grid share a base.
@@ -71,6 +72,12 @@ let terminalOpened = false;
 let pendingAppearanceViewport;
 let controlModifier = false;
 let altModifier = false;
+const terminalRoot = document.getElementById('terminal');
+const clipboard = bindTerminalClipboard(terminal, terminalRoot, {
+  active: () => terminalOpened && terminalActive && !restoringViewport,
+  generation: () => viewportGeneration,
+  bridge: () => window.nativeBridge
+});
 
 function setControlModifier(value) {
   controlModifier = value === true && terminalActive && terminalOpened && !terminal.options.disableStdin;
@@ -178,7 +185,7 @@ const appearanceController = createTerminalAppearanceController({
       terminal.options.fontWeight = options.fontWeight;
       terminal.options.fontWeightBold = options.fontWeightBold;
       if (!terminalOpened) {
-        terminal.open(document.getElementById('terminal'));
+        terminal.open(terminalRoot);
         terminalOpened = true;
         requestAnimationFrame(() => {
           fitAndNotify();
@@ -206,12 +213,15 @@ window.terminalApi = {
     if (terminalActive && !wasActive) { lastColumns = 0; lastRows = 0; }
     if (terminalActive) requestAnimationFrame(fitAndNotify);
     else { clearModifiers(); reportViewport(); terminal.blur(); }
+    clipboard.refresh();
   },
   setReadOnly(value) {
     terminal.options.disableStdin = value === true;
     terminal.options.cursorBlink = value !== true;
     if (value === true) clearModifiers();
   },
+  copySelection: clipboard.copy,
+  refreshSelection: clipboard.refresh,
   setControlModifier,
   setAltModifier,
   clearModifiers,
@@ -230,6 +240,7 @@ window.terminalApi = {
     viewportGeneration = generation;
     restoreEpoch += 1;
     restoringViewport = true;
+    clipboard.refresh();
   },
   endRestore(saved) {
     const epoch = restoreEpoch;
@@ -241,7 +252,10 @@ window.terminalApi = {
       reportViewport();
       // Reveal the native Web surface only after theme, replay and a render frame are ready.
       requestAnimationFrame(() => requestAnimationFrame(() => {
-        if (epoch === restoreEpoch) window.nativeBridge?.terminalRendered?.(viewportGeneration);
+        if (epoch === restoreEpoch) {
+          window.nativeBridge?.terminalRendered?.(viewportGeneration);
+          clipboard.refresh();
+        }
       }));
     });
   },
@@ -253,6 +267,7 @@ window.terminalApi = {
     terminal.reset();
     terminal.scrollToBottom();
     restoringViewport = false;
+    clipboard.refresh();
     reportViewport();
   },
   write(data) {

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { runEts } from './ets-loader.mjs';
 import * as terminalFonts from '../../packages/web-terminal/src/terminal-fonts.js';
 import * as terminalKeys from '../../packages/web-terminal/src/terminal-keys.js';
+import { bindTerminalClipboard } from '../../packages/web-terminal/src/terminal-clipboard.js';
 
 const source = readFileSync(new URL('../../packages/web-terminal/src/main.js', import.meta.url), 'utf8').replace(/^import .*;$/gm, '');
 
@@ -38,6 +39,9 @@ export function createWebTerminal({ systemDark = false, appearance, font, deferr
     open() { openCount++; }
     onData(callback) { this.input = callback; }
     onScroll(callback) { this.scrolled = callback; }
+    onSelectionChange(callback) { this.selectionChanged = callback; }
+    hasSelection() { return false; }
+    attachCustomKeyEventHandler(handler) { this.keyHandler = handler; }
     scrollToLine(line) { this.buffer.active.viewportY = line; this.scrolled?.(); }
     scrollToBottom() { this.scrollToLine(this.buffer.active.baseY); }
     write(value, callback) { if (value) writes.push(value); if (callback) parsed.push(callback); }
@@ -45,11 +49,13 @@ export function createWebTerminal({ systemDark = false, appearance, font, deferr
     blur() { this.blurred = true; }
     focus() { this.focusCount = (this.focusCount ?? 0) + 1; context.document.activeElement = this.textarea; }
   }
-  const context = { ...terminalFonts, ...terminalKeys, Terminal: MockTerminal,
+  const doc = { fonts: font?.fonts, documentElement: { dataset: {} }, addEventListener() {},
+    getElementById: () => ({ ownerDocument: doc, addEventListener() {} }) };
+  const context = { ...terminalFonts, ...terminalKeys, bindTerminalClipboard, Terminal: MockTerminal,
     FitAddon: class { activate(terminal) { this.terminal = terminal; } fit() { fitAction(this.terminal); } },
     Unicode11Addon: class {}, WebLinksAddon: class {}, ResizeObserver: class { observe() {} }, Uint8Array, atob, JSON,
     requestAnimationFrame: callback => deferredFrames ? frames.push(callback) : callback(),
-    document: { fonts: font?.fonts, documentElement: { dataset: {} }, getElementById: () => ({}) },
+    document: doc,
     window: { FontFace: font?.FontFace, matchMedia: () => colorScheme, addEventListener() {},
       nativeBridge: {
         ...(appearance === undefined ? {} : { getTerminalAppearance: () => JSON.stringify(appearance) }),

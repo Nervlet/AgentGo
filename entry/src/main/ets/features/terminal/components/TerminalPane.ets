@@ -11,6 +11,7 @@ import { ApplicationRuntime } from '../../../app/ApplicationRuntime';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { TerminalBridge } from '../service/TerminalBridge';
+import { writeTerminalSelection } from '../service/TerminalClipboard';
 import { PinchTouchTracker } from '../../../shared/model/PinchTracker';
 import { TerminalViewStateStore } from '../service/TerminalViewStateStore';
 import { validateTerminalLink, openTerminalLink, copyTerminalLink } from '../service/TerminalLinkService';
@@ -67,6 +68,8 @@ export struct TerminalPane {
   @State private link: string = '';
   @State private notice: string = '';
   @State private linkBusy: boolean = false;
+  @State private selectionAvailable: boolean = false;
+  private copyingSelection: boolean = false;
   onStateChanged: (id: string, state: SshConnectionState) => void = (_id: string, _state: SshConnectionState): void => {};
   onManageCredentials: (id: string, generation: number) => void = (_id: string, _generation: number): void => {};
   private controller: webview.WebviewController = new webview.WebviewController();
@@ -97,6 +100,7 @@ export struct TerminalPane {
       if (generationChanged || state.phase !== 'ready') { this.finishFontPinch(); this.clearInputModifiers(); }
       this.onStateChanged(this.sessionId, state);
       if (credentialsChanged) this.refreshCredentials();
+      if (generationChanged || state.phase !== 'ready') this.selectionAvailable = false;
       if (generationChanged) {
         TerminalViewStateStore.remove(this.sessionId);
         if (this.webReady) this.javascript('window.terminalApi?.reset(' + state.generation + ')');
@@ -121,6 +125,10 @@ export struct TerminalPane {
     });
     this.bridge.setLinkHandler((value: string) => { this.showLink(value); });
     this.bridge.setCopyLinkHandler((value: string) => { this.copyLink(value); });
+    this.bridge.setSelectionHandler((selected: boolean, generation: number) => {
+      if (generation === this.state.generation) this.selectionAvailable = selected === true && this.terminalCopyReady();
+    });
+    this.bridge.setCopySelectionHandler((text: string, generation: number) => { this.copySelectedText(text, generation); });
     this.bridge.setTerminalAppearance(this.appearance);
     this.bridge.setAppearanceHandler((value: string) => {
       if (!this.active) return;
@@ -148,7 +156,8 @@ export struct TerminalPane {
     this.finishFocusRequest();
     TerminalRuntime.manager().setViewVisible(this.sessionId, false);
     if (this.listener) TerminalRuntime.manager().unsubscribe(this.sessionId, this.listener);
-    this.listener = undefined; this.webReady = false; this.webPainted = false;
+    this.listener = undefined; this.webReady = false; this.webPainted = false; this.selectionAvailable = false;
+    this.bridge.setSelectionHandler(() => {}); this.bridge.setCopySelectionHandler(() => {});
     this.bridge.setRenderedHandler(() => {}); this.bridge.setAppearanceHandler(() => {});
     this.bridge.setControlHandler(() => {}); this.controlActive = false;
     this.bridge.setAltHandler(() => {}); this.altActive = false;
@@ -192,6 +201,7 @@ export struct TerminalPane {
   private onVisibilityChanged(): void {
     this.ensureConnection();
     if (!this.visibleInWorkspace) {
+      this.selectionAvailable = false;
       AppKeyboardFocus.release(this.keyboardOwner);
       this.clearInputModifiers();
       this.finishFontPinch();
@@ -270,7 +280,8 @@ export struct TerminalPane {
     if (this.webReady) this.javascript('window.terminalApi?.setAppearance(' + this.bridge.getTerminalAppearance() + ')');
   }
   private onForegroundChanged(): void {
-    if (!this.foreground) { this.finishFontPinch(); this.clearInputModifiers(); }
+    if (!this.foreground) { this.selectionAvailable = false; this.finishFontPinch(); this.clearInputModifiers(); }
+    else if (this.webReady) this.javascript('window.terminalApi?.refreshSelection()');
   }
   private terminalInputReady(): boolean {
     return this.active && this.foreground && this.visibleInWorkspace && this.webReady && this.webPainted &&
@@ -370,6 +381,29 @@ export struct TerminalPane {
     catch (error) { if (this.active) this.notice = (error as Error).message; }
   }
 
+  private terminalCopyReady(): boolean {
+    return this.active && this.foreground && this.visibleInWorkspace && this.webReady && this.webPainted &&
+      (this.host?.removed ? this.historyAvailable : this.state.phase === 'ready');
+  }
+
+  private async copySelectedText(text: string, generation: number): Promise<void> {
+    if (!this.terminalCopyReady() || generation !== this.state.generation || this.copyingSelection) return;
+    if (typeof text !== 'string' || text.length === 0) return;
+    this.copyingSelection = true;
+    try {
+      await writeTerminalSelection(text);
+      if (!this.terminalCopyReady() || generation !== this.state.generation) return;
+      this.notice = '';
+      try { this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.chat_copied')) }); } catch (_) {}
+    } catch (_) {
+      if (this.terminalCopyReady() && generation === this.state.generation) this.notice = this.localized($r('app.string.workspace_could_not_copy_try_again'));
+    } finally { this.copyingSelection = false; }
+  }
+
+  private requestSelectionCopy(): void {
+    if (this.selectionAvailable && this.terminalCopyReady()) this.javascript('window.terminalApi?.copySelection()');
+  }
+
   @Builder private terminalMenu() {
     TerminalActionsMenu(this.sessionId, this.host?.name ?? '', this.directory, this.host)
   }
@@ -414,9 +448,16 @@ export struct TerminalPane {
             .onOverrideUrlLoading(() => this.webReady)
             .onControllerAttached(() => {
               this.controller.registerJavaScriptProxy(this.bridge, 'nativeBridge',
-                ['sendInput', 'resize', 'terminalReady', 'viewportChanged', 'openLink', 'copyLink', 'terminalRendered', 'getTerminalAppearance', 'terminalAppearanceChanged', 'controlModifierChanged', 'altModifierChanged']);
+                ['sendInput', 'resize', 'terminalReady', 'viewportChanged', 'openLink', 'copyLink', 'terminalRendered', 'getTerminalAppearance',
+                  'terminalAppearanceChanged', 'controlModifierChanged', 'altModifierChanged', 'terminalSelectionChanged', 'copyTerminalSelection']);
             })
             .visibility((this.state.phase === 'ready' && !this.host?.removed) || (this.host?.removed && this.historyAvailable) ? Visibility.Visible : Visibility.Hidden)
+          if (this.selectionAvailable && this.terminalCopyReady() && !this.fontPinching) {
+            IconButton({ buttonId: 'terminal-copy-selection', icon: 'copy', filled: true,
+              color: $r('app.color.text_primary'), label: this.localized($r('app.string.workspace_terminal_copy_selection')),
+              onAction: () => this.requestSelectionCopy() })
+              .margin(ComponentMetrics.spaceXs).align(Alignment.TopEnd).focusOnTouch(false)
+          }
           if (this.fontPinching) {
             Text(this.localized($r('app.string.workspace_font_size_value'), this.fontPreviewSize)).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.terminal_foreground'))
               .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceMd,

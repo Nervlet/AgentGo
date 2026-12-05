@@ -317,6 +317,10 @@
       "value": "复制当前预览"
     },
     {
+      "name": "workspace_terminal_copy_selection",
+      "value": "复制所选文本"
+    },
+    {
       "name": "workspace_could_not_copy_try_again",
       "value": "复制失败，请重试"
     },

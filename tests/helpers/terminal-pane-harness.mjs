@@ -18,9 +18,9 @@ export const flushTerminalTasks = async () => { for (let i = 0; i < 12; i++) awa
 const plain = value => JSON.parse(JSON.stringify(value));
 
 export function terminalPaneHarness() {
-  const calls = { focus: 0, keyboard: 0, handled: [], code: [], saves: [] }, timers = new Map(), frames = [];
+  const calls = { focus: 0, keyboard: 0, handled: [], code: [], saves: [], copied: [], toasts: [] }, timers = new Map(), frames = [];
   let sequence = 0, pane, saved = preferences.defaultTerminalPreferences();
-  const behavior = { script: async () => 'true', keyboard: async () => {}, save: () => {} };
+  const behavior = { script: async () => 'true', keyboard: async () => {}, save: () => {}, copy: async () => {} };
   class Controller {
     requestFocus() { calls.focus++; }
     runJavaScript(code) { calls.code.push(code); return code.includes('focus()') ? behavior.script(code) : Promise.resolve(''); }
@@ -34,12 +34,13 @@ export function terminalPaneHarness() {
     } }) } },
     '../../../shared/model/FrameUpdate': frame,
     '../service/TerminalBridge': bridge,
+    '../service/TerminalClipboard': { writeTerminalSelection: async text => { calls.copied.push(text); await behavior.copy(); } },
     '../../../shared/model/PinchTracker': pinch,
     '../service/TerminalViewStateStore': { TerminalViewStateStore: {} },
     '../service/TerminalLinkService': { validateTerminalLink: () => undefined },
-    '../../../core/credentials/CredentialRuntime': { CredentialRuntime: {} },
+    '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { vault: () => ({ list: async () => [] }) } },
     '../../../core/workspace/TerminalRuntime': { TerminalRuntime: { manager: () => ({
-      state: () => pane.state, history: () => [], subscribe() {}, unsubscribe() {}, setViewVisible() {}
+      state: () => pane.state, history: () => [], subscribe() {}, unsubscribe() {}, setViewVisible() {}, write() { assert.fail('clipboard must not write to SSH'); }
     }), ensureConnected() {} } },
     '../../../core/ssh/SshRuntime': { SshRuntime: { manager: () => ({ setViewVisible() {}, ensureConnected() {} }) } }
   };
@@ -49,7 +50,7 @@ export function terminalPaneHarness() {
     setTimeout(fn) { timers.set(++sequence, fn); return sequence; }, clearTimeout(id) { timers.delete(id); } });
   pane = new module.exports.TerminalPane(); pane.host = { removed: false }; pane.active = true; pane.state = { phase: 'ready' };
   pane.webReady = true; pane.webPainted = true; pane.onFocusHandled = id => calls.handled.push(id);
-  pane.getUIContext = () => ({ getFocusController: () => ({ clearFocus() {} }), postFrameCallback: callback => frames.push(callback) });
+  pane.getUIContext = () => ({ getFocusController: () => ({ clearFocus() {} }), getPromptAction: () => ({ showToast: value => calls.toasts.push(value.message) }), postFrameCallback: callback => frames.push(callback) });
   return { pane, calls, behavior, timers, frames, saved: () => plain(saved),
     touch(type, points, changed = points) {
       let consumed = false;
