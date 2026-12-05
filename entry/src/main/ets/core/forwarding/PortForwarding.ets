@@ -77,8 +77,8 @@ export class PortForwarding {
       if (!next || (previous && (previous.hostname !== next.hostname || previous.port !== next.port || previous.username !== next.username)))
         this.stop(rule.id, next ? localized($r('app.string.workspace_host_connection_settings_changed_start_again')) : localized($r('app.string.workspace_ssh_host_removed')));
     });
-    this.hosts = hosts.map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name, hostname: host.hostname, port: host.port, username: host.username,
-      authentication: host.authentication, credentialId: host.credentialId, removed: host.removed }));
+    this.hosts = hosts.filter(host => host.localEnvironment !== 'hishell').map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name, hostname: host.hostname, port: host.port, username: host.username,
+      authentication: host.authentication, credentialId: host.credentialId, localEnvironment: host.localEnvironment, removed: host.removed }));
     if (this.foregroundActive) this.resume();
   }
   save(value: PortForwardRule): void {

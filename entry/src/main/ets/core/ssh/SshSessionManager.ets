@@ -1,11 +1,12 @@
 import { localized } from '../../shared/i18n/Localization';
-import { HostProfile } from './HostProfile';
+import { HostProfile, LocalHostEnvironment } from './HostProfile';
 import { SshTransport, SshSnapshot, HostTrustStore } from './SshTransport';
 import { SavedCredentialProvider, CredentialSecret } from '../credentials/Credential';
 import { SshConnectionState } from './SshConnectionState';
 export type TerminalListener = (state: SshConnectionState, output: string) => void;
 class ManagedTerminal {
   hostId: string = '';
+  localEnvironment?: LocalHostEnvironment;
   handle: number = 0;
   epoch: number = 0;
   endpoint: string = '';
@@ -89,7 +90,7 @@ export class SshSessionManager {
     const terminal = this.terminal(id);
     if (terminal.handle) this.transport.close(terminal.handle);
     terminal.handle = 0; terminal.epoch += 1; const epoch = terminal.epoch;
-    terminal.hostId = host.id; terminal.directory = directory;
+    terminal.hostId = host.id; terminal.directory = directory; terminal.localEnvironment = host.localEnvironment;
     terminal.initialPassword = !host.removed && host.authentication === 'password' ? initialPassword : '';
     initialPassword = '';
     if (host.removed) {
@@ -168,7 +169,8 @@ export class SshSessionManager {
     }
   }
   authenticate(id: string, kind: string, secret: string, passphrase: string): boolean {
-    const terminal = this.terminals.get(id); if (!terminal) return false;
+    const terminal = this.terminals.get(id);
+    if (!terminal || (terminal.localEnvironment === 'hishell' && kind !== 'privateKey')) return false;
     terminal.credentialAttempted = true; terminal.credentialError = '';
     terminal.authRequest += 1;
     const submitted = terminal.handle !== 0 && terminal.trusted && terminal.state.phase === 'auth' &&
@@ -179,7 +181,7 @@ export class SshSessionManager {
   selectCredential(id: string, credentialId: string, kind: string): boolean {
     const terminal = this.terminals.get(id);
     if (!terminal || terminal.state.phase !== 'auth' || terminal.credentialBusy ||
-      !credentialId || (kind !== 'password' && kind !== 'privateKey')) return false;
+      !credentialId || (kind !== 'password' && kind !== 'privateKey') || (terminal.localEnvironment === 'hishell' && kind !== 'privateKey')) return false;
     terminal.authRequest += 1; terminal.credentialId = credentialId; terminal.credentialKind = kind;
     terminal.credentialAttempted = true; terminal.credentialError = '';
     this.publish(terminal, 'auth', localized($r('app.string.workspace_using_selected_credentials')), terminal.state.fingerprint, terminal.state.keyType);
@@ -195,7 +197,7 @@ export class SshSessionManager {
     const request = ++terminal.authRequest;
     let value: CredentialSecret | undefined;
     try {
-      value = await this.credentials.read(terminal.credentialId, terminal.credentialKind, unlock);
+      value = await this.credentials.read(terminal.credentialId, terminal.credentialKind, unlock, !!terminal.localEnvironment);
       if (terminal.epoch !== epoch || terminal.handle !== handle || terminal.authRequest !== request || this.terminals.get(id) !== terminal) return;
       if (!this.authenticate(id, value.kind, value.secret, value.passphrase)) terminal.credentialError = localized($r('app.string.workspace_authentication_state_changed_reconnect'));
     } catch (error) {

@@ -82,7 +82,9 @@ function validHost(host: HostProfile): boolean {
     (host.authentication === 'password' || host.authentication === 'privateKey') &&
     (host.credentialId === undefined || (typeof host.credentialId === 'string' && host.credentialId.length <= 100)) &&
     (host.removed === undefined || typeof host.removed === 'boolean') &&
-    (host.removed !== true || host.credentialId === undefined);
+    (host.removed !== true || host.credentialId === undefined) &&
+    (host.localEnvironment === undefined || (host.hostname === '127.0.0.1' && (host.localEnvironment === 'linux' ||
+      (host.localEnvironment === 'hishell' && host.username === 'ohos' && host.authentication === 'privateKey'))));
 }
 
 function validMessage(message: ChatMessage): boolean {
@@ -263,7 +265,7 @@ function persistedCopy(state: PersistedWorkbench, restore: boolean = false): Per
     return {
       id: host.id, name: host.name, hostname: host.hostname, port: host.port,
       username: host.username, authentication: host.authentication, credentialId: host.credentialId,
-      removed: host.removed
+      removed: host.removed, localEnvironment: host.localEnvironment
     };
   });
   const groupedArchiveIds = state.projects.filter((project: ProjectProfile) => (project as SavedProjectArchiveGroup).archived === true)

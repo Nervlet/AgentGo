@@ -11,6 +11,8 @@ export interface CredentialInfo {
   createdAt: number;
   /** Local retention marker: automatic orphan cleanup must not discard another device's credential. */
   syncProtected?: boolean;
+  /** Created for a connection that only exists on this device. */
+  deviceOnly?: boolean;
 }
 export interface CredentialSecret { kind: CredentialKind; secret: string; passphrase: string; }
 export function syncCredentialInfo(info: CredentialInfo): CredentialInfo {
@@ -31,7 +33,7 @@ export interface VaultAccess { authenticate(purpose?: 'sync'): Promise<void>; }
 /** A foreground sync operation checks its persisted authorization and cancellation generation. */
 export type CredentialSyncGuard = () => void;
 export interface SavedCredentialProvider {
-  read(id: string, kind: string, unlock: boolean): Promise<CredentialSecret>;
+  read(id: string, kind: string, unlock: boolean, allowDeviceOnly?: boolean): Promise<CredentialSecret>;
 }
 
 export type CredentialReadInterruption = 'BACKGROUND' | 'INTERRUPTED';

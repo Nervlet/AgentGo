@@ -43,6 +43,7 @@ export struct ProjectNavigation {
   onTogglePinned: () => void = (): void => {};
   onToggleSection: (section: 'remote' | 'global' | 'recent') => void = (_section: 'remote' | 'global' | 'recent'): void => {};
   onManageHost: (host: HostProfile) => void = (_host: HostProfile): void => {};
+  onOpenTerminal: (host: HostProfile) => void = (_host: HostProfile): void => {};
   onToggleProject: (id: string) => void = (_id: string): void => {};
   onNewChatInProject: (project: ProjectProfile) => void = (_project: ProjectProfile): void => {};
   onManageProject: (project: ProjectProfile) => void = (_project: ProjectProfile): void => {};
@@ -213,24 +214,38 @@ export struct ProjectNavigation {
       .onClick(() => this.onTogglePinned())
   }
 
+  private hostActionLabel(host: HostProfile, unread: number): string {
+    const scope = host.localEnvironment ? ', ' + this.localized($r('app.string.settings_only_this_device')) : '';
+    if (host.localEnvironment === 'hishell' && !host.removed)
+      return host.name + scope + ', ' + this.localized($r('app.string.settings_open_ssh_terminal'));
+    const disclosure = this.navigation.collapsedHostIds.includes(host.id) ? $r('app.string.chat_collapsed_tap_to_expand_projects') :
+      $r('app.string.chat_expanded_tap_to_collapse_projects');
+    return host.name + scope + this.unreadDescription(unread) + this.localized(disclosure) +
+      this.localized($r('app.string.chat_long_press_for_more_actions'));
+  }
+
   @Builder private hostRow(host: HostProfile, unread: number) {
     Button({ type: ButtonType.Normal, stateEffect: true }) {
       Row({ space: 8 }) {
-        WorkbenchIcon({ name: 'server', iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
+        WorkbenchIcon({ name: host.localEnvironment === 'hishell' ? 'terminal' : 'server',
+          iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
         Text(host.name).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
           .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         if (host.removed) Text($r('app.string.chat_removed_391')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+        else if (host.localEnvironment) Text($r('app.string.settings_only_this_device')).fontSize(ComponentMetrics.typeCaption)
+          .fontColor($r('app.color.text_muted'))
         if (unread > 0) this.unreadPill(unread)
-        WorkbenchIcon({ name: this.navigation.collapsedHostIds.includes(host.id) ? 'chevron-right' : 'chevron-down',
-          iconSize: 14, strokeWidth: 1.6, color: $r('app.color.text_muted') })
+        if (host.localEnvironment !== 'hishell' || host.removed)
+          WorkbenchIcon({ name: this.navigation.collapsedHostIds.includes(host.id) ? 'chevron-right' : 'chevron-down',
+            iconSize: 14, strokeWidth: 1.6, color: $r('app.color.text_muted') })
       }.width('100%')
     }.id('machine-group-' + host.id).width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
       .margin({ top: ComponentMetrics.spaceXs })
       .padding({ left: 10, right: 8, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
       .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
       .hoverEffect(HoverEffect.Highlight)
-      .accessibilityText(host.name + this.unreadDescription(unread) + (this.navigation.collapsedHostIds.includes(host.id) ? this.localized($r('app.string.chat_collapsed_tap_to_expand_projects')) : this.localized($r('app.string.chat_expanded_tap_to_collapse_projects'))) + this.localized($r('app.string.chat_long_press_for_more_actions')))
-      .onClick(() => this.onToggleHost(host.id))
+      .accessibilityText(this.hostActionLabel(host, unread))
+      .onClick(() => { if (host.localEnvironment === 'hishell' && !host.removed) this.onOpenTerminal(host); else this.onToggleHost(host.id); })
       .bindContextMenu(this.hostMenu(host), ResponseType.LongPress)
   }
 
@@ -409,7 +424,10 @@ export struct ProjectNavigation {
           }
           else if (row.kind === 'pinned-empty') Row().height(0)
           else if (row.kind === 'remote') this.sectionRow('remote', $r('app.string.chat_machines_and_projects'), row.unreadCount ?? 0)
-          else if (row.kind === 'global') this.sectionRow('global', $r('app.string.chat_global_chat'), row.unreadCount ?? 0)
+          else if (row.kind === 'local-environments') Text($r('app.string.settings_local_development_environments'))
+             .fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_muted'))
+             .width('100%').padding({ left: ComponentMetrics.spaceMd, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
+           else if (row.kind === 'global') this.sectionRow('global', $r('app.string.chat_global_chat'), row.unreadCount ?? 0)
           else if (row.kind === 'separator') Row().height(ComponentMetrics.spaceSm)
           else if (row.kind === 'host' && row.group) this.hostRow(row.group.host, row.unreadCount ?? 0)
           else if (row.kind === 'project' && row.project && row.group) this.projectRow(row.project, row.group.host, row.unreadCount ?? 0)

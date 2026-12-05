@@ -8,7 +8,7 @@ import { loadEts } from '../helpers/ets-loader.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/CredentialsPage.ets', import.meta.url), 'utf8');
 const compiled = compileArkUIController(source, 'CredentialsPage');
 function harness(items = []) {
-  const acknowledgements = [], vault = { isUnlocked: () => false, async read(id, kind, unlock) {
+  const acknowledgements = [], clipboard = [], vault = { isUnlocked: () => false, async read(id, kind, unlock) {
     assert.equal(unlock, false); return {kind,secret:'stored-private-key',passphrase:'stored-passphrase'};
   } };
   const configuration = { listCredentials: async () => items };
@@ -19,7 +19,7 @@ function harness(items = []) {
     '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { vault: () => vault } },
     '../../../core/credentials/SshKeyService': { SshKeyService: {} },
     '../../../shared/model/EditorStatus': loadEts('entry/src/main/ets/shared/model/EditorStatus.ets'),
-    '@kit.BasicServicesKit': { pasteboard: {} },
+    '../../../shared/components/LocalSelectionCopy': { writeLocalPlainText: text => clipboard.push(text) },
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } }
   };
   const result = { exports: {} }, locale = { language: 'zh-CN' };
@@ -29,7 +29,7 @@ function harness(items = []) {
   const page = new result.exports.CredentialsPage();
   page.getUIContext = () => ({ getFocusController: () => ({ clearFocus() {} }) });
   page.onConfigurationApplied = value => acknowledgements.push(value);
-  return { page, acknowledgements, drafts, configuration, locale };
+  return { page, acknowledgements, drafts, configuration, locale, clipboard };
 }
 test('the credential add menu opens each existing editor without changing the drafts of the others', async () => {
   const { page, locale } = harness();
@@ -53,6 +53,25 @@ test('the credential add menu opens each existing editor without changing the dr
     page.back();
   }
   assert.equal(page.creationMenu().length, expected.length);
+});
+
+test('local SSH key creation is device-only and copies only the public key locally', async () => {
+  const shared = { id: 'shared', name: 'Existing key', kind: 'privateKey' };
+  const keys = [shared];
+  const { page, configuration, clipboard } = harness(keys);
+  page.selectionMode = true; page.selectionKind = 'privateKey'; page.deviceOnlySelection = true;
+  configuration.saveCredential = async (mode, name, secret, _phrase, active, deviceOnly) => {
+    assert.equal(mode, 'generate'); assert.equal(secret, ''); assert.equal(active(), true); assert.equal(deviceOnly, true);
+    const info = { id: 'local', name, kind: 'privateKey', deviceOnly, publicKey: 'public-key-fixture' };
+    keys.push(info); return info;
+  };
+  await page.refresh(); page.open('generate'); page.name = 'HiShell';
+  await page.saveNew(); assert.equal(page.selectedId, 'local');
+  page.copyPublic(); assert.deepEqual(clipboard, ['public-key-fixture']);
+  assert.deepEqual(Array.from(page.visibleItems(), key => key.id), ['shared', 'local']);
+  page.deviceOnlySelection = false;
+  assert.deepEqual(Array.from(page.visibleItems(), key => key.id), ['shared']);
+  assert.equal(shared.deviceOnly, undefined);
 });
 
 test('credential pickers limit add choices to the accepted kind and bypass the menu for passwords', () => {

@@ -18,10 +18,10 @@ function harness() {
   const context = { snapshot: () => copy(state), ready: () => true, commit: async (_, next) => {
     events.push('persist'); if (fail) throw Error('disk full'); state = copy(next);
   }, newId: () => 'host-' + ++counter, credentials: async () => credentials, hasFileEdits: () => dirty,
-  savePassword: async (name, password) => {
+  savePassword: async (name, password, deviceOnly) => {
     events.push('vault-save'); assert.equal(password, 'typed-secret');
     if (failVault) throw Error('vault write failed');
-    const credential = { id: 'inline-' + ++counter, name, kind: 'password' }; credentials.push(credential); return credential;
+    const credential = { id: 'inline-' + ++counter, name, kind: 'password', deviceOnly }; credentials.push(credential); return credential;
   },
   discardPassword: async id => { events.push('vault-discard'); credentials.splice(credentials.findIndex(c => c.id === id), 1); },
   updated: () => events.push('updated'), removed: async () => events.push('removed'), deleteSessions: async (ids, single) => events.push({ ids, single }) };
@@ -57,6 +57,32 @@ test('saving a typed password seals it before binding the connection; a failed b
   assert.equal(saved.needsCredential, false); assert.match(h.state().hosts[0].credentialId, /^inline-/);
   assert.doesNotMatch(JSON.stringify(h.state()), /typed-secret/);
   assert.ok(h.credentials.some(c => c.id === 'password'));
+});
+
+test('loopback presets keep explicit identity and device-only credentials through host edits and setup', async () => {
+  const h = harness();
+  const loopback = { ...draft, hostname: '127.0.0.1', port: '8022', username: 'ohos' };
+  const ordinary = (await h.service.save(loopback)).host;
+  assert.equal(ordinary.localEnvironment, undefined);
+  const hishell = await h.service.save({ ...loopback, localEnvironment: 'hishell', credentialId: 'key' });
+  assert.equal(hishell.host.localEnvironment, 'hishell');
+  assert.equal(h.credentials.find(c => c.id === 'key').deviceOnly, undefined, 'a selected shared key stays shared');
+  await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'hishell', username: 'root' }), /ohos/);
+  await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'hishell', hostname: 'example.test' }), /127\.0\.0\.1/);
+  await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'linux' }), /已使用此端口/);
+  await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'hishell' }, ordinary.id), /127\.0\.0\.1/);
+  await assert.rejects(h.service.save({ ...loopback, hostname: 'example.test' }, hishell.host.id, hishell.revision), /127\.0\.0\.1/);
+  await assert.rejects(h.service.prepareSetup({ ...onboarding.emptySetup(), hostId: hishell.host.id }), /仅支持 SSH 终端/);
+  assert.throws(() => model.bindProjectLocation(model.newProject('test'), hishell.host, '/repo'), /仅支持 SSH 终端/);
+  await h.service.detachCredential('key');
+  assert.equal(h.state().hosts.find(host => host.id === hishell.host.id).localEnvironment, 'hishell');
+  const linux = await h.service.save({ ...loopback, port: '8023', username: 'dev', localEnvironment: 'linux',
+    authentication: 'password' }, undefined, undefined, 'typed-secret');
+  assert.equal(h.credentials.find(c => c.id === linux.host.credentialId).deviceOnly, true);
+  await assert.rejects(h.service.save({ ...draft, authentication: 'password', credentialId: linux.host.credentialId }), /不匹配/);
+  const setup = await h.service.prepareSetup({ ...onboarding.emptySetup(), hostId: linux.host.id });
+  assert.equal(setup.host.localEnvironment, 'linux');
+  assert.equal(setup.host.credentialId, linux.host.credentialId);
 });
 
 test('failed save/removal and dirty editor never disconnect or erase persisted data', async () => {

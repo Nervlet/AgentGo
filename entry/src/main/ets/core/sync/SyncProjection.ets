@@ -38,10 +38,27 @@ function projectProject(project: ProjectProfile): string {
     locations: project.locations.map((location: ProjectLocation): ProjectLocation => ({ id: location.id, hostId: location.hostId,
       directory: location.directory, label: location.label, retired: location.retired })), defaultLocationId: project.defaultLocationId });
 }
+export interface DeviceWorkbenchIds { hosts: Set<string>; projects: Set<string>; sessions: Set<string>; }
+/** A device-only loopback endpoint owns its dependent records and their ordering. */
+export function deviceWorkbenchIds(state: PersistedWorkbench): DeviceWorkbenchIds {
+  const hosts = new Set<string>(state.hosts.filter(host => !!host.localEnvironment).map(host => host.id));
+  const projects = new Set<string>(state.projects.filter(project => project.locations.some(location => hosts.has(location.hostId)))
+    .map(project => project.id));
+  const sessions = new Set<string>(state.tasks.filter(task => hosts.has(task.hostId) || projects.has(task.projectId)).map(task => task.id));
+  return { hosts, projects, sessions };
+}
+export function projectWorkbenchOrder(state: PersistedWorkbench, local: DeviceWorkbenchIds = deviceWorkbenchIds(state)): string {
+  const order: SyncedOrder = { hosts: state.hosts.filter(host => !local.hosts.has(host.id)).map(host => host.id),
+    projects: state.projects.filter(project => !local.projects.has(project.id)).map(project => project.id) };
+  return order.hosts.length || order.projects.length ? JSON.stringify(order) : '';
+}
 export function projectWorkbench(state: PersistedWorkbench): SyncItem[] {
-  const items: SyncItem[] = state.hosts.map((host: HostProfile) => syncItem('host', host.id, host.name, projectHost(host)));
-  state.projects.forEach((project: ProjectProfile) => items.push(syncItem('project', project.id, project.name, projectProject(project))));
-  state.tasks.filter((task: TaskSession) => !isGlobalTask(task) && !task.deletion && !task.forkDraft &&
+  const local = deviceWorkbenchIds(state);
+  const items: SyncItem[] = state.hosts.filter(host => !local.hosts.has(host.id))
+    .map(host => syncItem('host', host.id, host.name, projectHost(host)));
+  state.projects.filter(project => !local.projects.has(project.id))
+    .forEach(project => items.push(syncItem('project', project.id, project.name, projectProject(project))));
+  state.tasks.filter((task: TaskSession) => !isGlobalTask(task) && !local.sessions.has(task.id) && !task.deletion && !task.forkDraft &&
     (!task.forkOrigin || task.forkOrigin.contextReady)).forEach((task: TaskSession) => {
     // The remote transcript is authoritative; sync only its locator and cached display metadata.
     const entry: SyncedSession = { id: task.id, hostId: task.hostId, projectId: task.projectId, title: task.title,
@@ -50,10 +67,9 @@ export function projectWorkbench(state: PersistedWorkbench): SyncItem[] {
       entry.remoteHistory = true;
     items.push(syncItem('session', task.id, task.id, JSON.stringify(entry)));
   });
-  const order: SyncedOrder = { hosts: state.hosts.map((host: HostProfile) => host.id),
-    projects: state.projects.map((project: ProjectProfile) => project.id) };
-  // Empty installations must not overwrite another device's ordering on first join.
-  if (order.hosts.length || order.projects.length) items.push(syncItem('order', 'workspace', '', JSON.stringify(order)));
+  const order = projectWorkbenchOrder(state, local);
+  // Empty sync scope must not overwrite another device's ordering on first join.
+  if (order) items.push(syncItem('order', 'workspace', '', order));
   return items;
 }
 export function validSyncedModel(value: SyncedModel): boolean {

@@ -221,6 +221,23 @@ test('synchronized credentials are re-encrypted by the receiving device and rema
  assert.equal((await b.vault.read(sharedInfo.id,'apiKey',false)).secret,'fixture-local-key');
 });
 
+test('device-only credentials allow local connections but never export or accept cloud replacements', async () => {
+  const h = harness(), local = { ...info(), deviceOnly: true };
+  await h.vault.save(local, value);
+  await h.vault.save({ ...info(), name: 'Renamed' }, value);
+  assert.equal((await h.vault.list())[0].deviceOnly, true, 'editing metadata cannot clear scope');
+  h.vault.lock(); await h.vault.authorizeSync();
+  const guard = () => {};
+  await assert.rejects(h.vault.readForConnection(local.id, 'password'), /仅可用于本机/);
+  assert.equal((await h.vault.readForConnection(local.id, 'password', true)).secret, value.secret);
+  await assert.rejects(h.vault.readForSync(local.id, 'password', guard), /SYNC_INVALID/);
+  await h.vault.protectForSync([local.id], guard);
+  assert.equal((await h.vault.list())[0].syncProtected, undefined);
+  assert.equal(await h.vault.applySynced(local.id, undefined, undefined, '', guard), false);
+  assert.equal(await h.vault.applySynced(local.id, info(), value, '', guard), false);
+  assert.equal((await h.vault.list())[0].name, 'Renamed');
+});
+
 test('malformed cloud credential values cannot replace a saved credential',async()=>{
  const h=harness();await h.vault.save(info(),value);
  const expected=JSON.stringify({info:credentialModel.syncCredentialInfo(info()),secret:value});

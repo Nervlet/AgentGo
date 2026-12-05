@@ -62,9 +62,10 @@ export function prepareSetupHost(state: PersistedWorkbench, draft: SetupDraft, c
   if (clean.hostId) {
     existing = state.hosts.find((host: HostProfile) => host.id === clean.hostId && host.removed !== true);
     if (!existing) throw new Error(localized($r('app.string.workspace_this_connection_is_unavailable_select_another_host')));
+    if (existing.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
   } else {
     const error = setupHostError(clean); if (error) throw new Error(error);
-    existing = state.hosts.find((host: HostProfile) => host.removed !== true &&
+    existing = state.hosts.find((host: HostProfile) => !host.localEnvironment && host.removed !== true &&
       host.hostname.toLowerCase() === clean.hostname.trim().toLowerCase() && host.port === Number(clean.port) &&
       host.username === clean.username.trim());
   }
@@ -77,7 +78,7 @@ export function prepareSetupHost(state: PersistedWorkbench, draft: SetupDraft, c
     name: existing?.name ?? clean.hostname.trim(), hostname: existing?.hostname ?? clean.hostname.trim(),
     username: existing?.username ?? clean.username.trim(), port: existing?.port ?? Number(clean.port),
     authentication: authentication ?? existing?.authentication ?? 'privateKey',
-    credentialId: selectedCredentialId
+    credentialId: selectedCredentialId, localEnvironment: existing?.localEnvironment
   };
   const hosts = existing ? state.hosts.map((item: HostProfile) => item.id === host.id ? host : item) : state.hosts.concat([host]);
   const setupDraft: SetupDraft = { step: 2, hostId: host.id, hostname: host.hostname, username: host.username,
@@ -91,6 +92,7 @@ export function finishSetup(state: PersistedWorkbench, draft: SetupDraft): Persi
   const host: HostProfile | undefined = state.hosts.find((item: HostProfile) =>
     item.id === draft.hostId && item.removed !== true);
   if (!host) throw new Error(localized($r('app.string.workspace_select_a_saved_host_first')));
+  if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
   const error: string = setupDirectoryError(draft.directory);
   if (error) throw new Error(error);
   const directory: string = normalizeDirectory(draft.directory);

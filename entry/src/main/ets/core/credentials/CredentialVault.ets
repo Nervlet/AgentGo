@@ -10,6 +10,7 @@ const BACKGROUND_MS = 30 * 1000;
 function publicInfo(info: CredentialInfo): CredentialInfo {
   const copied = syncCredentialInfo(info);
   if (info.syncProtected) copied.syncProtected = true;
+  if (info.deviceOnly) copied.deviceOnly = true;
   return copied;
 }
 
@@ -103,9 +104,9 @@ export class CredentialVault implements SavedCredentialProvider {
     return this.readSecret(id, kind, true);
   }
   /** Using a saved credential in the foreground does not unlock credential management. */
-  async readForConnection(id: string, kind: string): Promise<CredentialSecret> {
+  async readForConnection(id: string, kind: string, allowDeviceOnly: boolean = false): Promise<CredentialSecret> {
     if (kind !== 'password' && kind !== 'privateKey' && kind !== 'apiKey') throw new Error(localized($r('app.string.settings_core_unsupported_connection_credential_type_19')));
-    return this.readSecret(id, kind, false);
+    return this.readSecret(id, kind, false, undefined, allowDeviceOnly);
   }
   async readForSync(id: string, kind: string, authorized: CredentialSyncGuard): Promise<CredentialSecret> {
     if (kind !== 'password' && kind !== 'privateKey' && kind !== 'apiKey') throw new Error('SYNC_INVALID');
@@ -128,7 +129,8 @@ export class CredentialVault implements SavedCredentialProvider {
     return (): void => { this.requireReadContext(false, epoch, connectionEpoch); };
   }
 
-  private async readSecret(id: string, kind: string, management: boolean, sync?: CredentialSyncGuard): Promise<CredentialSecret> {
+  private async readSecret(id: string, kind: string, management: boolean,
+    sync?: CredentialSyncGuard, allowDeviceOnly: boolean = false): Promise<CredentialSecret> {
     const epoch = this.epoch;
     const connectionEpoch = this.connectionEpoch;
     const guard = sync ?? ((): void => this.requireReadContext(management, epoch, connectionEpoch));
@@ -139,6 +141,9 @@ export class CredentialVault implements SavedCredentialProvider {
     guard();
     const record = records.find((item: CredentialRecord) => item.info.id === id);
     if (!record) throw new Error(localized($r('app.string.settings_core_saved_credentials_were_deleted_select_again_20')));
+    if (sync && record.info.deviceOnly) throw new Error('SYNC_INVALID');
+    if (record.info.deviceOnly && !management && !allowDeviceOnly)
+      throw new Error(localized($r('app.string.settings_device_credential_requires_local_ssh')));
     if (record.info.kind !== kind) throw new Error(localized($r('app.string.settings_core_credential_type_does_not_match_the_connection_authentication_21')));
     guard();
     let decoded: string;
@@ -169,7 +174,7 @@ export class CredentialVault implements SavedCredentialProvider {
       guard();
       let changed = false;
       records.forEach((record: CredentialRecord) => {
-        if (ids.includes(record.info.id) && !record.info.syncProtected) { record.info.syncProtected = true; changed = true; }
+        if (ids.includes(record.info.id) && !record.info.deviceOnly && !record.info.syncProtected) { record.info.syncProtected = true; changed = true; }
       });
       if (changed) { guard(); await this.storage.write(records); }
     });
@@ -185,6 +190,7 @@ export class CredentialVault implements SavedCredentialProvider {
       const records = await this.records();
       guard();
       const current = records.find((record: CredentialRecord) => record.info.id === id);
+      if (current?.info.deviceOnly || info?.deviceOnly) return;
       let actual = '';
       if (current) {
         const old = JSON.parse(await this.cipher.open(current)) as CredentialSecret;
@@ -225,7 +231,9 @@ export class CredentialVault implements SavedCredentialProvider {
       const sealed = await this.cipher.seal(info.id, JSON.stringify(value));
       this.requireUnlocked(); if (epoch !== this.epoch) throw new Error(localized($r('app.string.settings_core_credential_store_is_locked_25')));
       const copied = publicInfo(info);
-      if (records.some((record: CredentialRecord) => record.info.id === info.id && record.info.syncProtected)) copied.syncProtected = true;
+      const current = records.find((record: CredentialRecord) => record.info.id === info.id);
+      if (current?.info.syncProtected) copied.syncProtected = true;
+      if (current?.info.deviceOnly) copied.deviceOnly = true;
       const next: CredentialRecord = { info: copied, nonce: sealed.nonce, ciphertext: sealed.ciphertext };
       if (records.some((item: CredentialRecord) => item.info.id === info.id)) {
         await this.storage.write(records.map((item: CredentialRecord) => item.info.id === info.id ? next : item));

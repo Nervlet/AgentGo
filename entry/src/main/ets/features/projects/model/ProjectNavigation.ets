@@ -12,7 +12,7 @@ export interface ProjectHostGroup {
 export interface ProjectNavigationRow {
   id: string;
   kind: 'host' | 'project' | 'task' | 'empty' | 'global' | 'pinned' | 'pinned-task' | 'pinned-empty' | 'remote' | 'separator' |
-    'recent' | 'recent-task' | 'recent-empty';
+    'recent' | 'recent-task' | 'recent-empty' | 'local-environments';
   count?: number;
   unreadCount?: number;
   group?: ProjectHostGroup;
@@ -77,14 +77,18 @@ export function sidebarNavigationRows(hosts: HostProfile[], projects: ProjectPro
   }
   const tree = projectNavigationRows(projectHostGroups(hosts, projects, tasks, false), tasks, navigation, false, false);
   rows.push({ id: 'separator-remote', kind: 'separator' }, { id: 'remote-machines', kind: 'remote' });
-  if (!navigation.remoteCollapsed) rows.push(...tree.filter((row: ProjectNavigationRow) => row.kind !== 'global' && row.task?.scope !== 'global'));
+  if (!navigation.remoteCollapsed) rows.push(...tree.filter((row: ProjectNavigationRow) =>
+    row.kind !== 'global' && row.task?.scope !== 'global' && !row.group?.host.localEnvironment));
+  const local = tree.filter((row: ProjectNavigationRow) => !!row.group?.host.localEnvironment);
+  if (local.length) rows.push({ id: 'separator-local', kind: 'separator' }, { id: 'local-environments', kind: 'local-environments' }, ...local);
   rows.push({ id: 'separator-global', kind: 'separator' }, { id: 'global-sessions', kind: 'global' });
   if (!navigation.globalCollapsed) rows.push(...tree.filter((row: ProjectNavigationRow) => row.task?.scope === 'global'));
   // Completed work can fall outside the eight recent entries. Collapsed parents still lead to its unread reply.
   const unread = tasks.filter((task: TaskSession) => !!task.unreadReplyId && shortcutTaskVisible(task, projects));
   rows.forEach((row: ProjectNavigationRow) => {
     let count = 0;
-    if (row.kind === 'remote' && navigation.remoteCollapsed) count = unread.filter((task: TaskSession) => task.scope !== 'global').length;
+    if (row.kind === 'remote' && navigation.remoteCollapsed) count = unread.filter((task: TaskSession) =>
+      task.scope !== 'global' && !hosts.some((host: HostProfile) => host.id === task.hostId && !!host.localEnvironment)).length;
     else if (row.kind === 'global' && navigation.globalCollapsed) count = unread.filter((task: TaskSession) => task.scope === 'global').length;
     else if (row.kind === 'host' && navigation.collapsedHostIds.includes(row.group!.id)) {
       count = unread.filter((task: TaskSession) => task.hostId === row.group!.id).length;

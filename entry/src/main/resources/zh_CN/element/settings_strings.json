@@ -1,6 +1,74 @@
 {
   "string": [
     {
+      "name": "settings_device_credential_requires_local_ssh",
+      "value": "此凭据仅可用于本机开发环境。"
+    },
+    {
+      "name": "settings_local_development_environments",
+      "value": "本机开发环境"
+    },
+    {
+      "name": "settings_only_this_device",
+      "value": "仅本机"
+    },
+    {
+      "name": "settings_hishell",
+      "value": "HiShell"
+    },
+    {
+      "name": "settings_linux_dev_engine",
+      "value": "融合开发引擎"
+    },
+    {
+      "name": "settings_add_hishell",
+      "value": "添加 HiShell"
+    },
+    {
+      "name": "settings_add_linux_dev_engine",
+      "value": "添加融合开发引擎"
+    },
+    {
+      "name": "settings_hishell_setup_guide",
+      "value": "在 HiShell 中启动仅监听 127.0.0.1 的 SSH 服务，填入对应端口。生成或选择 SSH 密钥，再将公钥添加到 HiShell 的 authorized_keys。"
+    },
+    {
+      "name": "settings_linux_setup_guide",
+      "value": "在 Linux 环境中启动 SSH 服务，并将其转发到本机的回环端口。填入转发端口与 Linux 用户名。Agent 会话需要兼容的 glibc Linux 环境。"
+    },
+    {
+      "name": "settings_hishell_terminal_only",
+      "value": "HiShell 仅支持 SSH 终端，不安装或运行 Agent Runtime。"
+    },
+    {
+      "name": "settings_linux_forwarded_port",
+      "value": "转发端口"
+    },
+    {
+      "name": "settings_open_ssh_terminal",
+      "value": "打开 SSH 终端"
+    },
+    {
+      "name": "settings_local_ssh_invalid_endpoint",
+      "value": "本机开发环境必须使用 127.0.0.1。HiShell 还需要使用 ohos 用户和 SSH 密钥认证。"
+    },
+    {
+      "name": "settings_local_ssh_port_used",
+      "value": "另一个本机开发环境已使用此端口。"
+    },
+    {
+      "name": "settings_hishell_service_hint",
+      "value": "请确认 HiShell 的 SSH 服务已启动，并监听此回环端口。"
+    },
+    {
+      "name": "settings_linux_service_hint",
+      "value": "请确认 Linux 环境中的 SSH 服务已启动，且本机回环端口已转发。"
+    },
+    {
+      "name": "settings_local_connection_saved",
+      "value": "连接已保存到本机。"
+    },
+    {
       "name": "settings_host_password_saved",
       "value": "已保存，输入新密码可替换"
     },

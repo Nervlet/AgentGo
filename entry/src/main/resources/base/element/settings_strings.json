@@ -1,6 +1,74 @@
 {
   "string": [
     {
+      "name": "settings_device_credential_requires_local_ssh",
+      "value": "This credential is only available to local development environments."
+    },
+    {
+      "name": "settings_local_development_environments",
+      "value": "Local development environments"
+    },
+    {
+      "name": "settings_only_this_device",
+      "value": "This device only"
+    },
+    {
+      "name": "settings_hishell",
+      "value": "HiShell"
+    },
+    {
+      "name": "settings_linux_dev_engine",
+      "value": "Fusion Development Engine"
+    },
+    {
+      "name": "settings_add_hishell",
+      "value": "Add HiShell"
+    },
+    {
+      "name": "settings_add_linux_dev_engine",
+      "value": "Add Fusion Development Engine"
+    },
+    {
+      "name": "settings_hishell_setup_guide",
+      "value": "Start an SSH server in HiShell that listens only on 127.0.0.1. Match its port below. Generate or select an SSH key, then add its public key to HiShell’s authorized_keys."
+    },
+    {
+      "name": "settings_linux_setup_guide",
+      "value": "Start SSH inside the Linux environment and forward it to a loopback port on this device. Enter that forwarded port and your Linux username. Agent sessions require a compatible glibc Linux environment."
+    },
+    {
+      "name": "settings_hishell_terminal_only",
+      "value": "HiShell supports the SSH terminal only. It does not install or run the Agent Runtime."
+    },
+    {
+      "name": "settings_linux_forwarded_port",
+      "value": "Forwarded port"
+    },
+    {
+      "name": "settings_open_ssh_terminal",
+      "value": "Open SSH terminal"
+    },
+    {
+      "name": "settings_local_ssh_invalid_endpoint",
+      "value": "Local development environments must use 127.0.0.1. HiShell also requires the ohos user and SSH key authentication."
+    },
+    {
+      "name": "settings_local_ssh_port_used",
+      "value": "Another local development environment already uses this port."
+    },
+    {
+      "name": "settings_hishell_service_hint",
+      "value": "Check that the SSH server in HiShell is running and listening on this loopback port."
+    },
+    {
+      "name": "settings_linux_service_hint",
+      "value": "Check that SSH is running inside the Linux environment and that the loopback port is forwarded."
+    },
+    {
+      "name": "settings_local_connection_saved",
+      "value": "Connection saved on this device."
+    },
+    {
       "name": "settings_host_password_saved",
       "value": "Saved. Enter a new password to replace it."
     },

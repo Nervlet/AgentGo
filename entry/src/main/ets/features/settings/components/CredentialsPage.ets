@@ -11,7 +11,7 @@ import { PageHeader } from '../../../shared/components/PageHeader';
 import { FormAction } from '../../../shared/components/FormAction';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { common } from '@kit.AbilityKit';
-import { pasteboard } from '@kit.BasicServicesKit';
+import { writeLocalPlainText } from '../../../shared/components/LocalSelectionCopy';
 import { inputMethod } from '@kit.IMEKit';
 import { CredentialInfo } from '../../../core/credentials/Credential';
 import { ApplicationConfiguration, ConfigurationInteraction } from '../../../core/application/ApplicationConfiguration';
@@ -40,6 +40,7 @@ export struct CredentialsPage {
   @Prop @Watch('requestLeave') leaveRequest: number = 0;
   @Prop selectionMode: boolean = false;
   @Prop selectionKind: string = '';
+  @Prop deviceOnlySelection: boolean = false;
   @Prop @Watch('applyConfigurationRequest') configurationRequest: string = '';
   onConfigurationApplied: (request: string) => void = (_request: string): void => {};
   onEditorState: (status: EditorStatus) => void = (_status: EditorStatus): void => {};
@@ -80,8 +81,13 @@ export struct CredentialsPage {
       this.secret.length > 0, this.passphrase.length > 0, this.updating), busy: this.busy };
   }
   private reportEditorState(): void { if (this.active) { this.keepDraft(); this.onEditorState(this.editorStatus()); } }
-  private locationKey(): string { return 'credentials/location/' + (this.selectionMode ? this.selectionKind : 'manage'); }
-  private draftKey(): string { return 'credentials/draft/' + (this.page === 'detail' ? this.selectedId : this.page); }
+  private localCreation(): boolean { return this.selectionMode && this.deviceOnlySelection; }
+  private locationKey(): string {
+    return 'credentials/location/' + (this.selectionMode ? (this.localCreation() ? 'local-' : '') + this.selectionKind : 'manage');
+  }
+  private draftKey(): string {
+    return 'credentials/draft/' + (this.page === 'detail' ? this.selectedId : (this.localCreation() ? 'local-' : '') + this.page);
+  }
   private keepDraft(): void {
     if (!this.active || !this.loaded || this.busy || !this.foreground || this.restoringDraft) return;
     SettingsDrafts.put(this.locationKey(), JSON.stringify({ page: this.page, selectedId: this.selectedId } as CredentialDraftLocation));
@@ -101,7 +107,7 @@ export struct CredentialsPage {
     const location = SettingsDrafts.read<CredentialDraftLocation>(this.locationKey());
     if (!location || this.configurationRequest) return;
     if (location.page === 'detail') {
-      const item = this.items.find((info: CredentialInfo): boolean => info.id === location.selectedId);
+      const item = this.visibleItems().find((info: CredentialInfo): boolean => info.id === location.selectedId);
       if (item) this.detail(item);
     } else if (['generate', 'import', 'password'].includes(location.page)) this.open(location.page);
   }
@@ -214,7 +220,8 @@ export struct CredentialsPage {
     this.dismissKeyboard();
     this.clearSecrets();
     try {
-      const info = await ApplicationConfiguration.manager().saveCredential(mode, name, secret, passphrase, (): boolean => this.active);
+      const info = await ApplicationConfiguration.manager().saveCredential(mode, name, secret, passphrase,
+        (): boolean => this.active, this.localCreation());
       if (!info || !this.active) return;
       SettingsDrafts.remove(this.draftKey()); await SettingsDrafts.flush();
       await this.refresh(); this.onChanged(); this.detail(info);
@@ -254,10 +261,12 @@ export struct CredentialsPage {
     } catch (error) { this.error = (error as Error).message; }
     finally { this.busy = false; }
   }
-  private async copyPublic(): Promise<void> {
+  private copyPublic(): void {
     const key = this.selected()?.publicKey; if (!key) return;
-    try { await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, key)); this.notice = this.localized($r('app.string.settings_public_key_copied_358')); }
-    catch (_) { this.error = this.localized($r('app.string.settings_could_not_copy_public_key_359')); }
+    try {
+      writeLocalPlainText(key);
+      this.error = ''; this.notice = this.localized($r('app.string.settings_public_key_copied_358'));
+    } catch (_) { this.error = this.localized($r('app.string.settings_could_not_copy_public_key_359')); }
   }
   @Builder private action(id: string, label: string, action: () => void, icon: string = '') {
     FormAction({ actionId: id, label, icon, available: !this.busy, onAction: action })
@@ -268,14 +277,16 @@ export struct CredentialsPage {
       onChange: (value: string): void => { this.name = value; } })
   }
   private visibleItems(): CredentialInfo[] {
-    return this.items.filter((item: CredentialInfo) => !this.selectionMode || !this.selectionKind || item.kind === this.selectionKind);
+    return this.items.filter((item: CredentialInfo) => !this.selectionMode ||
+      ((!item.deviceOnly || this.deviceOnlySelection) && (!this.selectionKind || item.kind === this.selectionKind)));
   }
   private connectionCount(id: string): number {
     return this.hosts.filter((host: HostProfile) => host.credentialId === id).length;
   }
   @Builder private credentialRow(item: CredentialInfo) {
     SettingsRow({ rowId: 'credential-item-' + item.id, icon: item.kind === 'password' ? 'lock' : 'key', title: item.name,
-      description: this.connectionCount(item.id) > 0 ? '' : this.localized($r('app.string.settings_no_linked_connections_363')),
+      description: item.deviceOnly ? this.localized($r('app.string.settings_only_this_device')) :
+         this.connectionCount(item.id) > 0 ? '' : this.localized($r('app.string.settings_no_linked_connections_363')),
       status: item.kind === 'password' ? this.localized($r('app.string.settings_password_364')) : item.algorithm || this.localized($r('app.string.settings_ssh_key_365')), available: !this.busy,
       onOpen: (): void => this.detail(item) })
   }
@@ -393,7 +404,7 @@ export struct CredentialsPage {
     }
     SettingsSaveBar({ actionId: 'credential-save-detail', status: this.editorStatus().dirty ? this.localized($r('app.string.settings_unsaved_changes_397')) : this.localized($r('app.string.settings_saved_225')),
       actionEnabled: this.editorStatus().dirty, busy: this.busy, onSave: () => this.saveDetail() })
-    if (this.selectionMode && (!this.selectionKind || this.selected()?.kind === this.selectionKind)) {
+    if (this.selectionMode && this.visibleItems().some((item: CredentialInfo) => item.id === this.selectedId)) {
       FormAction({ actionId: 'credential-use-selected', label: this.localized($r('app.string.settings_use_this_credential_398')), primary: true,
         available: !this.busy && !this.editorStatus().dirty, onAction: (): void => { const item = this.selected(); if (item) this.onSelected(item); } })
       if (this.editorStatus().dirty) Text(this.localized($r('app.string.settings_save_changes_before_using_this_credential_399'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))

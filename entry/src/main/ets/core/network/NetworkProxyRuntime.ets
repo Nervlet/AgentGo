@@ -56,7 +56,7 @@ export class NetworkProxyRuntime {
   }
   static setHosts(hosts: HostProfile[]): void { NetworkProxyRuntime.current().hosts = hosts.map((host: HostProfile): HostProfile =>
     ({ id: host.id, name: host.name, hostname: host.hostname, port: host.port, username: host.username,
-      authentication: host.authentication, credentialId: host.credentialId, removed: host.removed })); }
+      authentication: host.authentication, credentialId: host.credentialId, localEnvironment: host.localEnvironment, removed: host.removed })); }
   static subscribe(listener: ProxyListener): () => void {
     const current = NetworkProxyRuntime.current(); current.listeners.add(listener);
     return (): void => { current.listeners.delete(listener); };

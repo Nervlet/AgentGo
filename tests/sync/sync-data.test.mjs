@@ -96,6 +96,62 @@ test('synced ordering applies without changing the selected conversation or conf
  assert.deepEqual(Array.from(h.state.snapshot().hosts,h=>h.id),[second.id,host.id]);
 });
 
+test('device-only connections, projects and chats survive persistence but stay out of cloud data and ordering', async () => {
+ const hiShell={...host,id:'hishell',name:'HiShell',hostname:'127.0.0.1',port:8022,username:'ohos',authentication:'privateKey',
+  localEnvironment:'hishell',credentialId:undefined};
+ const linux={...host,id:'linux',name:'Fusion',hostname:'127.0.0.1',port:8023,localEnvironment:'linux',credentialId:'credential-device'};
+ const ordinaryLoopback={...host,id:'ordinary-loopback',name:'Tunnel',hostname:'127.0.0.1',port:8023,credentialId:undefined};
+ const localProject=model.bindProjectLocation(model.newProject('On-device project'),linux,'/device-src');
+ const localTask=model.newProjectTask(localProject,localProject.locations[0],linux,'On-device chat');
+ const state={...model.emptyWorkbench(),hosts:[host,hiShell,linux,ordinaryLoopback],projects:[project,localProject],tasks:[localTask],
+  selectedTaskId:localTask.id};
+ const restored=storeModule.exports.persistedCopy(state,true);
+ assert.deepEqual(Array.from(restored.hosts,h=>h.localEnvironment),[undefined,'hishell','linux',undefined]);
+ assert.equal(storeModule.exports.validState(restored),true);
+ assert.equal(storeModule.exports.validState({...state,hosts:[host,{...hiShell,hostname:'device.lan'},linux,ordinaryLoopback]}),false);
+ const h=await harness(restored);h.enabled.add(localTask.id);h.syncAccess=()=>{};
+ h.network={...new networkModels.NetworkProxyConfig(),subscriptionUrl:'https://example.test/shared'};
+ const protectedIds=[],readIds=[];
+ const fullInfo={name:'Key',kind:'password',algorithm:'',fingerprint:'',publicKey:'',encryptedKey:false,createdAt:1};
+ h.keys.push({...fullInfo,id:'credential-device',deviceOnly:true},{...fullInfo,id:'credential-1'});
+ h.vault.protectForSync=async ids=>protectedIds.push(...ids);
+ h.vault.readForSync=async id=>{readIds.push(id);return {kind:'password',secret:'fixture',passphrase:''};};
+ h.vault.applySynced=async()=>assert.fail('the host record must never bind a device-only credential');
+ const {items}=await h.data.capture();
+ assert.deepEqual(Array.from(items,item=>item.key),[
+  'host/host-1','host/ordinary-loopback','project/project-1','order/workspace','credential/credential-1',
+  'network/local','network/host-1','network/ordinary-loopback'
+ ]);
+ assert.deepEqual(protectedIds,['credential-1']);assert.deepEqual(readIds,['credential-1']);
+ const original=items.find(i=>i.kind==='order');
+ assert.deepEqual(JSON.parse(original.payload),{hosts:[host.id,ordinaryLoopback.id],projects:[project.id]});
+ for (const [kind,id] of [['host',linux.id],['project',localProject.id],['session',localTask.id],['network',linux.id]]) {
+  const deletion={...projection.syncItem(kind,id,'',''),deleted:true};
+  assert.equal(await h.data.apply(deletion),false);
+ }
+ for (const item of [
+  projection.syncItem('host','inbound','Incompatible',projection.projectHost({...host,id:'inbound',credentialId:'credential-device'})),
+  projection.syncItem('project','foreign-project','',JSON.stringify({...localProject,id:'foreign-project'})),
+  projection.syncItem('session','foreign-session','',JSON.stringify({...localTask,id:'foreign-session'}))
+ ]) assert.equal(await h.data.apply(item),false);
+ const incoming={...original,payload:JSON.stringify({hosts:[linux.id,ordinaryLoopback.id,host.id],projects:[localProject.id,project.id]})};
+ assert.equal(await h.data.apply(incoming,{...original,heads:['base']}),true);
+ assert.deepEqual(Array.from(h.state.snapshot().hosts,h=>h.id),[ordinaryLoopback.id,hiShell.id,linux.id,host.id]);
+ assert.equal(h.state.snapshot().selectedTaskId,localTask.id);
+ const sidebar=navigation.sidebarNavigationRows(restored.hosts,restored.projects,restored.tasks,
+  {collapsedHostIds:[],collapsedProjectIds:[],remoteCollapsed:true});
+ assert.ok(sidebar.some(row=>row.kind==='local-environments'));
+ assert.ok(sidebar.some(row=>row.kind==='host'&&row.group.host.id===hiShell.id));
+ assert.ok(sidebar.some(row=>row.kind==='host'&&row.group.host.id===linux.id));
+ assert.ok(!sidebar.some(row=>row.kind==='host'&&row.group.host.id===ordinaryLoopback.id));
+});
+
+test('a device with only local development environments contributes no cloud ordering', () => {
+ const local={...host,id:'local-engine',hostname:'127.0.0.1',localEnvironment:'linux'};
+ const localProject=model.bindProjectLocation(model.newProject('Device project'),local,'/device');
+ assert.equal(projection.projectWorkbench({...model.emptyWorkbench(),hosts:[local],projects:[localProject]}).length,0);
+});
+
 test('removing the selected remote entry waits for the user to leave it and preserves the local global draft',async()=>{
  const global=model.newGlobalTask();global.draft='keep this draft';
  const task={id:'task-1',scope:'project',hostId:host.id,projectId:project.id,locationId:'location-1',directory:'/code',project:'Project',

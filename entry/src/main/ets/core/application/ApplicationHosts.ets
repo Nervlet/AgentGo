@@ -7,7 +7,10 @@ import { SetupDraft, prepareSetupHost } from '../workspace/Onboarding';
 import { AuthenticationKind } from '../ssh/HostProfile';
 
 export function hostRevision(host: HostProfile): string {
-  return JSON.stringify([host.id, host.name, host.hostname, host.port, host.username, host.authentication, host.credentialId ?? '', host.removed === true]);
+  const values: Array<string | number | boolean> = [host.id, host.name, host.hostname, host.port, host.username,
+    host.authentication, host.credentialId ?? '', host.removed === true];
+  if (host.localEnvironment) values.push(host.localEnvironment);
+  return JSON.stringify(values);
 }
 export interface HostOperationContext {
   snapshot: () => PersistedWorkbench;
@@ -15,7 +18,7 @@ export interface HostOperationContext {
   ready: () => boolean;
   newId: () => string;
   credentials: () => Promise<CredentialInfo[]>;
-  savePassword?: (name: string, password: string) => Promise<CredentialInfo | undefined>;
+  savePassword?: (name: string, password: string, deviceOnly: boolean) => Promise<CredentialInfo | undefined>;
   discardPassword?: (id: string) => Promise<void>;
   hasFileEdits: (id: string) => boolean;
   updated: (before: PersistedWorkbench, previous: HostProfile | undefined, host: HostProfile) => void;
@@ -43,7 +46,7 @@ export class ApplicationHosts {
     if (host.authentication !== 'password' && host.authentication !== 'privateKey') throw new Error(localized($r('app.string.application_invalid_authentication_method')));
     if (host.credentialId) {
       const credential = (await this.context.credentials()).find((value: CredentialInfo) => value.id === host.credentialId);
-      if (!credential || credential.kind !== host.authentication) throw new Error(localized($r('app.string.application_credential_does_not_exist_or_does_not_match_the_authentication_me')));
+      if (!credential || credential.kind !== host.authentication || (credential.deviceOnly && !host.localEnvironment)) throw new Error(localized($r('app.string.application_credential_does_not_exist_or_does_not_match_the_authentication_me')));
     }
     const addressChanged = previous && (previous.hostname !== host.hostname || previous.port !== host.port ||
       previous.username !== host.username || previous.authentication !== host.authentication || previous.credentialId !== host.credentialId);
@@ -73,13 +76,20 @@ export class ApplicationHosts {
       const previous = id ? before.hosts.find((host: HostProfile) => host.id === id) : undefined;
       if (id && (!previous || previous.removed)) throw new Error(localized($r('app.string.application_connection_no_longer_exists_read_it_again')));
       this.check(previous, expectedRevision);
-      const host = parseHostProfile(draft, id ?? this.context.newId());
+      if (previous && draft.localEnvironment && draft.localEnvironment !== previous.localEnvironment)
+        throw new Error(localized($r('app.string.settings_local_ssh_invalid_endpoint')));
+      const input: HostDraft = { name: draft.name, hostname: draft.hostname, port: draft.port, username: draft.username,
+        authentication: draft.authentication, credentialId: draft.credentialId, localEnvironment: previous?.localEnvironment ?? draft.localEnvironment };
+      const host = parseHostProfile(input, id ?? this.context.newId());
+      if (host.localEnvironment && before.hosts.some((other: HostProfile) =>
+        other.id !== host.id && !other.removed && !!other.localEnvironment && other.port === host.port))
+        throw new Error(localized($r('app.string.settings_local_ssh_port_used')));
       if (!password) return this.publish(before, previous, host);
       if (host.authentication !== 'password' || !this.context.savePassword)
         throw new Error(localized($r('app.string.application_invalid_authentication_method')));
       if (previous && this.context.hasFileEdits(host.id))
         throw new Error(localized($r('app.string.application_this_host_has_unsaved_files_or_saves_in_progress_save_or_discard_')));
-      const credential = await this.context.savePassword(host.name.slice(0, 80), password);
+      const credential = await this.context.savePassword(host.name.slice(0, 80), password, !!host.localEnvironment);
       password = '';
       if (!credential) throw new Error(localized($r('app.string.app_could_not_save_the_connection_try_again_83')));
       host.credentialId = credential.id;
@@ -112,7 +122,7 @@ export class ApplicationHosts {
       if (changed.some((host: HostProfile) => this.context.hasFileEdits(host.id))) throw new Error(localized($r('app.string.application_hosts_using_this_credential_have_unsaved_files_save_or_discard_th')));
       next.hosts = before.hosts.map((host: HostProfile) => host.credentialId === id ?
         { id: host.id, name: host.name, hostname: host.hostname, username: host.username, port: host.port,
-          authentication: host.authentication, removed: host.removed, credentialId: undefined } : host);
+          authentication: host.authentication, removed: host.removed, localEnvironment: host.localEnvironment, credentialId: undefined } : host);
       await this.context.commit(before, next);
       changed.forEach((host: HostProfile): void => this.context.updated(before, host, next.hosts.find((value: HostProfile) => value.id === host.id)!));
     });

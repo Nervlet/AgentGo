@@ -43,10 +43,16 @@ export struct SshConnectionPane {
   private authModeTouched: boolean = false;
   aboutToAppear(): void { this.kind = this.host.authentication; this.onCredentialsChanged(); }
   private onCredentialsChanged(): void {
-    if (!this.authModeTouched) this.manual = this.credentials.length === 0 && !this.selectedId();
+    if (!this.authModeTouched) this.manual = this.availableCredentials().length === 0 && !this.selectedId();
   }
   private selectedId(): string { return this.selectedCredentialId || this.host.credentialId || ''; }
-  private selectedCredential(): CredentialInfo | undefined { return this.credentials.find((item: CredentialInfo) => item.id === this.selectedId()); }
+  private availableCredentials(): CredentialInfo[] {
+    return this.credentials.filter((item: CredentialInfo) => (!!this.host.localEnvironment || !item.deviceOnly) &&
+      (this.host.localEnvironment !== 'hishell' || item.kind === 'privateKey'));
+  }
+  private selectedCredential(): CredentialInfo | undefined {
+    return this.availableCredentials().find((item: CredentialInfo) => item.id === this.selectedId());
+  }
   private selectMode(manual: boolean): void {
     this.authModeTouched = true; this.manual = manual; this.secret = ''; this.passphrase = '';
   }
@@ -56,7 +62,7 @@ export struct SshConnectionPane {
   }
   @Builder private credentialMenu() {
     Menu() {
-      ForEach(this.credentials, (item: CredentialInfo) => {
+      ForEach(this.availableCredentials(), (item: CredentialInfo) => {
         MenuItem({ content: item.name + ' · ' + (item.kind === 'privateKey' ? item.algorithm : this.localized($r('app.string.workspace_password'))) })
           .onClick(() => { this.selectMode(false); this.kind = item.kind; this.onSelectCredential(item); })
       }, (item: CredentialInfo) => item.id)
@@ -93,6 +99,10 @@ export struct SshConnectionPane {
           .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL)
         if (!this.passwordError()) Text(this.connectionMessage()).fontSize(ComponentMetrics.typeBody)
           .lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
+        if (this.host.localEnvironment && (this.state.phase === 'error' || this.state.phase === 'failed')) {
+          Text(this.localized(this.host.localEnvironment === 'hishell' ? $r('app.string.settings_hishell_service_hint') :
+            $r('app.string.settings_linux_service_hint'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+        }
         if (this.state.phase === 'verify') {
           Text(this.state.previousFingerprint && this.state.previousFingerprint !== this.state.fingerprint ?
             this.localized($r('app.string.workspace_the_host_key_has_changed_verify_the_new')) : this.localized($r('app.string.workspace_first_connection_verify_this_host_s_fingerprint')))
@@ -120,7 +130,7 @@ export struct SshConnectionPane {
               .fontColor($r('app.color.text_primary')).enabled(!this.credentialBusy).onClick(() => this.selectMode(true))
           }.width('100%')
           if (!this.manual) {
-            if (this.credentials.length > 0) {
+            if (this.availableCredentials().length > 0) {
               Button({ type: ButtonType.Normal }) {
                 Row({ space: 8 }) {
                   Text(this.selectedCredential()?.name ?? (this.selectedId() ? this.localized($r('app.string.workspace_the_original_credential_is_unavailable_select_another')) : this.localized($r('app.string.workspace_select_saved_credentials'))))
@@ -143,7 +153,7 @@ export struct SshConnectionPane {
                 available: !this.credentialBusy, onAction: this.onManageCredentials })
             }
           } else {
-          Row({ space: 8 }) {
+          if (this.host.localEnvironment !== 'hishell') Row({ space: 8 }) {
             Button($r('app.string.workspace_password'), { type: ButtonType.Normal }).constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1)
               .fontSize(ComponentMetrics.typeBody).borderRadius(ComponentMetrics.controlRadius)
               .backgroundColor(this.kind === 'password' ? $r('app.color.selected_background') : Color.Transparent)

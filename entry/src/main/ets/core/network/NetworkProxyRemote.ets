@@ -24,7 +24,8 @@ class ProxyConnection {
   connecting?: Promise<void>;
   interactionMessage: string = '';
   constructor(host: HostProfile) { this.host = { id: host.id, name: host.name, hostname: host.hostname,
-    port: host.port, username: host.username, authentication: host.authentication, credentialId: host.credentialId, removed: host.removed }; }
+    port: host.port, username: host.username, authentication: host.authentication, credentialId: host.credentialId,
+    localEnvironment: host.localEnvironment, removed: host.removed }; }
 }
 
 /** Plugin management never creates an empty conversation or bypasses SSH host trust. */

@@ -9,6 +9,7 @@ export class SettingsEditorState {
   credentialsBack: number = 0;
   credentialSelectionMode: boolean = false;
   credentialSelectionKind: string = '';
+  credentialDeviceOnlySelection: boolean = false;
   accountsEditorState: EditorStatus = { dirty: false, busy: false };
   accountsLeaveRequest: number = 0;
   accountsBack: number = 0;

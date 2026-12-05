@@ -18,7 +18,7 @@ import { PersistedWorkbench, TaskSession, ProjectProfile, ProjectLocation, isGlo
 import { copyTaskSession } from '../workspace/WorkbenchManagement';
 import { SyncCapture, SyncDataPort, SyncItem, SyncKind, SyncReceipt } from './SyncModels';
 import { SyncedCredential, SyncedSession, SyncedModel, SyncedOrder, projectWorkbench,
-  projectModel, projectNetwork, projectHost, syncItem, validSyncedModel } from './SyncProjection';
+  projectModel, projectNetwork, projectHost, syncItem, validSyncedModel, deviceWorkbenchIds, projectWorkbenchOrder } from './SyncProjection';
 
 function expectedPayload(receipt?: SyncReceipt): string { return receipt && !receipt.deleted ? receipt.payload : ''; }
 function idValid(value: string): boolean { return typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value); }
@@ -26,9 +26,17 @@ function directoryValid(value: string): boolean {
   return typeof value === 'string' && value.length > 0 && value.length <= 4096 &&
     (value.startsWith('/') || value === '~' || value.startsWith('~/')) && !/[\u0000-\u001f\u007f]/.test(value);
 }
-function orderPayload(state: PersistedWorkbench): string {
-  return state.hosts.length || state.projects.length ? JSON.stringify({ hosts: state.hosts.map((host: HostProfile) => host.id),
-    projects: state.projects.map((project: ProjectProfile) => project.id) }) : '';
+function applySyncedOrder<T>(items: T[], ids: string[], local: Set<string>, idOf: (item: T) => string): T[] {
+  const shared = new Map<string, T>();
+  items.forEach(item => { if (!local.has(idOf(item))) shared.set(idOf(item), item); });
+  const ordered: T[] = [];
+  ids.forEach(id => {
+    const item = shared.get(id);
+    if (item !== undefined) { ordered.push(item); shared.delete(id); }
+  });
+  shared.forEach(item => ordered.push(item));
+  let cursor = 0;
+  return items.map(item => local.has(idOf(item)) ? item : ordered[cursor++]);
 }
 
 /** A strict allowlist: runtime state, transcripts, drafts, OAuth tokens and trust decisions never enter cloud storage. */
@@ -43,7 +51,7 @@ export class DeviceSyncData implements SyncDataPort {
     this.state = state; this.access = access; this.hasFileEdits = hasFileEdits;
   }
   beginMerge(receipts: SyncReceipt[]): void {
-    const actual = orderPayload(this.state.snapshot());
+    const actual = projectWorkbenchOrder(this.state.snapshot());
     const expected = receipts.find((receipt: SyncReceipt) => receipt.key === 'order/workspace');
     this.importedOrder = actual === expectedPayload(expected) ? actual : undefined;
   }
@@ -64,8 +72,10 @@ export class DeviceSyncData implements SyncDataPort {
     });
   }
   private async missingReplacement(oldId: string | undefined, nextId: string | undefined, kind: string): Promise<boolean> {
-    if (!oldId || !nextId || oldId === nextId) return false;
+    if (!nextId) return false;
     const credentials = await CredentialRuntime.vault().list(['privateKey', 'password', 'apiKey']);
+    if (credentials.some(info => info.deviceOnly && info.id === nextId)) return true;
+    if (!oldId || oldId === nextId) return false;
     const missing = credentials.some((info: CredentialInfo) => info.id === oldId) &&
       !credentials.some((info: CredentialInfo) => info.id === nextId && info.kind === kind);
     if (missing) this.waitingForCredentials = true;
@@ -87,7 +97,7 @@ export class DeviceSyncData implements SyncDataPort {
     const complete: SyncKind[] = ['host', 'model', 'project', 'session', 'order', 'preference'];
     if (guard) {
       guard();
-      const credentials = await CredentialRuntime.vault().list(['privateKey', 'password', 'apiKey']);
+      const credentials = (await CredentialRuntime.vault().list(['privateKey', 'password', 'apiKey'])).filter(info => !info.deviceOnly);
       guard();
       await CredentialRuntime.vault().protectForSync(credentials.map((info: CredentialInfo) => info.id), guard);
       for (const info of credentials) {
@@ -95,8 +105,7 @@ export class DeviceSyncData implements SyncDataPort {
         try { items.push(syncItem('credential', info.id, info.name, JSON.stringify({ info: syncCredentialInfo(info), secret }))); }
         finally { secret.secret = ''; secret.passphrase = ''; }
       }
-      const targets = ['local'].concat(this.state.durableSnapshot().hosts.filter((host: HostProfile) => !host.removed)
-        .map((host: HostProfile) => host.id));
+      const targets = ['local'].concat(saved.hosts.filter(host => !host.removed && !host.localEnvironment).map(host => host.id));
       for (const target of targets) {
         guard();
         const payload = projectNetwork(await NetworkProxyRuntime.load(target));
@@ -116,13 +125,14 @@ export class DeviceSyncData implements SyncDataPort {
       guard();
       const info = (await CredentialRuntime.vault().list(['privateKey', 'password', 'apiKey'])).find((info) => info.id === id);
       guard();
-      if (!info) return '';
+      if (!info || info.deviceOnly) return '';
       const secret = await CredentialRuntime.vault().readForSync(info.id, info.kind, guard);
       try { return JSON.stringify({ info: syncCredentialInfo(info), secret }); } finally { secret.secret = ''; secret.passphrase = ''; }
     }
     if (item.kind === 'network') {
       if (!guard) throw new Error('SYNC_CANCELLED');
       guard();
+      if (this.state.snapshot().hosts.some(host => host.id === id && !!host.localEnvironment)) return '';
       const config = await NetworkProxyRuntime.load(id);
       guard();
       return projectNetwork(config);
@@ -144,6 +154,9 @@ export class DeviceSyncData implements SyncDataPort {
     if (sensitive && !guard) return false;
     const actual = await this.current(item, guard);
     guard?.();
+    const scope = deviceWorkbenchIds(this.state.snapshot());
+    if (((item.kind === 'host' || item.kind === 'network') && scope.hosts.has(id)) ||
+      (item.kind === 'project' && scope.projects.has(id)) || (item.kind === 'session' && scope.sessions.has(id))) return false;
     if (actual === (item.deleted ? '' : item.payload)) return true;
     if (actual !== expectedPayload(expected) && !(item.kind === 'order' && actual === this.importedOrder)) return false;
     if (item.kind === 'preference') {
@@ -162,8 +175,9 @@ export class DeviceSyncData implements SyncDataPort {
     }
     const before = this.state.snapshot();
     const next = this.state.snapshot();
-    if (item.kind === 'order' && orderPayload(before) !== actual) return false;
-    const trackOrder = this.importedOrder !== undefined && orderPayload(before) === this.importedOrder;
+    const beforeOrder = projectWorkbenchOrder(before);
+    if (item.kind === 'order' && beforeOrder !== actual) return false;
+    const trackOrder = this.importedOrder !== undefined && beforeOrder === this.importedOrder;
     if (item.kind === 'host') {
       if (this.hostBusy(before, id)) return false;
       if (item.deleted) {
@@ -173,7 +187,7 @@ export class DeviceSyncData implements SyncDataPort {
         next.workspaces = next.workspaces.filter((workspace) => workspace.hostId !== id);
       } else {
         const value = JSON.parse(item.payload) as HostProfile;
-        if (value.id !== id) throw new Error('SYNC_INVALID');
+        if (value.id !== id || value.localEnvironment !== undefined) throw new Error('SYNC_INVALID');
         const host = parseHostProfile({ name: value.name, hostname: value.hostname, port: String(value.port),
           username: value.username, authentication: value.authentication, credentialId: value.credentialId }, id);
         if (host.authentication !== 'password' && host.authentication !== 'privateKey') throw new Error('SYNC_INVALID');
@@ -202,7 +216,7 @@ export class DeviceSyncData implements SyncDataPort {
           value.defaultLocationId !== (value.locations[0].retired ? '' : value.locations[0].id) ||
           !idValid(value.locations[0].id) || !idValid(value.locations[0].hostId) ||
           !directoryValid(value.locations[0].directory) || typeof value.locations[0].label !== 'string') throw new Error('SYNC_INVALID');
-        if (!before.hosts.some((host: HostProfile) => host.id === value.locations[0].hostId &&
+        if (!before.hosts.some((host: HostProfile) => !host.localEnvironment && host.id === value.locations[0].hostId &&
           (host.removed === true) === (value.locations[0].retired === true))) return false;
         const old = before.projects.find((project: ProjectProfile) => project.id === id);
         if (old && old.locations.some((location) => !value.locations.some((next) => next.id === location.id &&
@@ -222,15 +236,13 @@ export class DeviceSyncData implements SyncDataPort {
       const order = JSON.parse(item.payload) as SyncedOrder;
       if (!Array.isArray(order.hosts) || !Array.isArray(order.projects) || !order.hosts.every(idValid) ||
         !order.projects.every(idValid)) throw new Error('SYNC_INVALID');
-      next.hosts = order.hosts.flatMap((id: string) => next.hosts.filter((host: HostProfile) => host.id === id))
-        .concat(next.hosts.filter((host: HostProfile) => !order.hosts.includes(host.id)));
-      next.projects = order.projects.flatMap((id: string) => next.projects.filter((project: ProjectProfile) => project.id === id))
-        .concat(next.projects.filter((project: ProjectProfile) => !order.projects.includes(project.id)));
+      next.hosts = applySyncedOrder(next.hosts, order.hosts, scope.hosts, (host: HostProfile) => host.id);
+      next.projects = applySyncedOrder(next.projects, order.projects, scope.projects, (project: ProjectProfile) => project.id);
     }
-    const imported = orderPayload(mergeWorkbench(before, next, before));
+    const imported = projectWorkbenchOrder(mergeWorkbench(before, next, before));
     await this.state.commit(before, next);
     // Structural imports affect ordering too. Track only our own changes; concurrent local edits still conflict.
-    this.importedOrder = trackOrder && orderPayload(this.state.snapshot()) === imported ? imported : undefined;
+    this.importedOrder = trackOrder && projectWorkbenchOrder(this.state.snapshot()) === imported ? imported : undefined;
     return true;
   }
   private async credential(item: SyncItem, id: string, guard: CredentialSyncGuard, expected?: SyncReceipt): Promise<boolean> {
@@ -277,7 +289,7 @@ export class DeviceSyncData implements SyncDataPort {
     const project = before.projects.find((project: ProjectProfile) => project.id === value.projectId &&
       project.locations.some((location) => location.id === value.locationId && location.hostId === value.hostId &&
         location.directory === value.directory));
-    if (!project) return false;
+    if (!project || deviceWorkbenchIds(before).projects.has(project.id)) return false;
     if (old && (old.hostId !== value.hostId || old.projectId !== value.projectId || old.locationId !== value.locationId ||
       (old.projectDirectory ?? old.directory) !== value.directory)) throw new Error('SYNC_INVALID');
     // Model selection belongs to the remote session, not to a second cloud copy.

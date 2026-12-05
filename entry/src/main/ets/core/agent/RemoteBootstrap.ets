@@ -242,6 +242,7 @@ export class RemoteBootstrap {
     return this.manifestPromise;
   }
   private async probe(host: HostProfile, forInstallation: boolean = true): Promise<RemoteProbe> {
+    if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
     if (!this.probeOutput) {
       this.progress(localized($r('app.string.agent_checking_remote_environment_316')));
       this.probeOutput = await this.timed('probe', (): Promise<string> => this.checked(host, REMOTE_PROBE_SCRIPT));
@@ -250,6 +251,7 @@ export class RemoteBootstrap {
   }
   /** Use an installed Node as a read-only socket transport before deciding whether any upload is needed. */
   async discover(host: HostProfile): Promise<RemoteInstallation | undefined> {
+    if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
     this.assertActive();
     const manifest = await this.manifest();
     const probe = await this.probe(host, false);
@@ -274,6 +276,7 @@ export class RemoteBootstrap {
       cacheRecord: record };
   }
   async cached(host: HostProfile): Promise<RemoteInstallation | undefined> {
+    if (host.localEnvironment === 'hishell') return undefined;
     const manifest = await this.manifest();
     let record: CachedRemoteInstallation | undefined;
     try { record = this.cache?.get(host); } catch (_) { return undefined; }

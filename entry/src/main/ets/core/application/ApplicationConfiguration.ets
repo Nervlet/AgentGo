@@ -97,7 +97,7 @@ export class ApplicationConfiguration {
     });
   }
   async saveCredential(mode: string, name: string, secret: string = '', phrase: string = '',
-    active: () => boolean = (): boolean => true): Promise<CredentialInfo | undefined> {
+    active: () => boolean = (): boolean => true, deviceOnly: boolean = false): Promise<CredentialInfo | undefined> {
     if (!['generate', 'import', 'password'].includes(mode)) throw new Error(localized($r('app.string.application_invalid_credential_type')));
     name = this.text(name, localized($r('app.string.application_credential_name')), 80);
     if (mode !== 'generate' && !secret) throw new Error(localized($r('app.string.application_enter_credential_content')));
@@ -105,6 +105,7 @@ export class ApplicationConfiguration {
       await this.context.vault.unlock(); if (!active()) return undefined;
       const info: CredentialInfo = { id: this.context.newCredentialId(), name, kind: mode === 'password' ? 'password' : 'privateKey',
         algorithm: '', fingerprint: '', publicKey: '', encryptedKey: false, createdAt: Date.now() };
+      if (deviceOnly) info.deviceOnly = true;
       if (mode !== 'password') {
         const key = mode === 'generate' ? await this.context.keys.generate() : await this.context.keys.inspect(secret, phrase);
         info.algorithm = key.algorithm; info.fingerprint = key.fingerprint; info.publicKey = key.publicKey; info.encryptedKey = key.encrypted;
@@ -141,7 +142,8 @@ export class ApplicationConfiguration {
   }
   async setAccountHosts(id: string, hostIds: string[], expectedUpdatedAt?: number): Promise<AgentAccountInfo> {
     const hosts = this.context.hosts();
-    if (!Array.isArray(hostIds) || hostIds.some((id: string) => !hosts.some((host: HostProfile) => host.id === id && !host.removed)))
+    if (!Array.isArray(hostIds) || hostIds.some((id: string) => !hosts.some((host: HostProfile) =>
+      host.id === id && !host.removed && host.localEnvironment !== 'hishell')))
       throw new Error(localized($r('app.string.application_authorized_host_does_not_exist_or_was_removed')));
     return this.context.accounts.setAllowedHosts(id, hostIds, expectedUpdatedAt);
   }

@@ -7,7 +7,7 @@ export type SettingsContentKind = 'reading' | 'list' | 'form' | 'editor';
 export function settingsContentKind(route: SettingsPageRoute | ''): SettingsContentKind {
   if (route === 'agents') return 'editor';
   if (route === 'host') return 'form';
-  if (route === 'connections' || route === 'credentials' || route === 'accounts' || route === 'mcp') return 'list';
+  if (route === 'connections' || route === 'local-environments' || route === 'credentials' || route === 'accounts' || route === 'mcp') return 'list';
   return 'reading';
 }
 

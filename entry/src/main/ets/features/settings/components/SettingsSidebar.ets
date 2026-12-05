@@ -14,10 +14,10 @@ export struct SettingsSidebar {
     this.appLanguageRevision;
     return localized(resource, ...args);
   }
-  private navigationGroups(): SettingsNavigationGroup[] { this.appLanguageRevision; return settingsGroups(); }
+  private navigationGroups(): SettingsNavigationGroup[] { this.appLanguageRevision; return settingsGroups(this.showLocalEnvironments); }
   private navigationTitle(category: SettingsCategory): string {
     this.appLanguageRevision;
-    for (const group of settingsGroups()) {
+    for (const group of this.navigationGroups()) {
       const entry = group.items.find((item: SettingsNavigationItem): boolean => item.category === category);
       if (entry) return entry.title;
     }
@@ -25,12 +25,13 @@ export struct SettingsSidebar {
   }
   private navigationGroupTitle(category: SettingsCategory): string {
     this.appLanguageRevision;
-    return settingsGroups().find((group: SettingsNavigationGroup): boolean => group.items[0].category === category)?.title ?? '';
+    return this.navigationGroups().find((group: SettingsNavigationGroup): boolean => group.items[0].category === category)?.title ?? '';
   }
 
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   @Prop selected: SettingsCategory = 'connections';
+  @Prop showLocalEnvironments: boolean = false;
   onSelect: (category: SettingsCategory) => void = (_category: SettingsCategory): void => {};
   onExit: () => void = (): void => {};
 

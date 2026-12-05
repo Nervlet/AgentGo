@@ -25,7 +25,7 @@ test('wide settings reserve a narrow navigation column and usable editor width; 
 });
 
 test('one content-width policy fills narrow panes and gives wider desktop lists and document editors more room', () => {
-  const list = ['connections', 'accounts', 'credentials', 'mcp'];
+  const list = ['connections', 'local-environments', 'accounts', 'credentials', 'mcp'];
   const reading = ['overview', 'general', 'network', 'identity', 'cloud-sync', 'web-access', 'agent-browser', 'appearance', 'terminal', 'about'];
   for (const route of list) assert.equal(layout.settingsContentKind(route), 'list');
   for (const route of reading) assert.equal(layout.settingsContentKind(route), 'reading');
@@ -85,6 +85,30 @@ test('back returns from details, exits wide root settings, and preserves compact
   assert.deepEqual(plain(nav.backSettingsPage(['host'], 940)), []);
 });
 
+test('local development environments are a separate desktop category next to ordinary SSH', () => {
+  const { desktopWindowChrome } = loadEts('entry/src/main/ets/shared/model/WindowChrome.ets');
+  for (const kind of ['pc', '2in1', 'phone', 'tablet', '']) {
+    const items = nav.settingsGroups(desktopWindowChrome(kind))[0].items;
+    assert.equal(items[0].category, 'connections');
+    assert.equal(items.filter(item => item.category === 'local-environments').length, ['pc', '2in1'].includes(kind) ? 1 : 0);
+    if (desktopWindowChrome(kind)) assert.equal(items[1].title, zh('settings_local_development_environments'));
+  }
+  const root = nav.selectSettingsCategory(['overview', 'connections'], 'local-environments');
+  const editor = nav.openSettingsPage(root, 'host', 'local-environments');
+  const picker = nav.openSettingsPage(editor, 'credentials');
+  assert.deepEqual(plain(root), ['overview', 'local-environments']);
+  assert.deepEqual(plain(editor), ['overview', 'local-environments', 'host']);
+  for (const width of [390, 940, 390]) {
+    assert.equal(nav.adaptSettingsPages(picker, width), picker);
+    assert.equal(nav.settingsCategory(picker), 'local-environments');
+    assert.deepEqual(plain(nav.backSettingsPage(picker, width)), plain(editor));
+    assert.deepEqual(plain(nav.backSettingsPage(editor, width)), plain(root));
+  }
+  assert.equal(nav.settingsRootDetail(root), true);
+  assert.deepEqual(plain(nav.backSettingsPage(root, 390)), ['overview']);
+  assert.deepEqual(plain(nav.backSettingsPage(root, 940)), []);
+});
+
 test('archives are a workspace destination rather than a settings category', () => {
   assert.equal(nav.settingsGroups().flatMap(g => g.items).some(i => i.category === 'archives'), false);
 });
@@ -114,6 +138,24 @@ test('connection drafts retain edits independently of credential child pages and
   assert.deepEqual(plain(draft.profile()), { ...host, name: 'Edited', hostname: 'other.local', port: 2222, credentialId: 'new-key' });
   assert.equal(host.name, 'Mac mini');
   draft.baseline = draft.signature(); assert.equal(draft.dirty(), false);
+});
+
+test('local presets fix their loopback identity and keep three new-connection drafts separate', () => {
+  const editor = new HostEditorState();
+  editor.open(undefined, 'hishell', 'HiShell');
+  assert.deepEqual([editor.address, editor.username, editor.port, editor.authentication], ['127.0.0.1', 'ohos', '8022', 'privateKey']);
+  editor.chooseAuthentication('password');
+  assert.equal(editor.authentication, 'privateKey');
+  editor.port = '8122'; editor.keepDraft();
+  editor.open(undefined, 'linux', 'Fusion Development Engine');
+  assert.deepEqual([editor.address, editor.username, editor.port], ['127.0.0.1', '', '']);
+  editor.username = 'developer'; editor.port = '8023'; editor.keepDraft();
+  editor.open(); assert.equal(editor.address, '');
+  editor.open(undefined, 'hishell', 'HiShell'); assert.equal(editor.profile().port, 8122);
+  editor.clearDraft();
+  editor.open(undefined, 'linux', 'Fusion Development Engine');
+  assert.equal(editor.profile().localEnvironment, 'linux'); assert.equal(editor.username, 'developer');
+  editor.clearDraft(); editor.baseline = editor.signature();
 });
 
 test('a password draft survives in memory but never enters the profile, settings draft or signature', () => {

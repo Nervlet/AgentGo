@@ -47,7 +47,7 @@ import { common } from '@kit.AbilityKit';
 import { SettingsDrafts } from '../core/storage/SettingsDrafts';
 import { inputMethod } from '@kit.IMEKit';
 import { KeyboardAvoidMode as PageKeyboardAvoidMode } from '@kit.ArkUI';
-import { HostProfile } from '../core/ssh/HostProfile';
+import { HostProfile, LocalHostEnvironment } from '../core/ssh/HostProfile';
 import {
   TaskSession, ProjectNavigationState, ProjectWorkspace, ProjectProfile, ProjectLocation, ToolKind, PersistedWorkbench,
   newProject, newWorkspace, workspaceKey, activateTool,
@@ -930,7 +930,7 @@ struct Index {
       this.dismissKeyboard(); this.settingsPages = []; this.setupError = ''; this.refreshCredentials();
       if (!this.setupPending) this.setupDraft = emptySetup();
       const draft = cleanSetup(this.setupDraft)!;
-      if (!this.configuredHosts().some((host: HostProfile) => host.id === draft.hostId)) draft.hostId = '';
+      if (!this.projectHosts().some((host: HostProfile) => host.id === draft.hostId)) draft.hostId = '';
       draft.step = this.connectionOriginSetup && this.connectionReady ? 2 : 1;
       this.setupDraft = draft; this.setupCredentialId = this.hosts.find((host: HostProfile) => host.id === draft.hostId)?.credentialId ?? '';
       this.setupPending = true; this.setupOpen = true; this.connectionOpen = false; this.persist();
@@ -947,9 +947,14 @@ struct Index {
     this.setupDraft = next; this.setupError = ''; this.saveSoon();
   }
 
+  private setupCredentials(): CredentialInfo[] {
+    const local = this.projectHosts().some((host: HostProfile) => host.id === this.setupDraft.hostId && !!host.localEnvironment);
+    return this.credentials.filter((item: CredentialInfo) => local || !item.deviceOnly);
+  }
+
   private selectSetupHost(id: string): void {
     const next = cleanSetup(this.setupDraft)!;
-    const host = this.configuredHosts().find((item: HostProfile) => item.id === id);
+    const host = this.projectHosts().find((item: HostProfile) => item.id === id);
     if (next.hostId !== (host?.id ?? '')) next.directory = '';
     next.hostId = host?.id ?? ''; next.hostname = host?.hostname ?? '';
     next.username = host?.username ?? ''; next.port = host ? host.port.toString() : '22';
@@ -1067,7 +1072,7 @@ struct Index {
     this.navigateSafely(() => { this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = ''; this.openSettingsPage('overview'); });
   }
 
-  private openSettingsPage(page: SettingsPageRoute): void {
+  private openSettingsPage(page: SettingsPageRoute, parent?: SettingsPageRoute): void {
     if (this.settingsPages.length === 0) {
       this.settingsReturnToProjectNavigation = this.pinnedProjectsVisible() || this.taskDrawerVisible();
     }
@@ -1075,7 +1080,7 @@ struct Index {
     this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
     this.hostEditor.deleteConfirm = false;
     this.dismissKeyboard(); this.dismissOverlays();
-    this.settingsPages = adaptSettingsPages(openSettingsPage(this.settingsPages, page), this.viewportWidth);
+    this.settingsPages = adaptSettingsPages(openSettingsPage(this.settingsPages, page, parent), this.viewportWidth);
     this.settingsScrollRequest += 1;
   }
 
@@ -1131,7 +1136,8 @@ struct Index {
 
   private clearCredentialReturn(): void {
     this.credentialReturnSettings = []; this.credentialReturnSession = ''; this.credentialReturnHost = ''; this.settingsEditors.credentialSelectionMode = false;
-    this.settingsEditors.credentialSelectionKind = ''; this.credentialReturnToConnection = false;
+    this.settingsEditors.credentialSelectionKind = ''; this.settingsEditors.credentialDeviceOnlySelection = false;
+    this.credentialReturnToConnection = false;
   }
 
   private finishCredentialReturn(): void {
@@ -1147,11 +1153,15 @@ struct Index {
     this.credentialReturnSettings = this.settingsPages.slice();
     this.credentialReturnSession = sessionId; this.credentialReturnGeneration = generation;
     this.credentialReturnHost = state.hostId ?? ''; this.credentialReturnToConnection = this.connectionOpen;
-    this.settingsEditors.credentialSelectionMode = true; this.settingsEditors.credentialSelectionKind = ''; this.connectionOpen = false;
+    const host = this.connectionOpen ? this.connectionHost : this.hosts.find((item: HostProfile) => item.id === this.credentialReturnHost);
+    this.settingsEditors.credentialSelectionMode = true;
+    this.settingsEditors.credentialSelectionKind = host?.localEnvironment === 'hishell' ? 'privateKey' : '';
+    this.settingsEditors.credentialDeviceOnlySelection = !!host?.localEnvironment; this.connectionOpen = false;
     this.settingsPages = ['credentials']; this.refreshCredentials();
   }
 
   private selectCredentialFromManager(credential: CredentialInfo): void {
+    if (credential.deviceOnly && !this.settingsEditors.credentialDeviceOnlySelection) return;
     if (this.credentialReturnSession) {
       const manager = SshRuntime.manager();
       if (!manager.hasSession(this.credentialReturnSession)) { this.toast(this.localized($r('app.string.app_the_original_terminal_was_closed_select_a_connection_again_54'))); return; }
@@ -1179,6 +1189,10 @@ struct Index {
 
   private configuredHosts(): HostProfile[] {
     return this.hosts.filter((host: HostProfile) => !host.removed);
+  }
+
+  private projectHosts(): HostProfile[] {
+    return this.configuredHosts().filter(host => host.localEnvironment !== 'hishell');
   }
 
   private navigationSnapshot(): ProjectNavigationState {
@@ -1943,8 +1957,11 @@ struct Index {
     });
   }
 
-  private openHost(host?: HostProfile): void {
-    this.dismissKeyboard(); this.hostEditor.open(host); this.refreshCredentials(); this.openSettingsPage('host');
+  private openHost(host?: HostProfile, preset?: LocalHostEnvironment): void {
+    const name = preset ? this.localized(preset === 'hishell' ? $r('app.string.settings_hishell') :
+      $r('app.string.settings_linux_dev_engine')) : '';
+    this.dismissKeyboard(); this.hostEditor.open(host, preset, name); this.refreshCredentials();
+    this.openSettingsPage('host', host?.localEnvironment || preset ? 'local-environments' : undefined);
   }
 
   private openConnectionPage(): void {
@@ -1972,7 +1989,8 @@ struct Index {
     try {
       const editor = this.hostEditor;
       const result = await ApplicationRuntime.hosts().save({ name: editor.name, hostname: editor.address, username: editor.username,
-        port: editor.port, authentication: editor.authentication, credentialId: editor.credentialId || undefined },
+        port: editor.port, authentication: editor.authentication, credentialId: editor.credentialId || undefined,
+        localEnvironment: editor.localEnvironment },
         editor.id || undefined, editor.id ? editor.revision : undefined, editor.password);
       editor.clearDraft();
       // The connection is already durable; draft cleanup must not turn a successful save into a new-connection retry.
@@ -1986,7 +2004,8 @@ struct Index {
       }
       else this.popSettingsPage();
       if (this.selectedTaskId && this.task()?.hostId === result.host.id) this.onSelectedTaskChanged();
-      this.toast(this.localized($r('app.string.app_connection_saved_connect_from_the_project_terminal_82')));
+      this.toast(this.localized(result.host.localEnvironment ? $r('app.string.settings_local_connection_saved') :
+        $r('app.string.app_connection_saved_connect_from_the_project_terminal_82')));
     } catch (error) { this.hostEditor.error = (error as Error).message || this.localized($r('app.string.app_could_not_save_the_connection_try_again_83')); }
     finally { this.hostEditor.saving = false; }
   }
@@ -2024,7 +2043,7 @@ struct Index {
   private sessionLocation(project: ProjectProfile): ProjectLocation | undefined {
     if (project.locations.length !== 1) return undefined;
     const location = activeProjectLocations(project)[0];
-    return location && this.configuredHosts().some((host: HostProfile) => host.id === location.hostId) ? location : undefined;
+    return location && this.projectHosts().some((host: HostProfile) => host.id === location.hostId) ? location : undefined;
   }
   private sessionProjects(): ProjectProfile[] { return this.projects.filter((project: ProjectProfile) => this.sessionLocation(project) !== undefined); }
   private openGlobalTask(keyboard: boolean = false): void {
@@ -2072,7 +2091,7 @@ struct Index {
     if (taskId === this.selectedTaskId && this.canChooseSessionContext()) this.openGlobalTask();
   }
   private createContextProject(taskId: string, hostId: string): void {
-    if (taskId === this.selectedTaskId && this.canChooseSessionContext() && this.configuredHosts().some((host: HostProfile) => host.id === hostId))
+    if (taskId === this.selectedTaskId && this.canChooseSessionContext() && this.projectHosts().some((host: HostProfile) => host.id === hostId))
       this.openProject(undefined, true, hostId);
   }
   private loadContextBranches(taskId: string): Promise<GitBranchChoices> { return ApplicationRuntime.workspace().branches(taskId); }
@@ -2258,7 +2277,7 @@ struct Index {
             onSelectModel: (id: string, modelId: string, thinkingLevel?: string, fastMode?: boolean) => this.selectAgentModel(id, modelId, thinkingLevel, fastMode), onStop: () => { this.stopAgent(); },
             task: this.task(), host: isGlobalTask(this.task()) ? undefined : this.host(),
             canChooseContext: this.canChooseSessionContext(), contextChanging: this.sessionContextChanging(this.task()),
-            contextHosts: this.configuredHosts(), contextProjects: this.sessionProjects(),
+            contextHosts: this.projectHosts(), contextProjects: this.sessionProjects(),
             onContextProject: (taskId: string, projectId: string) => this.chooseSessionProject(taskId, projectId),
             onContextGlobal: (taskId: string) => this.chooseGlobalContext(taskId),
             onContextNewProject: (taskId: string, hostId: string) => this.createContextProject(taskId, hostId),
@@ -2360,6 +2379,7 @@ struct Index {
           onTogglePinned: () => this.togglePinnedSessions(),
           onToggleSection: (section: 'remote' | 'global' | 'recent') => this.toggleSidebarSection(section),
           onToggleHost: (id: string) => this.toggleMachine(id), onManageHost: (host: HostProfile) => this.manageMachine(host),
+          onOpenTerminal: (host: HostProfile) => this.navigateSafely(() => this.startDirectConnection(host, false)),
           onToggleProject: (id: string) => this.toggleProject(id),
           onNewChatInProject: (project: ProjectProfile) => { this.createTask(project.id); },
           onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),
@@ -2395,12 +2415,12 @@ struct Index {
       PageHeader({ title: this.localized($r('app.string.app_project_settings_112')), level: 3, backVisible: true,
         backAccessibilityLabel: this.localized($r('app.string.app_back_to_project_management_111')), onBack: () => this.closeProjectPage() })
       if (this.projectError) Text(this.projectError).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).padding(12)
-      if (this.configuredHosts().length === 0) {
+      if (this.projectHosts().length === 0) {
         FormAction({ label: this.localized($r('app.string.app_add_connection_113')), icon: 'plus', primary: true,
           accessibilityLabel: this.localized($r('app.string.app_add_an_ssh_connection_first_114')), onAction: (): void => this.openSettings() })
       }
       Scroll(this.projectScroller) {
-        ProjectEditor({ project: this.projectDraft, initialHostId: this.projectInitialHostId, compact: true, hosts: this.configuredHosts(), saving: this.projectSaving,
+        ProjectEditor({ project: this.projectDraft, initialHostId: this.projectInitialHostId, compact: true, hosts: this.projectHosts(), saving: this.projectSaving,
           leaveRequest: this.projectLeaveRequest, onEditorState: (state: EditorStatus) => { this.projectEditorState = state; },
           onLeaveAllowed: (_id: number) => this.finishPendingNavigation(), onLeaveCancelled: (_id: number) => this.cancelPendingNavigation(),
           onSave: (project: ProjectProfile) => this.saveProject(project) }).width('100%')
@@ -2414,13 +2434,13 @@ struct Index {
       Scroll(this.projectScroller) {
         Column({ space: 0 }) {
           if (this.projectError && !this.projectDirectoryOpen) Text(this.projectError).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.error_color')).padding(16)
-          if (this.configuredHosts().length === 0) {
+          if (this.projectHosts().length === 0) {
             Button(this.localized($r('app.string.app_add_ssh_connection_106')), { type: ButtonType.Normal }).id('creation-add-connection')
               .constraintSize({ minHeight: ComponentMetrics.touchSize })
               .fontColor($r('app.color.text_primary')).backgroundColor(Color.Transparent)
               .onClick(() => this.addConnectionFromWorkspace())
           }
-          ProjectEditor({ project: this.projectDraft, initialHostId: this.projectInitialHostId, hosts: this.configuredHosts(),
+          ProjectEditor({ project: this.projectDraft, initialHostId: this.projectInitialHostId, hosts: this.projectHosts(),
             compact: creationDialogSize(this.viewportWidth, this.viewportHeight, true, this.projectDirectoryOpen).width < 360,
             directoryPickerHeight: creationDialogSize(this.viewportWidth, this.viewportHeight, true, this.projectDirectoryOpen).height - 120,
             directoryBackRequest: this.projectDirectoryBackRequest, directoryUseRequest: this.projectDirectoryUseRequest,
@@ -2433,7 +2453,7 @@ struct Index {
         }.width('100%')
       }.id('creation-project-content').width('100%').height('100%').align(Alignment.TopStart).scrollBar(BarState.Auto).scrollBarWidth(3)
     } else {
-      ProjectSessionPicker({ projects: this.sessionProjects(), hosts: this.configuredHosts(),
+      ProjectSessionPicker({ projects: this.sessionProjects(), hosts: this.projectHosts(),
         selectedProjectId: this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId)?.projectId ?? '',
         globalSelected: isGlobalTask(this.tasks.find((task: TaskSession) => task.id === this.selectedTaskId)),
         onSelect: (id: string) => this.createTask(id), onGlobal: () => this.openGlobalTask(), onNewProject: () => this.openProject(undefined, true) })
@@ -2571,11 +2591,13 @@ struct Index {
       onOpenTask: (target: string, sessionId: string): void => this.openPluginTask(target, sessionId),
       onSelectCategory: (category: SettingsCategory) => this.selectSettingsCategory(category),
       onExit: () => this.exitSettings(), onBack: () => this.returnFromSettingsPage(),
-      onOpenHost: (host?: HostProfile) => this.openHost(host), onRequestHostRemoval: () => this.requestHostRemoval(),
+      onOpenHost: (host?: HostProfile) => this.openHost(host), onAddLocalHost: (preset: LocalHostEnvironment) => this.openHost(undefined, preset),
+       onRequestHostRemoval: () => this.requestHostRemoval(),
       onDeleteHost: () => this.deleteSavedHost(), onSaveHost: () => this.saveHost(), onTestHost: () => this.openConnectionPage(),
       onManageCredentials: (kind: string) => {
         this.clearCredentialReturn(); this.settingsEditors.credentialSelectionMode = true;
-        this.settingsEditors.credentialSelectionKind = kind; this.openSettingsPage('credentials');
+        this.settingsEditors.credentialSelectionKind = kind;
+         this.settingsEditors.credentialDeviceOnlySelection = !!this.hostEditor.localEnvironment; this.openSettingsPage('credentials');
       },
       onSelectCredential: (credential: CredentialInfo) => this.selectCredentialFromManager(credential),
       onCredentialsChanged: () => this.refreshCredentials(), onCredentialDeleted: (id: string) => this.credentialDeleted(id),
@@ -2685,8 +2707,9 @@ struct Index {
       }
       if (this.setupOpen) {
         Column() {
-        SetupPane({ directoryBackRequest: this.setupDirectoryBackRequest, onDirectoryState: (open: boolean) => { this.setupDirectoryOpen = open; }, draft: this.setupDraft, hosts: this.configuredHosts(), viewportWidth: this.viewportWidth, error: this.setupError,
-          credentials: this.credentials, selectedCredentialId: this.setupCredentialId, onCredential: (id: string) => { this.setupCredentialId = id; },
+        SetupPane({ directoryBackRequest: this.setupDirectoryBackRequest, onDirectoryState: (open: boolean) => { this.setupDirectoryOpen = open; }, draft: this.setupDraft, hosts: this.projectHosts(), viewportWidth: this.viewportWidth, error: this.setupError,
+          credentials: this.setupCredentials(), selectedCredentialId: this.setupCredentialId,
+           onCredential: (id: string) => { this.setupCredentialId = id; },
           onChange: (field: string, value: string) => this.updateSetup(field, value), onHost: (id: string) => this.selectSetupHost(id),
           onNext: () => this.nextSetup(), onBack: () => this.setupBack(), onLater: () => this.pauseSetup() }).enabled(!this.setupSaving)
         }.width('100%').height('100%').transition(pageTransition())
@@ -2711,7 +2734,7 @@ struct Index {
         else this.creationModal()
       }
       if (this.quickSwitchOpen) {
-        QuickSwitcher({ hosts: this.configuredHosts(), projects: this.sessionProjects(), tasks: this.tasks, recent: this.recentTaskIds,
+        QuickSwitcher({ hosts: this.projectHosts(), projects: this.sessionProjects(), tasks: this.tasks, recent: this.recentTaskIds,
           viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
           onChoose: (item: QuickSwitchItem): void => this.chooseQuickSwitch(item), onClose: (): void => this.closeQuickSwitcher() })
       }

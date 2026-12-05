@@ -53,6 +53,24 @@ test('real Index keeps host drafts without blocking routes and delegates project
   assert.equal(h.index.selectedTaskId, state.tasks[1].id); assert.equal(h.index.projectPageOpen, false);
 });
 
+test('local connection editors open under their own settings route and return there with the draft intact', () => {
+  const h = harness(); const state = h.open();
+  h.index.settingsPages = ['overview', 'local-environments'];
+  h.index.openHost(undefined, 'hishell');
+  h.index.hostEditor.port = '8122';
+  h.index.viewportWidth = 940;
+  assert.deepEqual(plain(h.index.settingsPages), ['overview', 'local-environments', 'host']);
+  h.index.returnFromSettingsPage();
+  assert.deepEqual(plain(h.index.settingsPages), ['overview', 'local-environments']);
+  h.index.openHost(undefined, 'hishell');
+  assert.equal(h.index.hostEditor.port, '8122');
+  h.index.settingsPages = [];
+  h.index.openHost({ ...state.hosts[0], id: 'fusion', hostname: '127.0.0.1', localEnvironment: 'linux' });
+  assert.deepEqual(plain(h.index.settingsPages), ['local-environments', 'host']);
+  h.index.returnFromSettingsPage();
+  assert.deepEqual(plain(h.index.settingsPages), ['local-environments']);
+});
+
 test('model accounts opened from chat return through the component back contract across fold changes without touching tools or SSH', () => {
   for (const [from, to] of [[480, 940], [940, 480], [940, 940]]) {
     const h = harness(); const state = h.open(); h.index.viewportWidth = from;

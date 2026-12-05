@@ -54,7 +54,7 @@ export struct HostEditor {
   private credentialMenu() {
     Menu() {
       MenuItem({ content: this.localized($r('app.string.settings_enter_on_each_connection_491')) }).onClick(() => { this.hostEditor.credentialId = ''; this.hostEditor.keepDraft(); })
-      ForEach(this.credentials.filter((item: CredentialInfo) => item.kind === this.hostEditor.authentication), (item: CredentialInfo) => {
+      ForEach(this.availableCredentials(), (item: CredentialInfo) => {
         MenuItem({ content: item.name }).onClick(() => { this.hostEditor.credentialId = item.id; this.hostEditor.keepDraft(); })
       }, (item: CredentialInfo) => item.id)
       MenuItem(this.manageCredentialsMenuLabel).accessibilityText(this.localized($r('app.string.settings_manage_keys_passwords_492'))).onClick(() => {
@@ -85,12 +85,43 @@ export struct HostEditor {
   }
 
 
+  private isHiShell(): boolean { return this.hostEditor.localEnvironment === 'hishell'; }
+  private availableCredentials(): CredentialInfo[] {
+    return this.credentials.filter((item: CredentialInfo) =>
+      item.kind === this.hostEditor.authentication && (!!this.hostEditor.localEnvironment || !item.deviceOnly));
+  }
+
+  @Builder private localGuide() {
+    Column({ space: ComponentMetrics.spaceSm }) {
+      Text(this.localized($r('app.string.settings_only_this_device')))
+        .fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
+      Text(this.localized(this.isHiShell() ? $r('app.string.settings_hishell_setup_guide') : $r('app.string.settings_linux_setup_guide')))
+        .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
+      if (this.isHiShell()) Text(this.localized($r('app.string.settings_hishell_terminal_only')))
+        .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
   @Builder private connectionFields() {
     Column({ space: ComponentMetrics.spaceMd }) {
       this.field(this.localized($r('app.string.settings_name_360')), this.hostEditor.name, this.localized($r('app.string.settings_for_example_mac_mini_496')), (value: string) => { this.hostEditor.name = value; })
-      this.field(this.localized($r('app.string.settings_host_address_497')), this.hostEditor.address, this.localized($r('app.string.settings_ip_address_or_domain_name_498')), (value: string) => { this.hostEditor.address = value; })
-      this.field(this.localized($r('app.string.settings_port_499')), this.hostEditor.port, '22', (value: string) => { this.hostEditor.port = value; })
-      this.field(this.localized($r('app.string.settings_username_500')), this.hostEditor.username, this.localized($r('app.string.settings_for_example_dev_501')), (value: string) => { this.hostEditor.username = value; })
+      if (this.hostEditor.localEnvironment) {
+        FormField({ fieldId: 'host-local-address', label: this.localized($r('app.string.settings_host_address_497')),
+          value: this.hostEditor.address, editable: false })
+      } else {
+        this.field(this.localized($r('app.string.settings_host_address_497')), this.hostEditor.address,
+          this.localized($r('app.string.settings_ip_address_or_domain_name_498')), (value: string) => { this.hostEditor.address = value; })
+      }
+      this.field(this.localized(this.hostEditor.localEnvironment === 'linux' ? $r('app.string.settings_linux_forwarded_port') :
+        $r('app.string.settings_port_499')), this.hostEditor.port, this.isHiShell() ? '8022' : this.hostEditor.localEnvironment ? '' : '22',
+        (value: string) => { this.hostEditor.port = value; })
+      if (this.isHiShell()) {
+        FormField({ fieldId: 'host-local-username', label: this.localized($r('app.string.settings_username_500')),
+          value: this.hostEditor.username, editable: false })
+      } else {
+        this.field(this.localized($r('app.string.settings_username_500')), this.hostEditor.username,
+          this.localized($r('app.string.settings_for_example_dev_501')), (value: string) => { this.hostEditor.username = value; })
+      }
     }.width('100%')
   }
   @Builder private authenticationSegment(kind: 'privateKey' | 'password', label: string) {
@@ -117,11 +148,14 @@ export struct HostEditor {
   }
   @Builder private authenticationFields() {
     Column({ space: ComponentMetrics.spaceSm }) {
-      Row() {
-        this.authenticationSegment('privateKey', this.localized($r('app.string.settings_ssh_key_365')))
-        this.authenticationSegment('password', this.localized($r('app.string.settings_password_364')))
-      }.width('100%').constraintSize({ maxWidth: AUTHENTICATION_CONTROL_MAX_WIDTH })
-        .backgroundColor($r('app.color.component_inset')).border({ width: 1, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius }).clip(true)
+      if (!this.isHiShell()) {
+        Row() {
+          this.authenticationSegment('privateKey', this.localized($r('app.string.settings_ssh_key_365')))
+          this.authenticationSegment('password', this.localized($r('app.string.settings_password_364')))
+        }.width('100%').constraintSize({ maxWidth: AUTHENTICATION_CONTROL_MAX_WIDTH })
+          .backgroundColor($r('app.color.component_inset'))
+          .border({ width: 1, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius }).clip(true)
+      }
       if (this.hostEditor.authentication === 'password') this.passwordField()
       else {
       Text(this.localized($r('app.string.settings_login_credentials_408'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
@@ -143,13 +177,15 @@ export struct HostEditor {
   }
   @Builder private hostForm() {
     Column({ space: ComponentMetrics.spaceXl }) {
+      if (this.hostEditor.localEnvironment) this.localGuide()
       SettingsSection({ title: this.localized($r('app.string.settings_address')), body: () => { this.connectionFields(); } })
       SettingsSection({ title: this.localized($r('app.string.settings_authentication_503')), body: () => { this.authenticationFields(); } })
       if (this.hostEditor.error) FormFeedback({ message: this.hostEditor.error, error: true }).id('host-error')
       SettingsSaveBar({ actionId: 'host-save', label: this.localized($r('app.string.settings_save_170')),
         status: this.hostEditor.dirty() ? '' : this.hostEditor.id ? this.localized($r('app.string.settings_saved_225')) : '',
         actionEnabled: !this.hostEditor.deleteBusy, busy: this.hostEditor.saving, onSave: () => this.onSave() })
-      FormAction({ actionId: 'host-test', label: this.localized($r('app.string.settings_test_connection_286')), icon: 'terminal',
+      FormAction({ actionId: 'host-test', label: this.localized(this.isHiShell() && this.hostEditor.id ?
+        $r('app.string.settings_open_ssh_terminal') : $r('app.string.settings_test_connection_286')), icon: 'terminal',
         available: !this.hostEditor.saving,
         onAction: (): void => this.onTest() })
     }.padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.pageInset }).width('100%')

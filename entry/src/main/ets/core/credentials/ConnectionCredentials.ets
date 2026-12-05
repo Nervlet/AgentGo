@@ -5,7 +5,7 @@ import { CredentialVault } from './CredentialVault';
 export class ConnectionCredentials implements SavedCredentialProvider {
   private vault: CredentialVault;
   constructor(vault: CredentialVault) { this.vault = vault; }
-  read(id: string, kind: string, _unlock: boolean): Promise<CredentialSecret> {
-    return this.vault.readForConnection(id, kind);
+  read(id: string, kind: string, _unlock: boolean, allowDeviceOnly: boolean = false): Promise<CredentialSecret> {
+    return this.vault.readForConnection(id, kind, allowDeviceOnly);
   }
 }

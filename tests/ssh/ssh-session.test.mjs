@@ -38,6 +38,23 @@ test('unknown host cannot authenticate before explicit trust on the negotiated s
   h.snapshot(1, 'auth'); assert.equal(h.manager.authenticate('tab', 'password', 'secret', ''), true);
   assert.equal(h.keys.get('[dev.example]:22'), 'SHA256:verified'); h.manager.dispose();
 });
+test('the HiShell preset opens a normal PTY with trusted public-key authentication only', async () => {
+  const reads = [];
+  const h = harness({ async read(id, kind, _unlock, local) { reads.push([id, kind, local]); return { kind, secret: 'key fixture', passphrase: '' }; } });
+  await h.manager.connect('tab', { ...host, hostname: '127.0.0.1', port: 8022, username: 'ohos',
+    authentication: 'privateKey', localEnvironment: 'hishell' }, '~/');
+  h.snapshot(1, 'verify'); assert.equal(reads.length, 0);
+  await h.manager.trust('tab'); h.snapshot(1, 'auth');
+  assert.equal(h.manager.authenticate('tab', 'password', 'password fixture', ''), false);
+  assert.equal(h.manager.selectCredential('tab', 'saved-password', 'password'), false);
+  assert.equal(h.manager.selectCredential('tab', 'key', 'privateKey'), true);
+  await new Promise(setImmediate);
+  assert.deepEqual(reads, [['key', 'privateKey', true]]);
+  assert.deepEqual(h.auth, [[1, 'ohos', 'privateKey', 'key fixture', '']]);
+  h.snapshot(1, 'ready'); assert.equal(h.manager.write('tab', 'pwd\r'), true);
+  h.manager.dispose();
+});
+
 test('known matching fingerprint auto trusts, changed key requires a new explicit decision', async () => {
   const h = harness(); h.keys.set('[dev.example]:22', 'SHA256:verified');
   await h.manager.connect('one', host, '/'); h.snapshot(1, 'verify'); assert.equal(h.trusts.length, 1);
