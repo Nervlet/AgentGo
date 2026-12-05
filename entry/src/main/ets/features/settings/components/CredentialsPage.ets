@@ -63,6 +63,7 @@ export struct CredentialsPage {
   @State @Watch('reportEditorState') private busy: boolean = false;
   @State private unlocked: boolean = false;
   @State private deleting: boolean = false;
+  @State private emptyAddMenuOpen: boolean = false;
   @State @Watch('reportEditorState') private updating: boolean = false;
   private active: boolean = true;
   private restoringDraft: boolean = false;
@@ -297,7 +298,9 @@ export struct CredentialsPage {
         Text(this.localized($r('app.string.settings_keys_and_passwords_are_encrypted_on_this_device_and_used_automati_378')))
           .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
         FormAction({ actionId: 'credentials-empty-add', label: this.localized($r('app.string.settings_add_185')), icon: 'plus', primary: true,
-          available: !this.busy, onAction: (): void => this.chooseCreate() })
+          available: !this.busy, onAction: (): void => this.addFromEmpty() })
+          .bindMenu(this.emptyAddMenuOpen && !this.busy, this.creationMenu(), { placement: Placement.BottomLeft,
+            onDisappear: (): void => { this.emptyAddMenuOpen = false; } })
       }.id('credentials-empty').width('100%').padding({ top: ComponentMetrics.spaceXl, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
     } else {
       Column() {
@@ -310,20 +313,28 @@ export struct CredentialsPage {
   @Builder private fieldLabel(label: string) {
     Text(label).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).width('100%')
   }
-  /** One add action offers each credential kind the current context accepts. */
-  private chooseCreate(): void {
+  private openCreation(page: string): void {
+    this.emptyAddMenuOpen = false;
+    const kind = page === 'password' ? 'password' : 'privateKey';
+    if (this.busy || this.page !== 'list' || (this.selectionKind && this.selectionKind !== kind)) return;
+    this.open(page);
+  }
+  private addFromEmpty(): void {
     if (this.busy) return;
-    const sheets: SheetInfo[] = [];
-    if (!this.selectionKind || this.selectionKind === 'privateKey') {
-      sheets.push({ title: this.localized($r('app.string.settings_generate_key_372')), action: (): void => this.open('generate') });
-      sheets.push({ title: this.localized($r('app.string.settings_import_private_key_373')), action: (): void => this.open('import') });
+    if (this.selectionKind === 'password') this.openCreation('password');
+    else this.emptyAddMenuOpen = true;
+  }
+  /** A password-only picker goes straight to its form; both menu anchors share the other choices. */
+  private creationMenu(): MenuElement[] {
+    if (this.selectionKind && this.selectionKind !== 'privateKey') return [];
+    const items: MenuElement[] = [
+      { value: this.localized($r('app.string.settings_generate_key_372')), action: (): void => this.openCreation('generate') },
+      { value: this.localized($r('app.string.settings_import_private_key_373')), action: (): void => this.openCreation('import') }
+    ];
+    if (!this.selectionKind) {
+      items.push({ value: this.localized($r('app.string.settings_add_password_374')), action: (): void => this.openCreation('password') });
     }
-    if (!this.selectionKind || this.selectionKind === 'password') {
-      sheets.push({ title: this.localized($r('app.string.settings_add_password_374')), action: (): void => this.open('password') });
-    }
-    if (sheets.length === 1) { sheets[0].action(); return; }
-    this.getUIContext().showActionSheet({ title: this.localized($r('app.string.settings_add_185')), message: '', sheets,
-      autoCancel: true, confirm: { value: this.localized($r('app.string.settings_cancel_180')), action: (): void => {} } });
+    return items;
   }
   @Builder private editor() {
     this.nameField()
@@ -406,7 +417,8 @@ export struct CredentialsPage {
       PageHeader({ title: this.title(), level: this.page === 'list' ? 2 : 3, backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_keys_passwords_50')),
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.busy,
         actionLabel: this.page === 'list' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'credential-add',
-        onBack: () => this.back(), onAction: () => { this.chooseCreate(); } })
+        actionMenu: this.page === 'list' ? this.creationMenu() : [],
+        onBack: () => this.back(), onAction: (): void => this.openCreation('password') })
 
       Scroll() {
         Column({ space: ComponentMetrics.spaceMd }) {

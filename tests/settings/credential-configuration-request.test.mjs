@@ -22,15 +22,61 @@ function harness(items = []) {
     '@kit.BasicServicesKit': { pasteboard: {} },
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } }
   };
-  const result = { exports: {} };
-  runEts(compiled, { exports: result.exports, require(name) {
+  const result = { exports: {} }, locale = { language: 'zh-CN' };
+  runEts(compiled, { __testLocaleState: locale, exports: result.exports, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   const page = new result.exports.CredentialsPage();
   page.getUIContext = () => ({ getFocusController: () => ({ clearFocus() {} }) });
   page.onConfigurationApplied = value => acknowledgements.push(value);
-  return { page, acknowledgements, drafts, configuration };
+  return { page, acknowledgements, drafts, configuration, locale };
 }
+test('the credential add menu opens each existing editor without changing the drafts of the others', async () => {
+  const { page, locale } = harness();
+  assert.deepEqual(Array.from(page.creationMenu(), item => item.value), ['生成密钥', '导入私钥', '添加密码']);
+  locale.language = 'en-US';
+  assert.deepEqual(Array.from(page.creationMenu(), item => item.value), ['Generate Key', 'Import Private Key', 'Add Password']);
+  await page.refresh();
+  page.open('import');
+  page.name = 'Draft import';
+  page.back();
+
+  const expected = ['generate', 'import', 'password'];
+  page.addFromEmpty();
+  assert.equal(page.emptyAddMenuOpen, true);
+  assert.equal(page.page, 'list');
+  for (const [i, item] of page.creationMenu().entries()) {
+    item.action();
+    assert.equal(page.page, expected[i]);
+    assert.equal(page.emptyAddMenuOpen, false);
+    if (page.page === 'import') assert.equal(page.name, 'Draft import');
+    page.back();
+  }
+  assert.equal(page.creationMenu().length, expected.length);
+});
+
+test('credential pickers limit add choices to the accepted kind and bypass the menu for passwords', () => {
+  const { page } = harness();
+  page.selectionKind = 'privateKey';
+  const keyItems = page.creationMenu();
+  assert.equal(keyItems.length, 2);
+  keyItems[1].action();
+  assert.equal(page.page, 'import');
+
+  page.back();
+  page.selectionKind = 'password';
+  assert.equal(page.creationMenu().length, 0);
+  keyItems[0].action();
+  assert.equal(page.page, 'list');
+  page.busy = true;
+  page.addFromEmpty();
+  assert.equal(page.page, 'list');
+  page.busy = false;
+  page.addFromEmpty();
+  assert.equal(page.page, 'password');
+  assert.equal(page.emptyAddMenuOpen, false);
+});
+
 test('saved credential preview never backfills the update password/passphrase or draft', async () => {
   const info={id:'key',name:'Key',kind:'privateKey',encryptedKey:true},h=harness([info]);await h.page.refresh();h.page.detail(info);
   assert.equal(await h.page.readSavedCredential(),'stored-private-key');assert.equal(await h.page.readSavedCredential(true),'stored-passphrase');

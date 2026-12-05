@@ -31,6 +31,8 @@ export struct PageHeader {
   @Prop actionIcon: string = 'plus';
   @Prop actionId: string = '';
   @Prop actionEnabled: boolean = true;
+  @Prop actionMenu: MenuElement[] = [];
+  @State private actionMenuOpen: boolean = false;
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
   onBack: () => void = (): void => {};
   onAction: () => void = (): void => {};
@@ -74,7 +76,13 @@ export struct PageHeader {
             }
           }.id(this.actionId).constraintSize({ minHeight: M.touchSize, maxWidth: '42%' })
             .padding({ left: M.spaceMd, right: M.spaceMd, top: M.spaceSm, bottom: M.spaceSm }).borderRadius(M.controlRadius)
-            .backgroundColor(Color.Transparent).enabled(this.actionEnabled).accessibilityText(this.actionLabel).onClick(this.onAction)
+            .backgroundColor(Color.Transparent).enabled(this.actionEnabled).accessibilityText(this.actionLabel)
+            .onClick((): void => {
+              if (this.actionMenu.length > 0) this.actionMenuOpen = true;
+              else this.onAction();
+            })
+            .bindMenu(this.actionMenuOpen && this.actionEnabled, this.actionMenu, { placement: Placement.BottomRight,
+              onDisappear: (): void => { this.actionMenuOpen = false; } })
         }
         this.accessory()
       }.width('100%').alignItems(VerticalAlign.Center).constraintSize({ minHeight: M.touchSize })
