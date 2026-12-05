@@ -218,12 +218,14 @@ export struct CodexAccountPanel {
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
-  @Builder private scopeCheck(checked: boolean, fixed: boolean = false) {
+  private scopeChecked(hostId: string): boolean { return hostId === '' || this.selectedHosts.includes(hostId); }
+  // Keep the host row identity stable and observe the live scope inside the builder, not a boolean snapshot.
+  @Builder private scopeCheck(hostId: string) {
     Row() {
-      if (checked) WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
+      if (this.scopeChecked(hostId)) WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline, color: this.accentContent })
     }.width(22).height(22).justifyContent(FlexAlign.Center).borderRadius(ComponentMetrics.spaceXs)
-      .border({ width: 1, color: checked ? this.accent : $r('app.color.component_border') })
-      .backgroundColor(checked ? this.accent : Color.Transparent).opacity(fixed ? 0.4 : 1)
+      .border({ width: 1, color: this.scopeChecked(hostId) ? this.accent : $r('app.color.component_border') })
+      .backgroundColor(this.scopeChecked(hostId) ? this.accent : Color.Transparent).opacity(hostId === '' ? 0.4 : 1)
   }
   @Builder private hostRow(host: HostProfile) {
     Button({ type: ButtonType.Normal }) {
@@ -233,10 +235,10 @@ export struct CodexAccountPanel {
           Text(host.name).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(host.username + '@' + host.hostname).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        this.scopeCheck(this.selectedHosts.includes(host.id))
+        this.scopeCheck(host.id)
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight }).padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
     }.id('codex-host-' + host.id).width('100%').padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
-      .accessibilityText(host.name + (this.selectedHosts.includes(host.id) ? this.localized($r('app.string.settings_selected_325')) : this.localized($r('app.string.settings_not_selected_326'))))
+      .accessibilityText(host.name + (this.scopeChecked(host.id) ? this.localized($r('app.string.settings_selected_325')) : this.localized($r('app.string.settings_not_selected_326'))))
       .enabled(!this.busy).onClick(() => this.toggleHost(host))
   }
   @Builder private accountCard() {
@@ -250,7 +252,7 @@ export struct CodexAccountPanel {
         Row({ space: ComponentMetrics.spaceMd }) {
           WorkbenchIcon({ name: 'device', iconSize: ComponentMetrics.iconAction })
           Text(this.localized($r('app.string.settings_global_sessions_on_phone_329'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
-          this.scopeCheck(true, true)
+          this.scopeCheck('')
         }.id('codex-host-phone').width('100%').constraintSize({ minHeight: ComponentMetrics.rowMinHeight })
           .padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd })
           .accessibilityGroup(true).accessibilityText(this.localized($r('app.string.settings_global_sessions_on_phone_329')) + this.localized($r('app.string.settings_selected_325')))

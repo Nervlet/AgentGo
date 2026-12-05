@@ -73,6 +73,29 @@ test('each scope change saves at once, a failed save restores the saved scope, a
   assert.deepEqual(Array.from(model.availableCodexHostIds(['first', 'first', 'gone'], panel.hosts)), ['first']);
 });
 
+test('host checkmarks read the live scope on the mounted page, including revocation and rollback', async () => {
+  const { panel, failScopeSave } = harness([account(['second'])]);
+  const first = panel.hosts[0];
+  const second = panel.hosts[1];
+  assert.match(source, /@Builder private scopeCheck\(hostId: string\)[\s\S]*?if \(this\.scopeChecked\(hostId\)\)/);
+  assert.match(source, /this\.scopeCheck\(host\.id\)/);
+  assert.equal(panel.scopeChecked(''), true);
+  assert.equal(panel.scopeChecked(first.id), false);
+  panel.toggleHost(first);
+  assert.equal(panel.scopeChecked(first.id), true);
+  await new Promise(setImmediate);
+  assert.equal(panel.scopeChecked(first.id), true);
+  panel.toggleHost(second);
+  await new Promise(setImmediate);
+  assert.equal(panel.scopeChecked(second.id), false);
+  failScopeSave();
+  panel.toggleHost(first);
+  assert.equal(panel.scopeChecked(first.id), false);
+  await new Promise(setImmediate);
+  assert.equal(panel.scopeChecked(first.id), true);
+  assert.equal(panel.scopeChecked(second.id), false);
+});
+
 test('external scope updates block changes until an explicit reload', async () => {
   const { panel, calls } = harness([account()]);
   panel.accounts = [account(['second'])]; panel.accountsChanged(); panel.externalChanged = true;
