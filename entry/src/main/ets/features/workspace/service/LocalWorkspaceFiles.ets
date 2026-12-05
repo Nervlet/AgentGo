@@ -19,6 +19,9 @@ export class LocalWorkspaceFiles implements WorkspaceConnection, WorkspaceFileSo
       entries: value.entries.map((entry: LocalFileEntry): RemoteEntry => ({ name: entry.name,
         path: entry.path.slice(this.directory.length + 1), kind: entry.directory ? 'directory' : 'file' })) };
   }
+  async documentImage(path: string, limit: number): Promise<Uint8Array | undefined> {
+    return LocalFilesRuntime.store().documentImage(this.path(path), limit);
+  }
   async file(path: string, images: boolean = false): Promise<RemoteFile> {
     const value = await LocalFilesRuntime.store().preview(this.path(path), images);
     return { path, text: value.text, size: value.size, binary: value.binary, truncated: value.truncated, imageSource: value.imageSource };

@@ -50,12 +50,12 @@ export class LocalWorkspaceStore {
     let hex = ''; (await md.digest()).data.forEach((value: number): void => { hex += value.toString(16).padStart(2, '0'); });
     return 'sha256:' + hex;
   }
-  private bytes(path: string): Uint8Array {
+  private bytes(path: string, limit: number = LOCAL_TEXT_LIMIT): Uint8Array {
     const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY);
     try {
       const stat = fileIo.statSync(file.fd);
       if (!stat.isFile()) throw new Error(localized($r('app.string.workspace_select_a_regular_file')));
-      if (stat.size > LOCAL_TEXT_LIMIT) throw new Error(localized($r('app.string.workspace_text_editing_is_limited_to_256_kib_you')));
+      if (stat.size > limit) throw new Error(localized($r('app.string.workspace_text_editing_is_limited_to_256_kib_you')));
       const bytes = new Uint8Array(stat.size + 1); let offset = 0;
       while (offset < bytes.length) {
         const chunk = new Uint8Array(bytes.length - offset);
@@ -81,6 +81,13 @@ export class LocalWorkspaceStore {
   }
   nativePath(input: string): string { return this.native(localWorkspacePath(input)); }
   read(path: string): Promise<LocalFileDocument> { return this.serial((): Promise<LocalFileDocument> => this.readNow(path)); }
+  documentImage(path: string, limit: number): Promise<Uint8Array | undefined> {
+    return this.serial(async (): Promise<Uint8Array | undefined> => {
+      const native = this.native(path);
+      const stat = fileIo.lstatSync(native);
+      return stat.isFile() && stat.size > 0 && stat.size <= limit ? this.bytes(native, limit) : undefined;
+    });
+  }
   preview(path: string, images: boolean = false): Promise<LocalFilePreview> {
     return this.serial(async (): Promise<LocalFilePreview> => {
       const native = this.native(path);

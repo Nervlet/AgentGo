@@ -1,5 +1,5 @@
 import { localized } from '../../../shared/i18n/Localization';
-import { IMAGE_PREVIEW_BYTES, IMAGE_PREVIEW_CHUNK, imagePreviewMime } from '../../../core/files/FilePreview';
+import { DOCUMENT_IMAGE_LIMIT, IMAGE_PREVIEW_BYTES, IMAGE_PREVIEW_CHUNK, imagePreviewMime } from '../../../core/files/FilePreview';
 import { util } from '@kit.ArkTS';
 import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
 import { WorkspaceFileSource } from './WorkspaceBackend';
@@ -36,15 +36,39 @@ export function directoryCommand(directory: string, path: string, limit: number,
     ' if [ -d "$entry" ]; then kind=directory; elif [ -L "$entry" ]; then kind=link; elif [ -f "$entry" ]; then kind=file; else kind=other; fi\n' +
     ' printf "%s\\000%s\\000" "$kind" "$entry"\ndone\n';
 }
-export function fileCommand(directory: string, path: string): string {
-  return directoryPrelude(directory) + 'file=' + shellQuote('./' + relativePath(path)) + '\n' +
+function filePrelude(directory: string, path: string, confined: boolean): string {
+  const relative = relativePath(path);
+  const root = directoryPrelude(directory);
+  if (!confined) return root + 'file=' + shellQuote('./' + relative) + '\n';
+  const parts = relative.split('/');
+  if (parts.some((part: string) => !part || part === '.'))
+    throw new Error(localized($r('app.string.workspace_invalid_relative_file_path')));
+  const name = parts.pop()!;
+  // Keep the read in the physically resolved workspace and reject linked
+  // descendants before reading any bytes requested by a document.
+  const parents = parts.map((part: string): string => {
+    const folder = shellQuote('./' + part);
+    return '[ ! -L ' + folder + ' ] && cd -P ' + folder + ' || exit 1\n';
+  }).join('');
+  return root + 'cd -P . || exit 1\nroot=$PWD\n' + parents +
+    'case "$PWD/" in "${root%/}/"*) ;; *) exit 1;; esac\nfile=' + shellQuote('./' + name) + '\n[ ! -L "$file" ] || exit 1\n';
+}
+export function documentImageCommand(directory: string, path: string, limit: number): string {
+  if (!Number.isInteger(limit) || limit < 1 || limit > DOCUMENT_IMAGE_LIMIT)
+    throw new Error(localized($r('app.string.workspace_image_preview_failed')));
+  return filePrelude(directory, path, true) + '[ -f "$file" ] && [ -r "$file" ] || exit 1\n' +
+    // One extra byte distinguishes a bounded complete image from truncation.
+    'head -c ' + (limit + 1) + ' "$file" | base64\n';
+}
+export function fileCommand(directory: string, path: string, confined: boolean = false): string {
+  return filePrelude(directory, path, confined) +
     '[ -f "$file" ] || { printf %s ' + shellQuote(localized($r('app.string.workspace_only_regular_files_can_be_previewed_this_file'))) + '; exit 1; }\n' +
     '[ -r "$file" ] || { printf %s ' + shellQuote(localized($r('app.string.workspace_permission_denied_when_reading_this_file'))) + '; exit 1; }\n' +
     'size=$(wc -c < "$file") || exit 1\nprintf "%s\\000" "$size"\n' +
     'head -c ' + FILE_PREVIEW_BYTES + ' "$file" | base64\n';
 }
-export function imageChunkCommand(directory: string, path: string, index: number): string {
-  return directoryPrelude(directory) + 'file=' + shellQuote('./' + relativePath(path)) + '\n' +
+export function imageChunkCommand(directory: string, path: string, index: number, confined: boolean = false): string {
+  return filePrelude(directory, path, confined) + (confined ? '[ -f "$file" ] && [ -r "$file" ] || exit 1\n' : '') +
     'size=$(wc -c < "$file") || exit 1\nprintf "%s\\000" "$size"\n' +
     'dd if="$file" bs=' + IMAGE_PREVIEW_CHUNK + ' skip=' + index + ' count=1 2>/dev/null | base64\n';
 }
@@ -156,12 +180,12 @@ export class WorkspaceService implements RemoteDirectorySource {
       name: entry.name, kind: entry.kind, path: (result.path === '/' ? '' : result.path) + '/' + entry.name
     })) };
   }
-  private async image(path: string, size: number, current: () => boolean): Promise<string> {
+  private async image(path: string, size: number, current: () => boolean, confined: boolean): Promise<string> {
     if (!this.images) throw new Error(localized($r('app.string.workspace_image_preview_failed')));
     const chunks: string[] = [];
     for (let offset = 0; offset < size; offset += IMAGE_PREVIEW_CHUNK) {
       if (!current()) throw new Error(localized($r('app.string.workspace_remote_read_cancelled_try_again')));
-      const result = await this.read(imageChunkCommand(this.directory, path, offset / IMAGE_PREVIEW_CHUNK));
+      const result = await this.read(imageChunkCommand(this.directory, path, offset / IMAGE_PREVIEW_CHUNK, confined));
       if (!current()) throw new Error(localized($r('app.string.workspace_remote_read_cancelled_try_again')));
       const split = result.indexOf('\0');
       const chunk = result.slice(split + 1).replace(/\s/g, '');
@@ -172,9 +196,15 @@ export class WorkspaceService implements RemoteDirectorySource {
     }
     return this.images.write(path, new util.Base64Helper().decodeSync(chunks.join('')));
   }
-  async file(path: string, images: boolean = false, current: () => boolean = (): boolean => true): Promise<RemoteFile> {
+  async documentImage(path: string, limit: number): Promise<Uint8Array | undefined> {
+    if (this.files) return this.files.documentImage?.(path, limit);
+    const raw = await this.read(documentImageCommand(this.directory, path, limit));
+    const bytes = new util.Base64Helper().decodeSync(raw.replace(/\s/g, ''));
+    return bytes.length > 0 && bytes.length <= limit ? bytes : undefined;
+  }
+  async file(path: string, images: boolean = false, current: () => boolean = (): boolean => true, confined: boolean = false): Promise<RemoteFile> {
     if (this.files) return this.files.file(path, images);
-    const raw = await this.read(fileCommand(this.directory, path));
+    const raw = await this.read(fileCommand(this.directory, path, confined));
     const split = raw.indexOf('\0');
     const size = Number(raw.slice(0, split));
     const bytes = new util.Base64Helper().decodeSync(raw.slice(split + 1).replace(/\s/g, ''));
@@ -184,7 +214,7 @@ export class WorkspaceService implements RemoteDirectorySource {
     const binary = !!mime && mime !== 'image/svg+xml' || bytes.includes(0) || controls > Math.max(2, bytes.length / 100);
     const text = binary ? '' : util.TextDecoder.create('utf-8', { ignoreBOM: true }).decodeToString(bytes);
     const lines = text.split('\n');
-    const imageSource = images && mime && size > 0 && size <= IMAGE_PREVIEW_BYTES ? await this.image(path, size, current) : undefined;
+    const imageSource = images && mime && size > 0 && size <= IMAGE_PREVIEW_BYTES ? await this.image(path, size, current, confined) : undefined;
     return { path, size, binary, truncated: binary ? false : size > FILE_PREVIEW_BYTES || lines.length > 4000,
       text: lines.slice(0, 4000).join('\n'), imageSource };
   }

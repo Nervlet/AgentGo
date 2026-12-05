@@ -22,6 +22,40 @@ async function git(dir,...args){return (await exec('/usr/bin/git',['-c','core.ho
 async function repo(t){const dir=await fixture(t);await git(dir,'init','-b','main','--template=');await git(dir,'config','user.name','Test');await git(dir,'config','user.email','test@example.invalid');return dir;}
 async function commit(dir,message){await git(dir,'add','--all');await git(dir,'commit','-m',message);return git(dir,'rev-parse','HEAD');}
 const plain = value=>JSON.parse(JSON.stringify(value));
+test('document assets and clicked file links stay in the workspace, including on retry', async t => {
+ const parent=await fixture(t), root=join(parent,'project'), other=join(parent,'project-other');
+ await mkdir(root); await mkdir(other); await mkdir(join(root,'docs'));
+ const image=Buffer.from([137,80,78,71,13,10,26,10,0,1,2]);
+ await writeFile(join(root,'docs','logo.png'),image);
+ await writeFile(join(root,'docs','hello.md'),'# Heading');
+ await writeFile(join(other,'private.png'),image);
+ await symlink(other,join(root,'linked-dir'));
+ await symlink(join(other,'private.png'),join(root,'linked-file.png'));
+ const service=new api.WorkspaceService(runner,root);
+ assert.deepEqual(Buffer.from(await service.documentImage('docs/logo.png',24)),image);
+ assert.equal(await service.documentImage('docs/logo.png',8),undefined);
+ for(const path of ['linked-dir/private.png','linked-file.png','../project-other/private.png','/etc/passwd']) {
+  await assert.rejects(service.documentImage(path,24));
+  await assert.rejects(service.file(path,false,()=>true,true));
+ }
+ const calls=[];
+ const controller=new WorkspaceController({async file(path,_images,_current,confined){
+   calls.push({path,confined});return service.file(path,false,()=>true,confined);
+ }});
+ await controller.openFile('docs/hello.md',true,'heading');
+ assert.equal(controller.view.file.text,'# Heading');
+ assert.equal(controller.view.fileAnchor,'heading');
+ const settled=new Promise(resolve=>{
+  const unsubscribe=controller.subscribe(view=>{
+   if(calls.length===2&&!view.fileLoading){unsubscribe();resolve();}
+  });
+ });
+ controller.reloadFile();await settled;
+ assert.deepEqual(calls,[{path:'docs/hello.md',confined:true},{path:'docs/hello.md',confined:true}]);
+ assert.equal(controller.view.fileAnchor,'heading');
+ controller.closeFile();assert.equal(controller.view.fileAnchor,'');
+});
+
 test('branch menu lists local and remote branches and safely switches an exact local ref', async t => {
  const dir=await repo(t);await writeFile(join(dir,'base'),'main');const hash=await commit(dir,'base');
  const hostile="feature/quote'$(touch-SENTINEL)";await git(dir,'branch',hostile);await git(dir,'update-ref','refs/remotes/origin/remote',hash);

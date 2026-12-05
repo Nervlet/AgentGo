@@ -63,6 +63,18 @@ test('virtual paths reject traversal, app data, reserved staging paths and symli
   await assert.rejects(store.write('dangling', 'bad', 'missing'), /符号链接/);
   assert.equal((await store.list()).entries.length, 0);
 });
+test('inline document images use the local workspace boundary and a byte budget', async t => {
+ const { root, directory, files } = fixture(t);
+ const raster = Buffer.from([137,80,78,71,13,10,26,10,0,1,2]);
+ fs.writeFileSync(path.join(root,'logo.png'),raster);
+ fs.writeFileSync(path.join(directory,'external.png'),raster);
+ fs.symlinkSync(path.join(directory,'external.png'),path.join(root,'linked.png'));
+ assert.deepEqual(Buffer.from(await files.documentImage('logo.png',24)),raster);
+ assert.equal(await files.documentImage('logo.png',8),undefined);
+ await assert.rejects(files.documentImage('linked.png',24), /符号链接/);
+ await assert.rejects(files.documentImage('../external.png',24), /路径/);
+});
+
 test('writes preserve UTF-8, BOM and CRLF; stale and competing revisions never overwrite', async t => {
   const { store } = fixture(t);
   const content = '\ufeff你好\r\nsecond\r\n';

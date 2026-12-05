@@ -25,3 +25,8 @@ export interface MarkdownBlock {
 export function parseMarkdown(source: string): MarkdownBlock[];
 
 export declare function highlightCode(source: string, language: string): MarkdownHighlight[];
+
+export interface MarkdownDocumentLink { url: string; path: string; anchor: string; }
+export interface MarkdownDocument { address: string; html: string; links: MarkdownDocumentLink[]; images: string[]; }
+export const DOCUMENT_ORIGIN: string;
+export function renderWorkspaceMarkdown(source: string, documentPath: string, id: string): MarkdownDocument;

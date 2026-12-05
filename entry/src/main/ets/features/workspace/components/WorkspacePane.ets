@@ -14,7 +14,7 @@ import { WorkspaceView, emptyWorkspaceView } from '../service/WorkspaceControlle
 import { RemoteEntry, GitChange, GitCommit, DiffLine, DiffScope, diffScopeLabel, displayPath, fileLanguage, lineDiff, parentPath } from '../model/WorkspaceModels';
 import { RemoteCodeView } from './RemoteCodeView';
 import { WorkspaceImagePreview } from './WorkspaceImagePreview';
-import { MarkdownMessage } from '../../chat/components/MarkdownMessage';
+import { WorkspaceDocumentPreview } from './WorkspaceDocumentPreview';
 import { IMAGE_PREVIEW_BYTES, imagePreviewMime, markdownPreview } from '../../../core/files/FilePreview';
 import { RemoteDiffPreview } from './RemoteDiffPreview';
 import { RemoteReadState } from './RemoteReadState';
@@ -121,6 +121,15 @@ export struct WorkspacePane {
     if (this.foreground && this.visible) this.handle?.controller.refresh(this.kind);
   }
   private refresh(): void { ChatTextSelection.dismiss(); this.handle?.controller.refresh(this.kind); }
+  private async readDocumentImage(scope: string, path: string, limit: number): Promise<Uint8Array | undefined> {
+    const handle = this.handle;
+    if (!handle || scope !== this.attachedKey || !this.visible || !this.foreground) return undefined;
+    const bytes = await handle.service.documentImage(path, limit);
+    return scope === this.attachedKey ? bytes : undefined;
+  }
+  private openDocumentFile(scope: string, path: string, anchor: string): void {
+    if (scope === this.attachedKey && this.visible && this.foreground) this.handle?.controller.openFile(path, true, anchor);
+  }
   private navigateDirectory(path: string): void {
     ChatTextSelection.dismiss(); this.query = '';
     if (path === this.view.path && this.view.filePath) { this.handle?.controller.closeFile(); return; }
@@ -446,14 +455,14 @@ export struct WorkspacePane {
         }
         if (this.view.edit.open) { Column() { this.textEditor() }.layoutWeight(1).width('100%') }
         else if (this.view.fileLoading || this.view.fileError) RemoteReadState({ loading: this.view.fileLoading, error: this.view.fileError,
-          onRetry: () => this.handle?.controller.openFile(this.view.filePath) })
+          onRetry: () => this.handle?.controller.reloadFile() })
         else if (this.view.file) {
           if (this.view.edit.error) {
             Row() { FormFeedback({ message: this.view.edit.error, error: true }) }.width('100%').padding(ComponentMetrics.spaceMd)
           }
           if (this.view.file.imageSource && !this.view.fileSource) {
             WorkspaceImagePreview({ source: this.view.file.imageSource, name: this.view.filePath,
-              onRetry: (): void => { this.handle?.controller.openFile(this.view.filePath); } }).layoutWeight(1)
+              onRetry: (): void => { this.handle?.controller.reloadFile(); } }).layoutWeight(1)
           } else if (imagePreviewMime(this.view.filePath) && this.view.file.size > IMAGE_PREVIEW_BYTES && !this.view.fileSource) {
             this.note(this.localized($r('app.string.workspace_image_preview_limit'), IMAGE_PREVIEW_BYTES / 1024 / 1024))
           } else if (this.view.file.binary) this.note(this.localized($r('app.string.workspace_binary_file_size'), this.view.file.size))
@@ -461,10 +470,10 @@ export struct WorkspacePane {
           else {
             if (this.view.file.truncated) this.note(this.localized($r('app.string.workspace_large_file_previewing_only_the_first_64_kib')))
             if (markdownPreview(this.view.filePath) && !this.view.fileSource) {
-              Scroll() {
-                MarkdownMessage({ source: this.view.file.text })
-                  .padding(ComponentMetrics.spaceMd)
-              }.id('workspace-markdown-preview').width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)
+              WorkspaceDocumentPreview({ source: this.view.file.text, path: this.view.filePath, scope: this.attachedKey, anchor: this.view.fileAnchor,
+                onImage: (scope: string, path: string, limit: number) => this.readDocumentImage(scope, path, limit),
+                onOpenFile: (scope: string, path: string, anchor: string) => this.openDocumentFile(scope, path, anchor)
+              }).layoutWeight(1)
             } else {
               RemoteCodeView({ text: this.view.file.text, language: fileLanguage(this.view.filePath), identity: this.view.filePath }).layoutWeight(1)
             }

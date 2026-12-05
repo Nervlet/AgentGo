@@ -1,4 +1,5 @@
 import MarkdownIt from 'markdown-it';
+export { DOCUMENT_ORIGIN, renderWorkspaceMarkdown } from './document.js';
 import hljs from 'highlight.js/lib/core';
 import javascript from 'highlight.js/lib/languages/javascript';
 import typescript from 'highlight.js/lib/languages/typescript';

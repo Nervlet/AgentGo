@@ -22,5 +22,6 @@ for (const [directory, info] of Object.entries(lock.packages)) {
   notices.push(directory.replace('node_modules/', '') + ' ' + info.version + '\n\n' +
     await fs.readFile(new URL('./' + directory + '/' + license, import.meta.url), 'utf8'));
 }
-await fs.writeFile(new URL('../../entry/src/main/resources/rawfile/licenses/chat-markdown.txt', import.meta.url), notices.join('\n\n---\n\n'));
+await fs.writeFile(new URL('../../entry/src/main/resources/rawfile/licenses/chat-markdown.txt', import.meta.url),
+  notices.join('\n\n---\n\n').replace(/[ \t]+(?=\r?$)/gm, ''));
 await recordLocalAssets('markdown', { sources: buildSources });

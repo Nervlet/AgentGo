@@ -24,7 +24,7 @@ export interface WorkspaceView {
   diffScope: DiffScope; turnId: string;
   edit: FileEditView;
   path: string; resolvedPath: string; rootPath: string; entries: RemoteEntry[]; directoryMore: boolean; directoryLoading: boolean; directoryError: string; directoryLoaded: boolean;
-  filePath: string; file?: RemoteFile; fileLoading: boolean; fileError: string; fileSource: boolean;
+  filePath: string; fileAnchor: string; file?: RemoteFile; fileLoading: boolean; fileError: string; fileSource: boolean;
   repository: string; branch: string; changes: GitChange[]; changesLoading: boolean; changesError: string; changesLoaded: boolean;
   change?: GitChange; diff: DiffLine[]; diffLoading: boolean; diffError: string;
   historyRoot: string; ref: string; refs: string[]; graph: GitGraphRow[]; historyMore: boolean; historyLoading: boolean; historyError: string; historyLoaded: boolean;
@@ -33,7 +33,7 @@ export interface WorkspaceView {
 }
 export function emptyWorkspaceView(): WorkspaceView {
   return { diffScope: 'uncommitted', turnId: '', edit: emptyFileEdit(), path: '', resolvedPath: '', rootPath: '', entries: [], directoryMore: false, directoryLoading: false, directoryError: '', directoryLoaded: false,
-    filePath: '', fileLoading: false, fileError: '', fileSource: false, repository: '', branch: '', changes: [],
+    filePath: '', fileAnchor: '', fileLoading: false, fileError: '', fileSource: false, repository: '', branch: '', changes: [],
     changesLoading: false, changesError: '', changesLoaded: false,
     diff: [], diffLoading: false, diffError: '', historyRoot: '', ref: '', refs: [], graph: [], historyMore: false, historyLoading: false, historyError: '', historyLoaded: false,
     commitFiles: [], commitLoading: false, commitError: '', commitDiff: [], commitDiffLoading: false, commitDiffError: '' };
@@ -44,6 +44,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   private listeners: Set<(view: WorkspaceView) => void> = new Set();
   private directoryRequest: number = 0;
   private fileRequest: number = 0;
+  private fileConfined: boolean = false;
   private changesRequest: number = 0;
   private branchRequest: number = 0;
   private branchRead?: Promise<void>;
@@ -86,7 +87,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   }
   finishEditing(): void {
     if (!this.leaveFile(() => this.finishEditing())) return;
-    this.publish(); if (this.view.filePath) this.openFile(this.view.filePath);
+    this.publish(); this.reloadFile();
   }
   reloadEditor(): void {
     if (!this.leaveFile(() => this.reloadEditor())) return;
@@ -225,6 +226,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
   }
   inheritEditor(previous: WorkspaceController): void {
     this.view.edit = copyFileEdit(previous.view.edit); this.view.filePath = previous.view.filePath;
+    this.fileConfined = previous.fileConfined; this.view.fileAnchor = previous.view.fileAnchor;
     previous.editRequest++; previous.view.edit = emptyFileEdit();
     this.invalidateEditor();
   }
@@ -244,7 +246,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     return false;
   }
   refresh(kind: string): void {
-    if (kind === 'tree') { this.list(); if (this.view.filePath) this.openFile(this.view.filePath); }
+    if (kind === 'tree') { this.list(); this.reloadFile(); }
     if (kind === 'diff') this.status();
     if (kind === 'git') { this.history(); if (this.view.commit) this.openCommit(this.view.commit); }
   }
@@ -275,20 +277,28 @@ export class WorkspaceController implements ApplicationWorkspaceController {
     finally { if (request === this.directoryRequest) { this.view.directoryLoading = false; this.publish(); } }
   }
   up(): void { if (this.view.filePath) this.closeFile(); else if (this.view.path) this.list(parentPath(this.view.path)); }
-  async openFile(path: string): Promise<void> {
+  reloadFile(): void {
+    if (this.view.filePath) this.openFile(this.view.filePath, this.fileConfined, this.view.fileAnchor);
+  }
+  async openFile(path: string, confined: boolean = false, anchor: string = ''): Promise<void> {
     if (this.view.edit.open && path === this.view.filePath) return;
-    if (!this.leaveFile(() => { this.openFile(path); })) return;
+    if (!this.leaveFile(() => { this.openFile(path, confined, anchor); })) return;
     const request = ++this.fileRequest;
     if (path !== this.view.filePath) this.view.fileSource = false;
+    this.fileConfined = confined; this.view.fileAnchor = anchor;
     this.view.filePath = path; this.view.file = undefined; this.view.fileError = ''; this.view.fileLoading = true; this.publish();
     try {
-      const file = await this.service.file(path, true, (): boolean => request === this.fileRequest);
+      const file = await this.service.file(path, true, (): boolean => request === this.fileRequest, confined);
       if (request === this.fileRequest) this.view.file = file;
     }
     catch (error) { if (request === this.fileRequest) this.view.fileError = (error as Error).message; }
     finally { if (request === this.fileRequest) { this.view.fileLoading = false; this.publish(); } }
   }
-  closeFile(): void { if (!this.leaveFile(() => this.closeFile())) return; this.fileRequest++; this.view.filePath = ''; this.view.file = undefined; this.view.fileLoading = false; this.view.fileError = ''; this.publish(); }
+  closeFile(): void {
+    if (!this.leaveFile(() => this.closeFile())) return;
+    this.fileRequest++; this.fileConfined = false; this.view.fileAnchor = '';
+    this.view.filePath = ''; this.view.file = undefined; this.view.fileLoading = false; this.view.fileError = ''; this.publish();
+  }
   toggleFileSource(): void { this.view.fileSource = !this.view.fileSource; this.publish(); }
   branches(): Promise<GitBranchChoices> { return this.service.branches(); }
   async switchBranch(ref: string, currentRef: string, head: string): Promise<void> {
@@ -310,7 +320,7 @@ export class WorkspaceController implements ApplicationWorkspaceController {
       this.closeChange(); this.closeCommit();
       await this.refreshBranch();
       if (refreshDirectory) this.list();
-      if (this.view.filePath) this.openFile(this.view.filePath);
+      this.reloadFile();
       if (refreshChanges) this.status();
       if (refreshHistory) this.history(false);
     } finally { this.branchChanging = false; }
@@ -462,6 +472,7 @@ function copyWorkspaceView(view: WorkspaceView): WorkspaceView {
     directoryError: view.directoryError,
     directoryLoaded: view.directoryLoaded,
     filePath: view.filePath,
+    fileAnchor: view.fileAnchor,
     file: view.file,
     fileLoading: view.fileLoading,
     fileError: view.fileError,

@@ -23,4 +23,5 @@ export interface WorkspaceEditor extends WorkspaceAuthentication {
 export interface WorkspaceFileSource {
   list(path: string, limit: number): Promise<RemoteDirectory>;
   file(path: string, images?: boolean): Promise<RemoteFile>;
+  documentImage?: (path: string, limit: number) => Promise<Uint8Array | undefined>;
 }
