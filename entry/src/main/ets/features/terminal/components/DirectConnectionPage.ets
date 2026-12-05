@@ -52,7 +52,7 @@ export struct DirectConnectionPage {
         }.width('100%').padding(12)
       }
       TerminalPane({ host: this.host, sessionId: this.sessionId, directory: '~/',
-        onStateChanged: this.onStateChanged, onManageCredentials: this.onManageCredentials })
+        onStateChanged: this.onStateChanged, onManageCredentials: this.onManageCredentials, onCancelConnection: this.onClose })
         .width('100%').layoutWeight(1)
     }.id('connection-page').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }

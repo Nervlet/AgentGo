@@ -21,7 +21,7 @@ NERVLET_TEST_OPENSSL overrides the OpenSSL prefix. NERVLET_TEST_PYTHON and NERVL
 
 The probe compiles the application's actual Session.cpp, with AddressSanitizer and UndefinedBehaviorSanitizer. libssh2 uses the same pinned source revision as the HarmonyOS build; the macOS probe links host OpenSSL, while the HAP links the cross-compiled OpenSSL 3.5.8 archive.
 
-Each run checks the expected server fingerprint, rejects a wrong trust value and a wrong password, then authenticates using password, a plain OpenSSH private key or an encrypted OpenSSH private key. It executes shell commands, resizes PTY, sends Ctrl+C, verifies UTF-8 output, opens a second independent session, closes the first and confirms the second still works, then checks remote EOF.
+Each run checks the expected server fingerprint, rejects a wrong trust value and two consecutive wrong passwords, then authenticates using password, a plain OpenSSH private key or an encrypted OpenSSH private key. It executes shell commands, resizes PTY, sends Ctrl+C, verifies UTF-8 output, opens a second independent session, closes the first and confirms the second still works, then checks remote EOF.
 
 This does not test ArkWeb, the HarmonyOS N-API bridge, native soft-keyboard behavior, real device networking or folded/unfolded geometry. Those require the signed HAP on a device.
 

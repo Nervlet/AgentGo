@@ -71,6 +71,7 @@ export struct TerminalPane {
   @State private selectionAvailable: boolean = false;
   private copyingSelection: boolean = false;
   onStateChanged: (id: string, state: SshConnectionState) => void = (_id: string, _state: SshConnectionState): void => {};
+  onCancelConnection?: () => void;
   onManageCredentials: (id: string, generation: number) => void = (_id: string, _generation: number): void => {};
   private controller: webview.WebviewController = new webview.WebviewController();
   private bridge: TerminalBridge = new TerminalBridge();
@@ -483,7 +484,11 @@ export struct TerminalPane {
               onManageCredentials: () => { this.dismissKeyboard(); this.onManageCredentials(this.sessionId, this.state.generation); },
               onUseSaved: () => { this.dismissKeyboard(); SshRuntime.manager().useSaved(this.sessionId, true); },
               onConnect: () => { TerminalRuntime.connect(this.sessionId, this.host, this.directory); },
-              onCancel: () => { this.dismissKeyboard(); TerminalRuntime.manager().disconnect(this.sessionId); },
+              onCancel: () => {
+                this.dismissKeyboard();
+                if (this.onCancelConnection) this.onCancelConnection();
+                else TerminalRuntime.manager().disconnect(this.sessionId);
+              },
               onTrust: () => { SshRuntime.manager().trust(this.sessionId); },
               onAuthenticate: (kind: string, secret: string, passphrase: string) => {
                 this.dismissKeyboard(); SshRuntime.manager().authenticate(this.sessionId, kind, secret, passphrase);

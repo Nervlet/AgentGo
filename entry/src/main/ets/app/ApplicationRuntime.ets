@@ -186,6 +186,8 @@ export class ApplicationRuntime {
     const attachments = new AttachmentFiles(context);
     const hosts = new ApplicationHosts({ snapshot: () => state.snapshot(), commit: (base, next) => state.commit(base, next),
       ready: () => ApplicationRuntime.state === state && state.isReady(), newId: () => 'host-' + util.generateRandomUUID(), credentials: () => CredentialRuntime.vault().list(),
+      savePassword: (name, password) => ApplicationConfiguration.manager().saveCredential('password', name, password),
+      discardPassword: (id) => CredentialRuntime.vault().remove(id),
       hasFileEdits: (id) => WorkspaceRuntime.hasFileEdits(id),
       updated: (before, previous, host): void => {
         if (previous && WorkspaceRuntime.hostKey(previous) !== WorkspaceRuntime.hostKey(host)) {

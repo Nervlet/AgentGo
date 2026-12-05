@@ -46,7 +46,11 @@ class Server(asyncssh.SSHServer):
     def begin_auth(self, username): return True
     def password_auth_supported(self): return True
     def public_key_auth_supported(self): return True
-    def validate_password(self, username, supplied): return username == 'nervlet-test' and hmac.compare_digest(supplied, password)
+    async def validate_password(self, username, supplied):
+        valid = username == 'nervlet-test' and hmac.compare_digest(supplied, password)
+        if not valid:
+            await asyncio.sleep(0.1)  # Let the probe distinguish the new submission from a prior rejected snapshot.
+        return valid
     def validate_public_key(self, username, key): return username == 'nervlet-test' and key.get_fingerprint() in allowed_fingerprints
     def session_requested(self): return Shell()
 async def main():

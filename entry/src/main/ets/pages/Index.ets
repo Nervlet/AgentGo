@@ -405,7 +405,8 @@ struct Index {
         if (event.type === KeyType.Down && this.shortcutKeys.press(event.keyCode)) this.connectionCloseConfirm = false;
         return true;
       }
-      const transient = this.leaveConfirm || this.hostEditor.deleteConfirm || this.historyDeleteConfirm || this.creationDialogOpen();
+      const transient = this.leaveConfirm || this.hostEditor.deleteConfirm || this.historyDeleteConfirm ||
+        this.creationDialogOpen() || this.agentNeedsInteraction();
       if (!transient && (scope === 'terminal' || scope === 'editor')) return false;
       if (!transient && !this.archivesOpen && !this.settingsPages.length && !this.setupOpen && !this.connectionOpen &&
         !this.projectPageOpen && !this.activeOverlay) return false;
@@ -493,6 +494,7 @@ struct Index {
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
     if (this.sideChatShown()) { this.closeSideChat(); return true; }
+    if (this.agentNeedsInteraction()) { this.cancelAgentConnection(); return true; }
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
@@ -989,12 +991,12 @@ struct Index {
     this.setupSaving = false;
   }
 
-  private startDirectConnection(host: HostProfile, fromSetup: boolean): void {
+  private startDirectConnection(host: HostProfile, fromSetup: boolean, initialPassword: string = ''): void {
     if (host.removed) return;
     this.connectionHost = host; this.connectionOriginSetup = fromSetup; this.connectionReady = false;
     this.connectionCloseConfirm = false; this.connectionSessionId = 'direct-' + Date.now();
     this.setupOpen = false; this.connectionOpen = true;
-    SshRuntime.manager().connect(this.connectionSessionId, host, '~/');
+    SshRuntime.manager().connect(this.connectionSessionId, host, '~/', initialPassword);
   }
 
   private openConfigurationRequest(): void {
@@ -1121,6 +1123,7 @@ struct Index {
   }
 
   private popSettingsPage(): void {
+    if (this.activeSettingsPage() === 'host') this.hostEditor.password = '';
     this.dismissKeyboard(); this.settingsPages = backSettingsPage(this.settingsPages, this.viewportWidth);
     if (this.settingsPages.length === 0) this.finishSettingsReturn();
     this.settingsScrollRequest += 1;
@@ -1760,16 +1763,21 @@ struct Index {
     this.navigateSafely(() => this.openSettingsPage('accounts'));
   }
 
+  private cancelAgentConnection(): void {
+    this.dismissKeyboard();
+    const id = this.selectedTaskId;
+    if (id && this.agentView.taskId === id) AgentRuntime.manager().disconnect(id);
+  }
   @Builder private agentAuthentication() {
     SshConnectionPane({ host: this.host(), state: this.agentView.sshState, credentials: this.credentials,
       selectedCredentialId: this.agentView.sshState.credentialId ?? '',
       credentialBusy: this.agentView.sshState.credentialBusy ?? false, authActionLabel: this.localized($r('app.string.app_authenticate_and_connect_agent_76')),
       onSelectCredential: (credential: CredentialInfo) => AgentRuntime.manager().connection(this.task().id)?.selectCredential(credential.id, credential.kind),
-      onManageCredentials: () => this.navigateSafely(() => this.openSettingsPage('credentials')),
-      onConnect: () => this.connectAgent(), onCancel: () => AgentRuntime.manager().disconnect(this.task().id),
+      allowCredentialManagement: false,
+      onConnect: () => this.connectAgent(), onCancel: () => this.cancelAgentConnection(),
       onTrust: () => { AgentRuntime.manager().connection(this.task().id)?.trust(); },
       onAuthenticate: (kind: string, secret: string, passphrase: string) =>
-        AgentRuntime.manager().connection(this.task().id)?.authenticate(kind, secret, passphrase),
+        AgentRuntime.manager().authenticate(this.selectedTaskId, kind, secret, passphrase),
       onUseSaved: () => { AgentRuntime.manager().connection(this.task().id)?.useSaved(true); } }).width('100%').layoutWeight(1)
     Row({ space: 8 }) {
       Button({ type: ButtonType.Normal }) {
@@ -1940,17 +1948,21 @@ struct Index {
   }
 
   private openConnectionPage(): void {
-    try { this.startDirectConnection(this.hostEditor.profile(), false); this.hostEditor.error = ''; this.dismissKeyboard(); }
+    try {
+      this.startDirectConnection(this.hostEditor.profile(), false, this.hostEditor.password);
+      this.hostEditor.error = ''; this.dismissKeyboard();
+    }
     catch (error) { this.hostEditor.error = (error as Error).message; }
   }
 
   private closeConnectionPage(): void {
     const phase = SshRuntime.manager().state(this.connectionSessionId).phase;
-    if (!this.connectionCloseConfirm && !['idle', 'closed', 'error', 'removed'].includes(phase)) {
+    if (!this.connectionCloseConfirm && phase === 'ready') {
       this.connectionCloseConfirm = true; return;
     }
     this.dismissKeyboard(); SshRuntime.manager().close(this.connectionSessionId); TerminalViewStateStore.remove(this.connectionSessionId);
     this.connectionSessionId = ''; this.connectionOpen = false; this.connectionReady = false; this.connectionCloseConfirm = false;
+    if (this.connectionOriginSetup) this.setupOpen = true;
     this.connectionOriginSetup = false;
   }
 
@@ -1960,11 +1972,17 @@ struct Index {
     try {
       const editor = this.hostEditor;
       const result = await ApplicationRuntime.hosts().save({ name: editor.name, hostname: editor.address, username: editor.username,
-        port: editor.port, authentication: editor.authentication, credentialId: editor.credentialId || undefined }, editor.id || undefined, editor.id ? editor.revision : undefined);
-      editor.clearDraft(); await SettingsDrafts.flush(); this.newHostId = result.host.id; editor.revision = result.revision; editor.baseline = editor.signature();
+        port: editor.port, authentication: editor.authentication, credentialId: editor.credentialId || undefined },
+        editor.id || undefined, editor.id ? editor.revision : undefined, editor.password);
+      editor.clearDraft();
+      // The connection is already durable; draft cleanup must not turn a successful save into a new-connection retry.
+      editor.id = result.host.id; this.newHostId = result.host.id; editor.password = '';
+      editor.credentialId = result.host.credentialId ?? ''; editor.revision = result.revision; editor.baseline = editor.signature();
+      await SettingsDrafts.flush().catch(() => {});
+      this.refreshCredentials();
       this.dismissKeyboard();
       if (this.firstRunStep === 1 && this.firstRunEditing === 'ssh') {
-        editor.id = result.host.id; this.returnFromFirstRunConfiguration(); await this.advanceFirstRun();
+        this.returnFromFirstRunConfiguration(); await this.advanceFirstRun();
       }
       else this.popSettingsPage();
       if (this.selectedTaskId && this.task()?.hostId === result.host.id) this.onSelectedTaskChanged();

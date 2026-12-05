@@ -17,6 +17,8 @@ export class HostEditorState {
   port: string = '22';
   authentication: 'privateKey' | 'password' = 'privateKey';
   credentialId: string = '';
+  /** Native-only input. Never include it in a persisted draft or signature. */
+  password: string = '';
   error: string = '';
   deleteConfirm: boolean = false;
   deleteBusy: boolean = false;
@@ -26,6 +28,7 @@ export class HostEditorState {
 
   open(host?: HostProfile): void {
     if (this.baseline) this.keepDraft();
+    this.password = '';
     this.revision = host ? hostRevision(host) : 'missing'; this.saving = false;
     this.id = host?.id ?? ''; this.name = host?.name ?? '';
     this.address = host?.hostname ?? ''; this.username = host?.username ?? '';
@@ -42,7 +45,7 @@ export class HostEditorState {
   private draftKey(): string { return 'hosts/draft/' + (this.id || 'new'); }
   keepDraft(): void {
     if (this.saving || this.deleteBusy) return;
-    if (!this.dirty()) { this.clearDraft(); return; }
+    if (this.signature() === this.baseline) { this.clearDraft(); return; }
     const draft: HostDraft = { name: this.name, address: this.address, username: this.username, port: this.port,
       authentication: this.authentication, credentialId: this.credentialId, revision: this.revision, baseline: this.baseline };
     SettingsDrafts.put(this.draftKey(), JSON.stringify(draft));
@@ -51,13 +54,13 @@ export class HostEditorState {
   signature(): string {
     return JSON.stringify([this.name, this.address, this.username, this.port, this.authentication, this.credentialId]);
   }
-  dirty(): boolean { return this.signature() !== this.baseline; }
+  dirty(): boolean { return this.signature() !== this.baseline || this.password.length > 0; }
   profile(): HostProfile {
     return parseHostProfile({ name: this.name, hostname: this.address, username: this.username, port: this.port,
       authentication: this.authentication, credentialId: this.credentialId }, this.id || 'host-' + Date.now());
   }
   chooseAuthentication(kind: 'privateKey' | 'password'): void {
-    if (this.authentication !== kind) this.credentialId = '';
+    if (this.authentication !== kind) { this.credentialId = ''; this.password = ''; this.error = ''; }
     this.authentication = kind; this.keepDraft();
   }
 }

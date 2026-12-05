@@ -35,6 +35,8 @@ export class SshExecChannel implements SshTextWriter {
   private credentialId: string = '';
   private credentialKind: string = '';
   private attempted: boolean = false;
+  private initialPassword: string = '';
+  private manualAuthentication: boolean = false;
   private busy: boolean = false;
   private lastPhase: string = '';
   private lastMessage: string = '';
@@ -61,6 +63,7 @@ export class SshExecChannel implements SshTextWriter {
     this.transport = transport; this.trustStore = trustStore; this.credentials = credentials;
     this.listener = listener; this.onData = onData; this.onBytes = onBytes;
   }
+  setInitialPassword(password: string): void { if (!this.opened && !this.closed) this.initialPassword = password; }
   openTextFile(host: HostProfile, directory: string): Promise<void> {
     this.textFile = true;
     return this.open(host, directory);
@@ -96,8 +99,8 @@ export class SshExecChannel implements SshTextWriter {
     if (phase === 'verify') return !this.trusted;
     // The first auth snapshot arrives before useSaved starts. A configured, untried
     // credential is already automatic work, so it must not briefly open an auth page.
-    if (phase === 'auth') return !this.busy && (!this.trusted || !this.credentialId || this.attempted);
-    return false;
+    if (phase === 'auth') return !this.busy && (!this.trusted || (!this.credentialId && !this.initialPassword) || this.attempted);
+    return phase === 'authenticating' && this.manualAuthentication;
   }
   private publish(phase: string, message: string, fingerprint: string = this.state.fingerprint,
     keyType: string = this.state.keyType, requiresInteraction: boolean = this.interactionRequired(phase), nativeMessage?: string): void {
@@ -139,11 +142,16 @@ export class SshExecChannel implements SshTextWriter {
       }
       if (result.stderrBase64)
         this.stderr = (this.stderr + this.stderrDecoder.decodeToString(this.base64.decodeSync(result.stderrBase64), { stream: true })).slice(-32768);
-      if (result.phase !== this.lastPhase || result.message !== this.lastMessage) {
+      if (result.phase !== this.state.phase || result.phase !== this.lastPhase || result.message !== this.lastMessage) {
         this.lastPhase = result.phase; this.lastMessage = result.message;
         this.publish(result.phase, result.message, result.fingerprint, result.keyType, this.interactionRequired(result.phase), result.nativeMessage);
       }
-      if (result.phase === 'auth' && this.credentialId && !this.attempted && !this.busy) this.useSaved(true);
+      if (result.phase === 'auth' && !this.attempted && !this.busy) {
+        if (this.initialPassword && this.trusted) {
+          const password = this.initialPassword; this.initialPassword = '';
+          this.submitAuthentication('password', password, '');
+        } else if (this.credentialId && !this.initialPassword) this.useSaved(true);
+      }
       if (result.phase === 'ready') { this.readyResolve?.(); this.readyResolve = undefined; this.readyReject = undefined; }
       if (result.phase === 'error') { this.fail(result.message || localized($r('app.string.workspace_ssh_data_channel_error'))); return; }
       if (result.phase === 'closed') {
@@ -174,15 +182,19 @@ export class SshExecChannel implements SshTextWriter {
     this.publish('auth', localized($r('app.string.workspace_using_selected_credentials')), this.state.fingerprint, this.state.keyType, false);
     this.useSaved(true);
   }
-  authenticate(kind: string, secret: string, passphrase: string): void {
-    this.authRequest += 1; this.submitAuthentication(kind, secret, passphrase);
+  authenticate(kind: string, secret: string, passphrase: string): boolean {
+    this.authRequest += 1; this.manualAuthentication = true;
+    return this.submitAuthentication(kind, secret, passphrase);
   }
-  private submitAuthentication(kind: string, secret: string, passphrase: string): void {
+  private submitAuthentication(kind: string, secret: string, passphrase: string): boolean {
     this.attempted = true;
-    if (!this.host || !this.handle || !this.trusted || this.state.phase !== 'auth') return;
-    if (this.transport.authenticate(this.handle, this.host.username, kind, secret, passphrase))
+    if (!this.host || !this.handle || !this.trusted || this.state.phase !== 'auth') return false;
+    if (this.transport.authenticate(this.handle, this.host.username, kind, secret, passphrase)) {
       this.publish('authenticating', localized($r('app.string.workspace_verifying_ssh_identity')));
-    else this.publish('auth', localized($r('app.string.workspace_authentication_not_submitted_try_again')), this.state.fingerprint, this.state.keyType, true);
+      return true;
+    }
+    this.publish('auth', localized($r('app.string.workspace_authentication_not_submitted_try_again')), this.state.fingerprint, this.state.keyType, true);
+    return false;
   }
   async useSaved(unlock: boolean = true): Promise<void> {
     if (!this.handle || !this.trusted || this.state.phase !== 'auth' || this.busy || !this.credentialId) return;
@@ -243,7 +255,7 @@ export class SshExecChannel implements SshTextWriter {
     return operation;
   }
   private finish(): void {
-    this.closed = true; this.authRequest += 1; this.busy = false; if (this.timer !== -1) clearInterval(this.timer); this.timer = -1;
+    this.closed = true; this.initialPassword = ''; this.authRequest += 1; this.busy = false; if (this.timer !== -1) clearInterval(this.timer); this.timer = -1;
     if (this.handle) this.transport.close(this.handle); this.handle = 0;
   }
   private fail(message: string): void {

@@ -1,6 +1,14 @@
 {
   "string": [
     {
+      "name": "settings_host_password_saved",
+      "value": "Saved. Enter a new password to replace it."
+    },
+    {
+      "name": "settings_host_password_optional",
+      "value": "Leave blank to enter on each connection."
+    },
+    {
       "name": "settings_prompt_suggestions",
       "value": "Next message suggestions"
     },
@@ -1355,10 +1363,6 @@
     {
       "name": "settings_authentication_503",
       "value": "Authentication"
-    },
-    {
-      "name": "settings_connect_and_open_terminal_504",
-      "value": "Connect and Open Terminal"
     },
     {
       "name": "settings_reading_device_configuration_518",

@@ -13,14 +13,21 @@ const records = loadEts('entry/src/main/ets/core/application/ApplicationManageme
   '../workspace/WorkbenchManagement': management, '../workspace/Onboarding': onboarding, '../workspace/TerminalHandoff': handoff });
 const copy = value => JSON.parse(JSON.stringify(value));
 function harness() {
-  let state = model.emptyWorkbench(), fail = false, dirty = false, counter = 0;
+  let state = model.emptyWorkbench(), fail = false, failVault = false, dirty = false, counter = 0;
   const events = [], credentials = [{ id: 'key', kind: 'privateKey' }, { id: 'password', kind: 'password' }];
   const context = { snapshot: () => copy(state), ready: () => true, commit: async (_, next) => {
     events.push('persist'); if (fail) throw Error('disk full'); state = copy(next);
   }, newId: () => 'host-' + ++counter, credentials: async () => credentials, hasFileEdits: () => dirty,
+  savePassword: async (name, password) => {
+    events.push('vault-save'); assert.equal(password, 'typed-secret');
+    if (failVault) throw Error('vault write failed');
+    const credential = { id: 'inline-' + ++counter, name, kind: 'password' }; credentials.push(credential); return credential;
+  },
+  discardPassword: async id => { events.push('vault-discard'); credentials.splice(credentials.findIndex(c => c.id === id), 1); },
   updated: () => events.push('updated'), removed: async () => events.push('removed'), deleteSessions: async (ids, single) => events.push({ ids, single }) };
   return { service: new hosts.ApplicationHosts(context), records: new records.ApplicationManagement(context), state: () => copy(state), events,
-    replace: value => { state = copy(value); }, fail: value => { fail = value; }, dirty: value => { dirty = value; } };
+    replace: value => { state = copy(value); }, fail: value => { fail = value; }, dirty: value => { dirty = value; },
+    failVault: value => { failVault = value; }, credentials };
 }
 const draft = { name: 'aliyun', hostname: 'example.test', username: 'root', port: '22', authentication: 'privateKey' };
 test('UI and tool connection saves share validation, credential references and persistence before effects', async () => {
@@ -34,6 +41,24 @@ test('UI and tool connection saves share validation, credential references and p
   assert.equal(bound.needsCredential, false); assert.equal(bound.host.credentialId, 'key');
   await assert.rejects(h.service.save({ ...draft, name: 'stale' }, saved.host.id, saved.revision), /其他位置/);
 });
+test('saving a typed password seals it before binding the connection; a failed bind keeps any previous password intact', async () => {
+  const h = harness(); const passwordDraft = { ...draft, authentication: 'password', credentialId: 'password' };
+  const original = await h.service.save(passwordDraft); h.events.length = 0;
+  h.failVault(true);
+  await assert.rejects(h.service.save(passwordDraft, original.host.id, original.revision, 'typed-secret'), /vault write failed/);
+  assert.deepEqual(h.events, ['vault-save']); assert.equal(h.state().hosts[0].credentialId, 'password');
+  h.failVault(false); h.fail(true); h.events.length = 0;
+  await assert.rejects(h.service.save(passwordDraft, original.host.id, original.revision, 'typed-secret'), /disk full/);
+  assert.deepEqual(h.events, ['vault-save', 'persist', 'vault-discard']);
+  assert.deepEqual(h.credentials.map(c => c.id), ['key', 'password']);
+  h.fail(false); h.events.length = 0;
+  const saved = await h.service.save(passwordDraft, original.host.id, original.revision, 'typed-secret');
+  assert.deepEqual(h.events, ['vault-save', 'persist', 'updated']);
+  assert.equal(saved.needsCredential, false); assert.match(h.state().hosts[0].credentialId, /^inline-/);
+  assert.doesNotMatch(JSON.stringify(h.state()), /typed-secret/);
+  assert.ok(h.credentials.some(c => c.id === 'password'));
+});
+
 test('failed save/removal and dirty editor never disconnect or erase persisted data', async () => {
   const h = harness(); const saved = await h.service.save(draft); h.events.length = 0; h.fail(true);
   await assert.rejects(h.service.save({ ...draft, hostname: 'changed.test' }, saved.host.id, saved.revision), /disk full/);

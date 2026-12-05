@@ -17,6 +17,7 @@ class ManagedTerminal {
   credentialAttempted: boolean = false;
   credentialBusy: boolean = false;
   credentialError: string = '';
+  initialPassword: string = '';
   authRequest: number = 0;
   knownFingerprint: string = '';
   trusted: boolean = false;
@@ -84,11 +85,13 @@ export class SshSessionManager {
         this.selectCredential(id, host.credentialId!, host.authentication);
     });
   }
-  async connect(id: string, host: HostProfile, directory: string): Promise<void> {
+  async connect(id: string, host: HostProfile, directory: string, initialPassword: string = ''): Promise<void> {
     const terminal = this.terminal(id);
     if (terminal.handle) this.transport.close(terminal.handle);
     terminal.handle = 0; terminal.epoch += 1; const epoch = terminal.epoch;
     terminal.hostId = host.id; terminal.directory = directory;
+    terminal.initialPassword = !host.removed && host.authentication === 'password' ? initialPassword : '';
+    initialPassword = '';
     if (host.removed) {
       terminal.trusted = false; terminal.credentialId = ''; terminal.credentialBusy = false;
       this.publish(terminal, 'removed', localized($r('app.string.workspace_connection_removed_history_is_preserved_create_a_new'))); return;
@@ -108,7 +111,9 @@ export class SshSessionManager {
       if (!terminal.handle) throw new Error(localized($r('app.string.workspace_could_not_create_an_ssh_session_up_to')));
       this.transport.resize(terminal.handle, terminal.columns, terminal.rows);
       if (this.timer === -1) this.timer = setInterval(() => this.tick(), 40);
-    } catch (error) { if (terminal.epoch === epoch) this.publish(terminal, 'error', (error as Error).message); }
+    } catch (error) {
+      if (terminal.epoch === epoch) { terminal.initialPassword = ''; this.publish(terminal, 'error', (error as Error).message); }
+    }
   }
   tick(): void {
     this.terminals.forEach((terminal: ManagedTerminal, id: string) => {
@@ -127,12 +132,17 @@ export class SshSessionManager {
           snapshot.fingerprint !== terminal.state.fingerprint) {
           this.publish(terminal, snapshot.phase, message, snapshot.fingerprint, snapshot.keyType, snapshot.output, message === snapshot.message ? snapshot.nativeMessage : undefined);
         }
-        if (snapshot.phase === 'auth' && terminal.credentialId && !terminal.credentialAttempted && this.credentials) this.useSaved(id, true);
+        if (snapshot.phase === 'auth' && !terminal.credentialAttempted) {
+          if (terminal.initialPassword && terminal.trusted) {
+            const password = terminal.initialPassword; terminal.initialPassword = '';
+            this.authenticate(id, 'password', password, '');
+          } else if (terminal.credentialId && !terminal.initialPassword && this.credentials) this.useSaved(id, true);
+        }
         if (snapshot.phase === 'closed' || snapshot.phase === 'error') {
-          this.transport.close(terminal.handle); terminal.handle = 0;
+          terminal.initialPassword = ''; this.transport.close(terminal.handle); terminal.handle = 0;
         }
       } catch (_) {
-        this.transport.close(terminal.handle); terminal.handle = 0;
+        terminal.initialPassword = ''; this.transport.close(terminal.handle); terminal.handle = 0;
         this.publish(terminal, 'error', localized($r('app.string.workspace_ssh_channel_error_reconnect')));
       }
     });
@@ -212,7 +222,7 @@ export class SshSessionManager {
     const terminal = this.terminals.get(id); if (!terminal) return;
     terminal.epoch += 1;
     if (terminal.handle) this.transport.close(terminal.handle);
-    terminal.handle = 0; terminal.trusted = false;
+    terminal.handle = 0; terminal.trusted = false; terminal.initialPassword = ''; terminal.credentialBusy = false;
     this.publish(terminal, 'closed', localized($r('app.string.workspace_disconnected')), terminal.state.fingerprint, terminal.state.keyType);
   }
   close(id: string): void { this.disconnect(id); this.terminals.delete(id); }

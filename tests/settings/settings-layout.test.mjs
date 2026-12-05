@@ -116,6 +116,20 @@ test('connection drafts retain edits independently of credential child pages and
   draft.baseline = draft.signature(); assert.equal(draft.dirty(), false);
 });
 
+test('a password draft survives in memory but never enters the profile, settings draft or signature', () => {
+  const draft = new HostEditorState();
+  draft.open(); draft.name = 'My host'; draft.address = 'dev.example'; draft.username = 'dev';
+  draft.chooseAuthentication('password');
+  draft.password = 'must-not-persist';
+  draft.keepDraft();
+  assert.equal(draft.dirty(), true);
+  for (const value of [draft.profile(), draft.signature(), settingsDrafts.read('hosts/draft/new')]) {
+    assert.doesNotMatch(JSON.stringify(value), /must-not-persist/);
+  }
+  draft.open(); assert.equal(draft.password, ''); assert.equal(draft.name, 'My host');
+  draft.clearDraft();
+});
+
 test('changing authentication clears incompatible credentials while keeping an unchanged method and draft intact', () => {
   const draft = new HostEditorState();
   draft.open({ id: 'saved', name: 'Dev', hostname: 'dev.local', username: 'dev', port: 22, authentication: 'privateKey', credentialId: 'key' });

@@ -15,6 +15,8 @@ export interface HostOperationContext {
   ready: () => boolean;
   newId: () => string;
   credentials: () => Promise<CredentialInfo[]>;
+  savePassword?: (name: string, password: string) => Promise<CredentialInfo | undefined>;
+  discardPassword?: (id: string) => Promise<void>;
   hasFileEdits: (id: string) => boolean;
   updated: (before: PersistedWorkbench, previous: HostProfile | undefined, host: HostProfile) => void;
   removed: (before: PersistedWorkbench, next: PersistedWorkbench, id: string) => Promise<void>;
@@ -63,7 +65,8 @@ export class ApplicationHosts {
       return this.publish(before, before.hosts.find((value: HostProfile) => value.id === host.id), host, prepared.setupDraft);
     });
   }
-  save(draft: HostDraft, id?: string, expectedRevision?: string): Promise<HostSaveResult> {
+  /** The optional password is native UI input, not part of HostDraft or the Agent tool schema. */
+  save(draft: HostDraft, id?: string, expectedRevision?: string, password: string = ''): Promise<HostSaveResult> {
     return this.change(async (): Promise<HostSaveResult> => {
       this.requireReady();
       const before = this.context.snapshot();
@@ -71,7 +74,22 @@ export class ApplicationHosts {
       if (id && (!previous || previous.removed)) throw new Error(localized($r('app.string.application_connection_no_longer_exists_read_it_again')));
       this.check(previous, expectedRevision);
       const host = parseHostProfile(draft, id ?? this.context.newId());
-      return this.publish(before, previous, host);
+      if (!password) return this.publish(before, previous, host);
+      if (host.authentication !== 'password' || !this.context.savePassword)
+        throw new Error(localized($r('app.string.application_invalid_authentication_method')));
+      if (previous && this.context.hasFileEdits(host.id))
+        throw new Error(localized($r('app.string.application_this_host_has_unsaved_files_or_saves_in_progress_save_or_discard_')));
+      const credential = await this.context.savePassword(host.name.slice(0, 80), password);
+      password = '';
+      if (!credential) throw new Error(localized($r('app.string.app_could_not_save_the_connection_try_again_83')));
+      host.credentialId = credential.id;
+      try { return await this.publish(before, previous, host); }
+      catch (error) {
+        // Roll back only this newly-created record; never overwrite or delete a reusable password.
+        if (!this.context.snapshot().hosts.some((host: HostProfile) => host.credentialId === credential.id))
+          await this.context.discardPassword?.(credential.id).catch(() => {});
+        throw error as Error;
+      }
     });
   }
   remove(id: string, expectedRevision?: string): Promise<HostRemovalResult> {

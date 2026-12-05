@@ -55,6 +55,8 @@ class ManagedAgent {
   taskId: string = '';
   target: string = '';
   automaticTarget: string = '';
+  /** One native connection attempt may use several SSH channels. Never persist this override. */
+  attemptPassword: string = '';
   automaticFailures: number = 0;
   automaticRetryAt: number = 0;
   automaticPaused: boolean = false;
@@ -143,7 +145,7 @@ export class AgentRuntime {
   }
   private pauseConnection(session: ManagedAgent): void {
     const generation = session.generation; session.generation += 1;
-    session.backgroundPaused = true; session.connected = false;
+    session.backgroundPaused = true; session.connected = false; session.attemptPassword = '';
     session.cancelConnecting?.(); session.cancelConnecting = undefined;
     session.connecting = undefined; session.resuming = undefined; session.synchronizing = false;
     session.restoring = false; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
@@ -341,6 +343,7 @@ export class AgentRuntime {
     const generation = session.generation;
     const channel = new SshExecChannel(nativeSshDataTransport(), this.trust, CredentialRuntime.connections(), (state: SshConnectionState) => {
       if (session.generation !== generation || session.channel !== channel) return;
+      if (state.phase === 'auth' && session.sshState.phase === 'authenticating') session.attemptPassword = '';
       session.sshState = state;
       if (session.connected && (state.phase === 'error' || state.phase === 'closed')) {
         session.connected = false; this.setStatus(session, $r('app.string.agent_disconnected_148')); this.setError(session, '', $r('app.string.agent_remote_tasks_continue_after_your_phone_disconnects_reconnect_to_149'));
@@ -348,6 +351,7 @@ export class AgentRuntime {
       }
       this.publish(session);
     }, (data: string) => { if (session.generation === generation && session.channel === channel) onData(data); });
+    if (session.attemptPassword) channel.setInitialPassword(session.attemptPassword);
     session.channel = channel; return channel;
   }
   /** A peer may update an idle service. Restore once without replaying a prompt or overriding explicit disconnect. */
@@ -585,7 +589,7 @@ export class AgentRuntime {
       this.timing(generation, complete ? 'total-ready' : 'total-incomplete', Date.now() - startedAt);
       if (session.generation === generation) {
         session.restoring = false; session.restorationEvents = []; session.restorationBytes = 0;
-        session.busy = false; session.updating = false; this.publish(session);
+        session.busy = false; session.updating = false; session.attemptPassword = ''; this.publish(session);
       }
     }
   }
@@ -1243,13 +1247,22 @@ export class AgentRuntime {
     await session.rpc.request('run.stop', { sessionId: taskId, runId });
   }
   connection(taskId: string): SshExecChannel | undefined { return this.session(taskId).channel; }
+  authenticate(taskId: string, kind: string, secret: string, passphrase: string): void {
+    const session = this.session(taskId);
+    if (session.channel?.authenticate(kind, secret, passphrase) && kind === 'password') session.attemptPassword = secret;
+  }
   disconnect(taskId: string): void {
     const session = this.session(taskId); session.generation += 1; session.connected = false;
     session.automaticPaused = true; session.backgroundPaused = false;
     session.cancelConnecting?.(); session.cancelConnecting = undefined; session.connecting = undefined; session.resuming = undefined; session.synchronizing = false;
     session.restoring = false; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';
-    session.rpc?.close(); session.channel?.close(); session.rpc = undefined; session.channel = undefined; session.busy = false;
-    this.setStatus(session, $r('app.string.agent_disconnected_234')); this.setError(session, '', $r('app.string.agent_remote_tasks_continue_running_reconnect_to_sync_results_235')); this.publish(session);
+    this.releaseChannel(session); session.busy = false; session.updating = false; session.attemptPassword = '';
+    this.setStatus(session, $r('app.string.agent_disconnected_234'));
+    this.setError(session, '', session.snapshot ? $r('app.string.agent_remote_tasks_continue_running_reconnect_to_sync_results_235') : undefined);
+    // A detached channel's stale auth snapshot would keep covering the conversation.
+    session.sshState = { phase: 'closed', message: session.status, fingerprint: '', previousFingerprint: '', keyType: '',
+      generation: session.generation, requiresInteraction: false };
+    this.publish(session);
   }
   async deleteRemoteSession(task: TaskSession, host: HostProfile): Promise<void> {
     const record = this.cache.get(task.id); const session = this.sessions.get(task.id);

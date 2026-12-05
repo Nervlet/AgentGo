@@ -231,18 +231,49 @@ test('authentication rejection and a refused submission both restore user intera
   }
 });
 
-test('unsaved manual authentication only requires interaction while waiting for input', async () => {
+test('manual authentication stays cancellable until the server responds', async () => {
   const h = harness();
   await h.channel.open(host, 'bridge');
   await h.tick({ phase: 'verify' });
   await h.tick({ phase: 'auth' });
   assert.equal(h.channel.state.requiresInteraction, true);
-  h.channel.authenticate('password', 'manual', '');
+  assert.equal(h.channel.authenticate('password', 'manual', ''), true);
   assert.equal(h.channel.state.phase, 'authenticating');
-  assert.equal(h.channel.state.requiresInteraction, false);
+  assert.equal(h.channel.state.requiresInteraction, true);
   await h.tick({ phase: 'ready' });
   assert.equal(h.channel.state.requiresInteraction, false);
   assert.equal(h.calls.reads, 0);
+  h.channel.close();
+});
+
+test('two fast password rejections with the same native message each reopen the prompt', async () => {
+  const h = harness();
+  await h.channel.open(host, 'bridge');
+  await h.tick({ phase: 'verify' });
+  await h.tick({ phase: 'auth', message: 'waiting' });
+  for (const password of ['wrong-one', 'wrong-two']) {
+    assert.equal(h.channel.authenticate('password', password, ''), true);
+    assert.equal(h.channel.state.phase, 'authenticating');
+    await h.tick({ phase: 'auth', message: 'rejected' });
+    assert.equal(h.channel.state.phase, 'auth');
+    assert.equal(h.channel.state.message, 'rejected');
+  }
+  assert.deepEqual(h.calls.auth.map(args => args[3]), ['wrong-one', 'wrong-two']);
+  h.channel.close();
+});
+
+test('the current attempt password replaces a saved lookup on another channel only after trust', async () => {
+  const h = harness();
+  h.channel.setInitialPassword('in-memory');
+  await h.channel.open({ ...host, credentialId: 'old' }, 'bridge');
+  await h.tick({ phase: 'verify', fingerprint: 'SHA256:changed' });
+  assert.equal(h.calls.auth.length, 0);
+  await h.channel.trust(); await h.tick({ phase: 'auth' });
+  assert.equal(h.calls.reads, 0);
+  assert.deepEqual(h.calls.auth, [[1, 'user', 'password', 'in-memory', '']]);
+  await h.tick({ phase: 'auth', message: 'rejected' });
+  assert.equal(h.channel.state.requiresInteraction, true);
+  assert.equal(h.calls.auth.length, 1);
   h.channel.close();
 });
 

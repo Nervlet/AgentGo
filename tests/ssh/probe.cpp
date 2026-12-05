@@ -37,15 +37,18 @@ int main(int argc, char** argv) {
         expect(key.fingerprint == argv[4], "host fingerprint mismatch");
         expect(!session->trust("SHA256:wrong"), "wrong trust accepted");
         expect(session->trust(key.fingerprint), "trust failed"); wait(session, "auth");
-        expect(session->authenticate("nervlet-test", "password", "intentionally-wrong", ""), "retry enqueue failed");
-        auto deadline = Clock::now() + std::chrono::seconds(20);
-        bool rejected = false;
-        while (Clock::now() < deadline) {
-            auto state = session->drain();
-            if (state.phase == "auth" && state.message == "[AGENTGO_NATIVE:workspace_native_authentication_failed_check_the_username_credentials_and_authentication]") { rejected = true; break; }
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        for (const char* wrong : {"intentionally-wrong", "also-wrong"}) {
+            expect(session->authenticate("nervlet-test", "password", wrong, ""), "retry enqueue failed");
+            auto deadline = Clock::now() + std::chrono::seconds(20);
+            bool rejected = false;
+            while (Clock::now() < deadline) {
+                auto state = session->drain();
+                if (state.phase == "auth" && state.message == "[AGENTGO_NATIVE:workspace_native_authentication_failed_check_the_username_credentials_and_authentication]") { rejected = true; break; }
+                expect(state.phase == "authenticating", "submitted attempt published a stale auth prompt");
+                std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            }
+            expect(rejected, "wrong password was not rejected");
         }
-        expect(rejected, "wrong password was not rejected");
         expect(session->authenticate("nervlet-test", argv[3], file(argv[5]), file(argv[6])), "auth enqueue failed");
         wait(session, "ready");
         session->write("uname -s\r"); output(session, "Darwin");

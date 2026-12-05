@@ -67,6 +67,9 @@ bool Session::authenticate(std::string username, std::string kind, std::string s
     }
     username_ = std::move(username); kind_ = std::move(kind);
     secret_ = std::move(secret); passphrase_ = std::move(passphrase);
+    // Publish submission before returning so a fast retry cannot look like the previous auth snapshot.
+    snapshot_.phase = "authenticating";
+    snapshot_.message = "[AGENTGO_NATIVE:workspace_native_authenticating]";
     credentialsReady_ = true; changed_.notify_all(); return true;
 }
 bool Session::write(std::string data) {
@@ -205,7 +208,7 @@ void Session::run() {
                 changed_.wait(lock, [&] { return stopped_ || credentialsReady_; });
                 if (stopped_) throw std::runtime_error("[AGENTGO_NATIVE:workspace_native_connection_cancelled]");
                 username = username_; kind = kind_; secret.swap(secret_); passphrase.swap(passphrase_);
-                credentialsReady_ = false; snapshot_.phase = "authenticating"; snapshot_.message = "[AGENTGO_NATIVE:workspace_native_authenticating]";
+                credentialsReady_ = false;
             }
             int rc = -1;
             try {

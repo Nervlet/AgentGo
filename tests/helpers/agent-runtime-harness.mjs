@@ -42,6 +42,8 @@ export function harness({identityAccess=()=>()=>{},locale={language:'zh-CN'},pau
   class Channel {
     constructor(_transport,_trust,_credentials,listener,onData){channels.push(this);this.closed=false;this.listener=listener;this.onData=onData;this.ready=Promise.resolve();this.done=new Promise(resolve=>{this.finish=resolve;});}
     async open(_host,command){if(command!=='bootstrap'){bridgeOpens++;if(bridgeOpens===1){if(bridgeExit)this.finish(bridgeExit);if(bridgeError)this.ready=Promise.reject(new Error(bridgeError));}}if(command==='bootstrap')waitingChannel=this;this.listener({phase:command==='bootstrap'?'auth':'ready',message:'ready',fingerprint:'',previousFingerprint:'',keyType:'',generation:1});if(bridgeExit&&bridgeOpens===1&&command!=='bootstrap')this.listener({phase:'closed',message:'closed'});}
+    setInitialPassword(value){this.initialPassword=value;}
+    authenticate(kind, secret, passphrase){this.listener({phase:'authenticating',requiresInteraction:true});return kind==='password' && !!secret;}
     selectCredential(id,kind){calls.push({method:'ssh.selectCredential',params:{id,kind}});this.listener({phase:'authenticating',credentialBusy:true});releaseAuthentication?.();}
     close(){this.closed=true;this.listener({phase:'closed',message:'closed',fingerprint:'',previousFingerprint:'',keyType:'',generation:1});}
   }

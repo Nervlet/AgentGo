@@ -318,6 +318,39 @@ test('foreground resume preserves a channel waiting for host trust or credential
   }
 });
 
+test('cancelling password authentication publishes a non-interactive state and fences stale callbacks', async () => {
+  const h = harness({ pauseAuthentication: true });
+  const pending = h.runtime.connect(task, host); pending.catch(() => {});
+  await new Promise(setImmediate);
+  h.authenticationState({ phase: 'auth', requiresInteraction: true, message: 'rejected' });
+  assert.equal(h.runtime.view(task.id).sshState.requiresInteraction, true);
+  const old = h.runtime.connection(task.id);
+  h.runtime.disconnect(task.id);
+  assert.equal(old.closed, true);
+  assert.equal(h.runtime.view(task.id).sshState.phase, 'closed');
+  assert.equal(h.runtime.view(task.id).sshState.requiresInteraction, false);
+  h.authenticationState({ phase: 'auth', requiresInteraction: true, message: 'late' });
+  assert.equal(h.runtime.view(task.id).sshState.phase, 'closed');
+  h.releaseAuthentication();
+  await assert.rejects(pending, /取消/);
+});
+
+test('a corrected password is forwarded to later SSH channels only within that connection attempt', async () => {
+  const h = harness({ pauseAuthentication: true });
+  const pending = h.runtime.connect(task, host);
+  await new Promise(setImmediate);
+  h.runtime.authenticate(task.id, 'password', 'wrong', '');
+  h.authenticationState({ phase: 'auth', requiresInteraction: true, message: 'rejected' });
+  h.runtime.authenticate(task.id, 'password', 'corrected', '');
+  h.releaseAuthentication();
+  await pending;
+  assert.equal(h.channels.at(-1).initialPassword, 'corrected');
+  assert.doesNotMatch(JSON.stringify(h.runtime.view(task.id)), /corrected/);
+  h.runtime.disconnect(task.id);
+  const next = h.runtime.connect(task, host); await new Promise(setImmediate); h.releaseAuthentication(); await next;
+  assert.equal(h.channels.at(-1).initialPassword, undefined);
+});
+
 test('explicit cancellation remains stopped through refreshes and resumes when the task is reopened', async () => {
   const h=harness({pauseAuthentication:true}); const configured={...host,credentialId:'saved'};
   const canceled=h.runtime.ensureConnected(task,configured);canceled.catch(()=>{});

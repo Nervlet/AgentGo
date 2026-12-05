@@ -91,6 +91,20 @@ test('a failed trust write from an old connection cannot overwrite the reconnect
   h.manager.dispose();
 });
 
+test('connection test uses the form password only after trust and never retries it automatically', async () => {
+  const h = harness({ read() { throw Error('should not use an old saved password'); } });
+  await h.manager.connect('test', { ...host, credentialId: 'old' }, '/', 'from-form');
+  h.snapshot(1, 'verify'); assert.deepEqual(h.auth, []);
+  await h.manager.trust('test'); h.snapshot(1, 'auth');
+  h.snapshot(1, 'auth');
+  assert.deepEqual(h.auth, [[1, 'dev', 'password', 'from-form', '']]);
+  h.manager.close('test');
+  await h.manager.connect('other', host, '/');
+  h.snapshot(2, 'verify'); h.snapshot(2, 'auth');
+  assert.equal(h.auth.length, 1);
+  h.manager.dispose();
+});
+
 test('saved credentials are used only after trust, once per connection; failed authentication never loops', async () => {
   let reads = 0;
   const h = harness({ async read(id, kind, unlock) { reads++; assert.equal(id, 'credential-1'); assert.equal(unlock, true); return { kind, secret: 'saved', passphrase: '' }; } });

@@ -1,6 +1,14 @@
 {
   "string": [
     {
+      "name": "settings_host_password_saved",
+      "value": "已保存，输入新密码可替换"
+    },
+    {
+      "name": "settings_host_password_optional",
+      "value": "留空则每次连接时输入"
+    },
+    {
       "name": "settings_prompt_suggestions",
       "value": "下一步输入建议"
     },
@@ -1355,10 +1363,6 @@
     {
       "name": "settings_authentication_503",
       "value": "认证"
-    },
-    {
-      "name": "settings_connect_and_open_terminal_504",
-      "value": "连接并打开终端"
     },
     {
       "name": "settings_reading_device_configuration_518",

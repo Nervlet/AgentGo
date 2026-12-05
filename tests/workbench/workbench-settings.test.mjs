@@ -193,7 +193,9 @@ test('settings remain mounted behind a connection test so the settings scroller 
   h.index.openHost(state.hosts[0]); h.index.hostEditor.name = 'Unsaved while testing';
   h.index.openConnectionPage(); assert.equal(h.index.connectionOpen, true);
   const request = h.index.settingsScrollRequest; const draft = h.index.hostEditor;
+  h.terminalStates.set(h.index.connectionSessionId, { phase: 'auth', message: 'rejected' });
   h.index.closeConnectionPage();
+  assert.equal(h.index.connectionCloseConfirm, false);
   assert.equal(h.index.connectionOpen, false); assert.equal(h.index.hostEditor, draft);
   assert.equal(h.index.hostEditor.name, 'Unsaved while testing'); assert.equal(h.index.settingsScrollRequest, request);
   assert.doesNotMatch(source, /if \(this\.settingsPages\.length > 0 && !this\.connectionOpen\)/);

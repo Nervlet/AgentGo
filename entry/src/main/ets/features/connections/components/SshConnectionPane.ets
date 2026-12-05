@@ -7,6 +7,7 @@ import { CredentialInfo } from '../../../core/credentials/Credential';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
+import { FormField } from '../../../shared/components/FormField';
 import { FormAction } from '../../../shared/components/FormAction';
 @Component
 export struct SshConnectionPane {
@@ -66,6 +67,23 @@ export struct SshConnectionPane {
     }
   }
   aboutToDisappear(): void { this.secret = ''; this.passphrase = ''; }
+  private passwordPrompt(): boolean {
+    return this.host.authentication === 'password' && !this.credentialBusy &&
+      (this.state.phase === 'auth' || (this.state.phase === 'authenticating' && this.secret.length > 0));
+  }
+  private passwordError(): string {
+    if (!this.passwordPrompt() || this.state.phase !== 'auth') return '';
+    const message = this.connectionMessage();
+    return message === this.localized($r('app.string.workspace_native_awaiting_authentication')) ? '' : message;
+  }
+  @Builder private passwordAuthentication() {
+    FormField({ fieldId: 'ssh-password', label: this.localized($r('app.string.workspace_ssh_login_password')), value: this.secret,
+      secret: true, error: this.passwordError(), editable: this.state.phase === 'auth',
+      onChange: (value: string): void => { this.secret = value; } })
+    FormAction({ actionId: 'ssh-authenticate', label: this.authActionLabel || this.localized($r('app.string.workspace_authenticate_and_open_terminal')),
+      primary: true, busy: this.state.phase === 'authenticating', available: this.secret.length > 0,
+      onAction: (): void => this.onAuthenticate('password', this.secret, '') })
+  }
   build() {
     Scroll() {
       Column({ space: 12 }) {
@@ -73,7 +91,8 @@ export struct SshConnectionPane {
         Text(this.host.name).fontSize(ComponentMetrics.typeHeading).lineHeight(ComponentMetrics.lineHeading).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
         Text(this.host.username + '@' + this.host.hostname + ':' + this.host.port)
           .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL)
-        Text(this.connectionMessage()).fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
+        if (!this.passwordError()) Text(this.connectionMessage()).fontSize(ComponentMetrics.typeBody)
+          .lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
         if (this.state.phase === 'verify') {
           Text(this.state.previousFingerprint && this.state.previousFingerprint !== this.state.fingerprint ?
             this.localized($r('app.string.workspace_the_host_key_has_changed_verify_the_new')) : this.localized($r('app.string.workspace_first_connection_verify_this_host_s_fingerprint')))
@@ -87,6 +106,8 @@ export struct SshConnectionPane {
             .padding(10).backgroundColor($r('app.color.raised_background')).borderRadius(ComponentMetrics.controlRadius).width('100%').copyOption(CopyOptions.LocalDevice)
             .attributeModifier(localSelectionCopy)
           FormAction({ actionId: 'ssh-trust', label: this.localized($r('app.string.workspace_trust_fingerprint_and_continue')), primary: true, onAction: this.onTrust })
+        } else if (this.passwordPrompt()) {
+          this.passwordAuthentication()
         } else if (this.state.phase === 'auth' && !this.credentialBusy) {
           Row({ space: 8 }) {
             Button($r('app.string.workspace_saved_credentials'), { type: ButtonType.Normal }).id('ssh-saved-auth').constraintSize({ minHeight: ComponentMetrics.touchSize }).layoutWeight(1).fontSize(ComponentMetrics.typeBody)
