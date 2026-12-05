@@ -533,6 +533,7 @@ export struct NetworkAccelerationPage {
       if (this.source === 'url') this.subscriptionDownloadPicker()
       SavedSecretView({ viewId: 'proxy-saved-subscription', label: this.source === 'url' ? this.localized($r('app.string.settings_subscription_link_273')) : this.localized($r('app.string.settings_configuration_text_274')),
         identity: JSON.stringify([this.targetKey, this.revision]), available: !this.busy && !this.externalChanged && this.targetKey === this.deviceKey(this.targetId),
+        allowLinkCopy: this.source === 'url' && this.latestSnapshot?.config.hasSubscriptionUrl === true,
         load: async (): Promise<string> => { await CredentialRuntime.vault().unlock(); return this.readSavedSubscription(); } })
       Divider().strokeWidth(0.5).color($r('app.color.component_border'))
       Row({ space: ComponentMetrics.spaceSm }) {

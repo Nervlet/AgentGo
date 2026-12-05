@@ -1,19 +1,32 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { runEts } from '../helpers/ets-loader.mjs';
+import { loadEts, runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 const source = readFileSync(new URL('../../entry/src/main/ets/features/settings/components/SavedSecretView.ets', import.meta.url), 'utf8');
 const compiled = compileArkUIController(source, 'SavedSecretView');
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 function fixture(secret = true) {
-  const timers = new Map(), result = { exports: {} }, calls = { auth: 0, reads: 0 }; let timerId = 0;
+  const timers = new Map(), result = { exports: {} }, calls = { auth: 0, reads: 0, copies: [], toasts: [] }; let timerId = 0;
   const vault = { unlocked: false, isUnlocked() { return this.unlocked; }, async unlock() { calls.auth++; await behavior.auth(); this.unlocked = true; } };
-  const behavior = { auth: async () => {}, read: async () => 'saved-private-secret' };
+  const behavior = { auth: async () => {}, read: async () => 'saved-private-secret', write: data => calls.copies.push(data) };
+  const pasteboard = {
+    MIMETYPE_TEXT_PLAIN: 'text/plain', ShareOption: { LOCALDEVICE: 'local' },
+    createData(mime, text) {
+      return { mime, text, property: {}, getProperty() { return this.property; }, setProperty(value) { this.property = value; } };
+    },
+    getSystemPasteboard: () => ({ setDataSync: data => behavior.write(data) })
+  };
+  const clipboard = loadEts('entry/src/main/ets/shared/components/LocalSelectionCopy.ets', { '@kit.BasicServicesKit': { pasteboard } });
   runEts(compiled, { exports: result.exports,
     setInterval: callback => { const id = ++timerId; timers.set(id, callback); return id; }, clearInterval: id => timers.delete(id),
-    require(name) { assert.equal(name, '../../../core/credentials/CredentialRuntime'); return { CredentialRuntime: { vault: () => vault } }; } });
-  const view = new result.exports.SavedSecretView(); view.secret = secret; view.identity = 'account|revision'; view.load = async () => { calls.reads++; return behavior.read(); }; view.aboutToAppear();
+    require(name) {
+      if (name === '../../../shared/components/LocalSelectionCopy') return clipboard;
+      assert.equal(name, '../../../core/credentials/CredentialRuntime'); return { CredentialRuntime: { vault: () => vault } };
+    } });
+  const view = new result.exports.SavedSecretView(); view.secret = secret; view.identity = 'account|revision'; view.load = async () => { calls.reads++; return behavior.read(); };
+  view.getUIContext = () => ({ getPromptAction: () => ({ showToast: value => calls.toasts.push(value.message) }) });
+  view.aboutToAppear();
   return { view, vault, calls, behavior, timers };
 }
 
@@ -59,9 +72,45 @@ test('the authentication sheet can temporarily background the app but cannot exp
 test('resizing does not hide an authorized preview; long values are bounded without editing, copying or persistence', async () => {
   const h = fixture(); h.behavior.read = async () => 'x'.repeat(70000); await h.view.toggle();
   assert.equal(h.view.content.length, 65536); assert.equal(h.view.truncated, true);
-  // Saved secrets must never reach drafts, the clipboard or logs.
+  // Saved secrets never reach drafts, logs or unrestricted text-selection copy.
   assert.doesNotMatch(source, /SettingsDrafts|pasteboard|console\.|hilog\./);
   assert.match(source, /\.copyOption\(this\.secret \? CopyOptions\.None : CopyOptions\.LocalDevice\)/);
+});
+
+test('only an explicitly opted-in, revealed full URL can be copied to the local plaintext clipboard', async () => {
+  const h = fixture();
+  const url = 'https://subscription.example/saved?token=test%2Bvalue';
+  h.behavior.read = async () => url;
+  await h.view.toggle();
+  h.view.copyLink();
+  assert.equal(h.calls.copies.length, 0, 'other saved secret views have no clipboard action');
+  h.view.allowLinkCopy = true;
+  h.view.copyLink();
+  const [copy] = h.calls.copies;
+  assert.equal(copy.mime, 'text/plain');
+  assert.equal(copy.property.shareOption, 'local');
+  assert.equal(copy.text, url);
+  assert.equal(h.calls.reads, 1);
+  assert.equal(h.calls.toasts.length, 1);
+  for (const field of ['truncated', 'foreground', 'available', 'active']) {
+    const before = h.view[field]; h.view[field] = !before;
+    h.view.copyLink(); h.view[field] = before;
+  }
+  h.vault.unlocked = false; h.view.copyLink();
+  assert.equal(h.calls.copies.length, 1);
+  h.vault.unlocked = true; h.view.hide(); h.view.copyLink();
+  assert.equal(h.calls.copies.length, 1);
+});
+
+test('copy errors remain inline and do not expose the clipboard exception', async () => {
+  const h = fixture();
+  h.view.allowLinkCopy = true; await h.view.toggle();
+  h.behavior.write = () => { throw Error('secret URI'); };
+  h.view.copyLink();
+  assert.ok(h.view.error);
+  assert.doesNotMatch(h.view.error, /secret URI/);
+  assert.equal(h.calls.toasts.length, 0);
+  assert.ok(h.view.content, 'retry can copy the already-revealed value');
 });
 
 test('empty saved values and read failures keep the reveal action retryable without leaking failure contents', async () => {

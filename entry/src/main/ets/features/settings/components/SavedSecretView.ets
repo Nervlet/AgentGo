@@ -2,6 +2,8 @@ import { localized } from '../../../shared/i18n/Localization';
 import { CredentialRuntime } from '../../../core/credentials/CredentialRuntime';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { FormAction } from '../../../shared/components/FormAction';
+import { IconButton } from '../../../shared/components/IconButton';
+import { writeLocalPlainText } from '../../../shared/components/LocalSelectionCopy';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 
 /** Native read-only values. Secrets are hidden until revealed; `secret: false` is only for values that carry no credential. */
@@ -16,6 +18,8 @@ export struct SavedSecretView {
   @Prop viewId: string = '';
   @Prop label: string = '';
   @Prop secret: boolean = true;
+  /** Only the saved subscription URL opts into an explicit copy action. */
+  @Prop allowLinkCopy: boolean = false;
   @Prop @Watch('identityChanged') identity: string = '';
   @Prop @Watch('availabilityChanged') available: boolean = true;
   load: () => Promise<string> = async (): Promise<string> => '';
@@ -49,6 +53,14 @@ export struct SavedSecretView {
   }
   private current(request: number, identity: string): boolean {
     return this.active && this.foreground && this.available && request === this.request && identity === this.identity;
+  }
+  private copyLink(): void {
+    if (!this.allowLinkCopy || !this.content || this.truncated || !this.active || !this.foreground || !this.available ||
+      !CredentialRuntime.vault().isUnlocked()) return;
+    try { writeLocalPlainText(this.content); }
+    catch (_) { this.error = this.localized($r('app.string.workspace_could_not_copy_try_again')); return; }
+    this.error = '';
+    try { this.getUIContext().getPromptAction().showToast({ message: this.localized($r('app.string.chat_copied')) }); } catch (_) {}
   }
   private async toggle(): Promise<void> {
     if (this.content) { this.hide(); return; }
@@ -92,10 +104,17 @@ export struct SavedSecretView {
         if (this.reading) LoadingProgress().width(M.iconAction).height(M.iconAction).color(this.accent)
       }
       if (this.content) {
-        Scroll() {
-          Text(this.content).id(this.viewId + '-content').width('100%').fontSize(M.typeBody).lineHeight(M.lineBody)
-            .fontColor($r('app.color.text_primary')).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL).copyOption(this.secret ? CopyOptions.None : CopyOptions.LocalDevice)
-        }.constraintSize({ maxHeight: 240 }).width('100%').padding(M.spaceMd).backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
+        Row({ space: M.spaceXs }) {
+          Scroll() {
+            Text(this.content).id(this.viewId + '-content').width('100%').fontSize(M.typeBody).lineHeight(M.lineBody)
+              .fontColor($r('app.color.text_primary')).fontFamily('monospace').wordBreak(WordBreak.BREAK_ALL)
+              .copyOption(this.secret ? CopyOptions.None : CopyOptions.LocalDevice)
+          }.constraintSize({ maxHeight: 240 }).layoutWeight(1).padding(M.spaceMd)
+          if (this.allowLinkCopy && !this.truncated) {
+            IconButton({ buttonId: this.viewId + '-copy', icon: 'copy', label: this.localized($r('app.string.workspace_copy_link')),
+              onAction: (): void => this.copyLink() })
+          }
+        }.width('100%').alignItems(VerticalAlign.Top).backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
         if (this.secret || this.truncated) Text(this.truncated ? this.localized($r('app.string.settings_large_content_only_the_first_65_536_characters_are_shown_saved_co_598')) : this.localized($r('app.string.settings_read_only_does_not_change_configuration_hidden_automatically_when_599')))
           .fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
       }

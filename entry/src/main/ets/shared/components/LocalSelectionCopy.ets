@@ -1,14 +1,18 @@
 import { deviceInfo, pasteboard } from '@kit.BasicServicesKit';
 
+export function writeLocalPlainText(text: string): void {
+  const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
+  const property = data.getProperty();
+  property.shareOption = pasteboard.ShareOption.LOCALDEVICE;
+  data.setProperty(property);
+  pasteboard.getSystemPasteboard().setDataSync(data);
+}
+
 /** Return false after a direct write so the native rich-text copy cannot overwrite it. */
 export function copySelectionAsPlainText(text: string): boolean {
   if (!text) return true;
   try {
-    const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text);
-    const property = data.getProperty();
-    property.shareOption = pasteboard.ShareOption.LOCALDEVICE;
-    data.setProperty(property);
-    pasteboard.getSystemPasteboard().setDataSync(data);
+    writeLocalPlainText(text);
     return false;
   } catch (_) { return true; } // Fall back to normal system copying if the direct write fails.
 }

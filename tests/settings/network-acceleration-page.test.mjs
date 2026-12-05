@@ -79,6 +79,7 @@ test('saved subscription preview is read-only and cannot populate or serialize t
  const {page,runtime,drafts}=harness({local:enabled({subscriptionUrl:secretUrl})});await page.loadTarget();
  const before=JSON.stringify(drafts.snapshot());const value=await page.readSavedSubscription();
  assert.equal(value,secretUrl);assert.equal(page.subscriptionUrl,'');assert.equal(page.subscriptionContent,'');assert.equal(page.dirty(),false);
+ assert.match(source, /allowLinkCopy: this\.source === 'url' && this\.latestSnapshot\?\.config\.hasSubscriptionUrl === true/);
  page.keepDraft();assert.equal(JSON.stringify(drafts.snapshot()).includes(secretUrl),false);assert.equal(JSON.stringify(drafts.snapshot()),before);
  page.revision='outdated';await assert.rejects(page.readSavedSubscription(),/配置已变更/);
 });
