@@ -111,7 +111,9 @@ export struct SettingsPage {
     }, 40);
   }
   private configuredHosts(): HostProfile[] { return this.hosts; }
-  private projectHosts(): HostProfile[] { return this.hosts.filter(host => host.localEnvironment !== 'hishell'); }
+  private featureHosts(): HostProfile[] {
+    return this.activeSettingsPage() === 'agent-browser' ? this.hosts.filter(host => host.localEnvironment !== 'hishell') : this.hosts;
+  }
   private canAddLocalEnvironment(): boolean { return desktopWindowChrome(deviceInfo.deviceType); }
   private hostTitle(): string {
     if (this.hostEditor.localEnvironment === 'hishell') return this.localized($r('app.string.settings_hishell'));
@@ -264,7 +266,7 @@ export struct SettingsPage {
             } else if (this.activeSettingsPage() === 'cloud-sync') {
               CloudSyncSettingsPage({ rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack })
             } else if (this.activeSettingsPage() === 'accounts') {
-              AgentAccountsPage({ hosts: this.projectHosts(), viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
+              AgentAccountsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), verificationHost: this.verificationHost, backRequest: this.editors.accountsBack,
                 configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
                 rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.accountsLeaveRequest,
                 onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.accountsEditorState = state; }); },
@@ -272,24 +274,24 @@ export struct SettingsPage {
                 onClose: () => this.onBack(), onChanged: () => { this.onAccountsChanged(); },
                 onVerify: (account: AgentAccountInfo) => this.onVerifyAccount(account) })
             } else if (this.activeSettingsPage() === 'mcp') {
-              McpPage({ hosts: this.projectHosts(), viewportWidth: this.settingsDetailWidth(), rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
+              McpPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(), rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
                 leaveRequest: this.editors.mcpLeaveRequest,
                 onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.mcpEditorState = state; }); },
                 onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
             } else if (isFeaturePage(this.activeSettingsPage())) {
-              FeaturePage({ feature: this.activeSettingsPage(), hosts: this.projectHosts(), onAddHost: (): void => this.onOpenHost(), tasks: this.tasks, rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
+              FeaturePage({ feature: this.activeSettingsPage(), hosts: this.featureHosts(), onAddHost: (): void => this.onOpenHost(), tasks: this.tasks, rootBackVisible: this.settingsDetailBackVisible(), onClose: this.onBack,
                 onOpenTask: (target: string, sessionId: string): void => this.onOpenTask(target, sessionId),
                 leaveRequest: this.editors.featureLeaveRequest,
                 onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.featureEditorState = state; }); },
                 onLeaveAllowed: () => this.onLeaveAllowed(), onLeaveCancelled: () => this.onLeaveCancelled() })
             } else if (this.activeSettingsPage() === 'network') {
-              NetworkAccelerationPage({ hosts: this.projectHosts(), rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(),
+              NetworkAccelerationPage({ hosts: this.hosts.filter(host => host.localEnvironment !== 'hishell'), rootBackVisible: this.settingsDetailBackVisible(), viewportWidth: this.settingsDetailWidth(),
                 leaveRequest: this.editors.networkLeaveRequest, backRequest: this.editors.networkBack,
                 onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.networkEditorState = state; }); },
                 onLeaveAllowed: (_id: number) => this.onLeaveAllowed(), onLeaveCancelled: (_id: number) => this.onLeaveCancelled(),
                 onClose: () => this.onBack() })
             } else if (this.activeSettingsPage() === 'agents') {
-              AgentsInstructionsPage({ hosts: this.projectHosts(), viewportWidth: this.settingsDetailWidth(),
+              AgentsInstructionsPage({ hosts: this.hosts, viewportWidth: this.settingsDetailWidth(),
                 backRequest: this.editors.instructionsBack, rootBackVisible: this.settingsDetailBackVisible(),
                 leaveRequest: this.editors.instructionsLeaveRequest,
                 onEditorState: (state: EditorStatus) => { this.reportEditor((): void => { this.editors.instructionsEditorState = state; }); },

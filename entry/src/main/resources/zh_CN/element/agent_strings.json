@@ -1,6 +1,14 @@
 {
   "string": [
     {
+      "name": "agent_hishell_native_node_required",
+      "value": "HiShell 需要 Harmonybrew 原生 OpenHarmony ARM64 的 Node.js 26 或更高版本，并支持 SQLite。"
+    },
+    {
+      "name": "agent_hishell_private_storage_required",
+      "value": "HiShell 的私有文件目录或缓存目录不可用。"
+    },
+    {
       "name": "agent_shared_model_changed",
       "value": "会话模型已在另一设备上修改，请刷新后重新选择。"
     },

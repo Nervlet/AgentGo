@@ -67,7 +67,7 @@ export class ApplicationManagement {
     if (!name || name.length > 80 || /[\r\n\0]/.test(name)) throw new Error(localized($r('app.string.application_enter_a_valid_project_name')));
     if (existing?.locations.length && JSON.stringify(existing.locations) !== JSON.stringify(project.locations)) throw new Error(localized($r('app.string.application_create_a_new_project_to_change_the_host_or_directory')));
     if (project.locations.length !== 1 || !existing && !before.hosts.some(host =>
-      host.id === project.locations[0].hostId && !host.removed && host.localEnvironment !== 'hishell'))
+      host.id === project.locations[0].hostId && !host.removed))
       throw new Error(localized($r('app.string.application_choose_a_valid_ssh_connection_and_project_location')));
     await this.context.commit(before, saveProjectProfile(before, { id: project.id, name, locations: project.locations.slice(), defaultLocationId: project.defaultLocationId }));
   }

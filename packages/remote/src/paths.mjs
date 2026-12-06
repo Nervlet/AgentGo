@@ -3,6 +3,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { fail } from './errors.mjs';
+import { OPENHARMONY_CACHE } from './environment.mjs';
 export function runtimeArchiveSha256(marker = new URL('../../../.ready', import.meta.url)) {
   let digest;
   try { digest = fs.readFileSync(marker, 'utf8').trim(); }
@@ -20,7 +21,8 @@ export function privateDirectory(directory) {
 export function runtimePaths(dataDir) {
   const data = privateDirectory(path.resolve(dataDir));
   // macOS Unix sockets have a short path limit. A per-user directory prevents other users claiming the socket.
-  const socketRoot = privateDirectory(path.join(os.tmpdir(), 'agentgo-' + (process.getuid?.() ?? 'user')));
+  const temp = process.platform === 'openharmony' ? OPENHARMONY_CACHE : os.tmpdir();
+  const socketRoot = privateDirectory(path.join(temp, 'agentgo-' + (process.getuid?.() ?? 'user')));
   const key = createHash('sha256').update(data).digest('hex').slice(0, 20);
   return { data, socket: path.join(socketRoot, key + '.sock'), lock: path.join(socketRoot, key + '.lock') };
 }

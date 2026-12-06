@@ -22,7 +22,7 @@ export function newestInstalledRuntime(cliUrl, version) {
   const fallback = { node: process.execPath, cli, version };
   if (path.basename(versions) !== 'versions') return fallback;
   const ownName = path.basename(current);
-  const platform = /-(darwin-arm64|linux-x64|linux-arm64)-[a-f0-9]{12}$/.exec(ownName)?.[1];
+  const platform = /-(darwin-arm64|linux-x64|linux-arm64|openharmony-arm64)-[a-f0-9]{12}$/.exec(ownName)?.[1];
   if (!platform) return fallback;
   let best = fallback;
   const hashes = new Map(), conflicts = new Set();
@@ -39,7 +39,8 @@ export function newestInstalledRuntime(cliUrl, version) {
     if (hashes.has(match[1]) && hashes.get(match[1]) !== ready) conflicts.add(match[1]);
     hashes.set(match[1], ready);
     if (compareRuntimeVersions(match[1], best.version) > 0)
-      best = { node: path.join(directory, 'bin/node'), cli: path.join(directory, 'packages/remote/src/cli.mjs'), version: match[1] };
+      best = { node: platform === 'openharmony-arm64' ? process.execPath : path.join(directory, 'bin/node'),
+        cli: path.join(directory, 'packages/remote/src/cli.mjs'), version: match[1] };
   }
   if (conflicts.has(best.version)) throw new Error('Conflicting runtime builds share the same release version. Install a newer runtime release.');
   if (best !== fallback && (!fs.lstatSync(best.node).isFile() || !fs.lstatSync(best.cli).isFile()))

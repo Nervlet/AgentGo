@@ -143,7 +143,7 @@ export class ApplicationConfiguration {
   async setAccountHosts(id: string, hostIds: string[], expectedUpdatedAt?: number): Promise<AgentAccountInfo> {
     const hosts = this.context.hosts();
     if (!Array.isArray(hostIds) || hostIds.some((id: string) => !hosts.some((host: HostProfile) =>
-      host.id === id && !host.removed && host.localEnvironment !== 'hishell')))
+      host.id === id && !host.removed)))
       throw new Error(localized($r('app.string.application_authorized_host_does_not_exist_or_was_removed')));
     return this.context.accounts.setAllowedHosts(id, hostIds, expectedUpdatedAt);
   }

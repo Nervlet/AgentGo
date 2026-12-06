@@ -52,6 +52,13 @@ test('Linux ARM64 audit accepts AArch64 native addons and rejects x64 payloads',
   await fs.writeFile(addon,elf('x64'));
   await assert.rejects(auditDependencies(dir,'linux-arm64','1.0.0'),/does not match linux-arm64/);
 }));
+test('OpenHarmony accepts the portable dependency tree but no foreign native addons',()=>fixture(async dir=>{
+  await installedSdk(dir);
+  assert.deepEqual(parseArgs(['--platforms','openharmony-arm64','--offline']).platforms,['openharmony-arm64']);
+  await auditDependencies(dir,'openharmony-arm64','1.0.0');
+  await fs.writeFile(path.join(dir,'linux.node'),elf('arm64'));
+  await assert.rejects(auditDependencies(dir,'openharmony-arm64','1.0.0'),/does not match openharmony-arm64/);
+}));
 test('native dependencies cannot silently cross architectures',()=>fixture(async dir=>{
   await installedSdk(dir);await fs.writeFile(path.join(dir,'runtime.node'),macho('arm64'));
   await auditDependencies(dir,'darwin-arm64','1.0.0');
@@ -111,7 +118,7 @@ async function preparedFixture(dir) {
   const {pkg,lock}=lockFixture();await fs.writeFile(path.join(remote,'package.json'),JSON.stringify(pkg));await fs.writeFile(path.join(remote,'package-lock.json'),JSON.stringify(lock));
   await fs.writeFile(path.join(remote,'src/cli.mjs'),'// source fixture');await fs.writeFile(builder,'// builder fixture');
   const targets=[];
-  for(const platform of ['darwin-arm64','linux-x64','linux-arm64']) {
+  for(const platform of ['darwin-arm64','linux-x64','linux-arm64','openharmony-arm64']) {
     const bytes=Buffer.from('isolated '+platform+' fixture'),name='nervlet-remote-'+VERSION+'-'+platform+'-'+sha256(bytes).slice(0,12)+'.tar.xz';await fs.writeFile(path.join(output,name),bytes);
     targets.push({platform,asset:'remote/'+name,sha256:sha256(bytes),size:bytes.length});
   }

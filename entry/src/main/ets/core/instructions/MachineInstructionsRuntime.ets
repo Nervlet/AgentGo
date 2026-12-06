@@ -83,7 +83,8 @@ export class MachineInstructionsRuntime {
     this.channels.add(channel);
     try {
       const operation = (async (): Promise<SshExecResult> => {
-        await channel.open(target.host!, instructionsCommand(REMOTE_ENVIRONMENT)); await channel.ready;
+        await channel.open(target.host!, instructionsCommand(REMOTE_ENVIRONMENT, target.host?.localEnvironment === 'hishell'));
+        await channel.ready;
         if (this.closed) throw new MachineInstructionsError('CLOSED', localized($r('app.string.settings_core_machine_instructions_reading_canceled_try_again_180')));
         const transfer = (async (): Promise<SshExecResult> => {
           await channel.send(JSON.stringify(request)); await channel.finishInput(); return await channel.done;

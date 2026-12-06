@@ -285,7 +285,6 @@ export function activeProjectLocations(project: ProjectProfile): ProjectLocation
 function locationPath(host: HostProfile, directory: string): string {
   const path = normalizeDirectory(directory);
   if (!/^(\/|~\/)/.test(path) || /[\r\n\0]/.test(path)) throw new Error(localized($r('app.string.workspace_use_an_absolute_directory_path_or_one_starting')));
-  if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
   if (host.removed === true) throw new Error(localized($r('app.string.workspace_connection_deleted_select_an_available_connection')));
   return path;
 }
@@ -304,7 +303,6 @@ export function bindProjectLocation(project: ProjectProfile, host: HostProfile,
 
 export function newProjectTask(project: ProjectProfile, location: ProjectLocation,
   host: HostProfile, title: string): TaskSession {
-  if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
   if (location.retired === true || host.removed === true) throw new Error(localized($r('app.string.workspace_project_connection_unavailable_check_the_ssh_connection')));
   if (project.locations.length !== 1 || !project.locations.some((item: ProjectLocation) => item.retired !== true && item.id === location.id &&
     item.hostId === location.hostId && item.directory === location.directory) ||

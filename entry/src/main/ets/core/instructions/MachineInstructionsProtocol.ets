@@ -6,6 +6,9 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "import sys, os, json, stat, hashlib, tempfile, fcntl, time",
   "LIMIT = 128 * 1024",
   "ENVIRONMENT = sys.argv[1] if len(sys.argv) > 1 else 'stable'",
+  "HISHELL = len(sys.argv) > 2 and sys.argv[2] == 'hishell'",
+  "SCOPE = '.agentgo-dev' if ENVIRONMENT == 'dev' else '.agentgo'",
+  "HOME = '/data/storage/el2/base/files' if HISHELL else os.path.expanduser('~')",
   "PREFIX = 'AGENTGO_INSTRUCTIONS_V1\\t'",
   "class Failure(Exception):",
   "    def __init__(self, code, message):",
@@ -59,11 +62,11 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "        os.close(descriptor)",
   "",
   "def machine_directory(create=False):",
-  "    home = os.path.expanduser('~')",
+  "    home = HOME",
   "    if not os.path.isabs(home) or not os.path.isdir(home):",
   "        fail('INVALID_TARGET', 'SSH user home directory unavailable.')",
   "    directory = home",
-  "    parts = ('.agentgo-dev', '.pi', 'agent') if ENVIRONMENT == 'dev' else ('.pi', 'agent')",
+  "    parts = (SCOPE, '.pi', 'agent') if HISHELL or ENVIRONMENT == 'dev' else ('.pi', 'agent')",
   "    for part in parts:",
   "        directory = os.path.join(directory, part)",
   "        if create:",
@@ -98,7 +101,7 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
   "    if not isinstance(expected, str) or (expected != 'missing' and not (expected.startswith('sha256:') and len(expected) == 71 and all(ch in '0123456789abcdef' for ch in expected[7:]))):",
   "        fail('INVALID_REVISION', 'Read the current AGENTS.md before saving.')",
   "    machine_directory(create=True)",
-  "    lock_directory = os.path.expanduser('~/.agentgo-dev/instructions-locks' if ENVIRONMENT == 'dev' else '~/.agentgo/instructions-locks')",
+  "    lock_directory = os.path.join(HOME, SCOPE, 'instructions-locks')",
   "    os.makedirs(lock_directory, mode=0o700, exist_ok=True)",
   "    if os.path.islink(lock_directory) or not os.path.isdir(lock_directory):",
   "        fail('LOCK_FAILED', 'Cannot safely create the instructions file lock.')",
@@ -164,9 +167,9 @@ export const INSTRUCTIONS_REMOTE_SCRIPT: string = [
 interface InstructionsReplyError { code: string; message: string; }
 interface InstructionsReply { document?: MachineInstructionsDocument; error?: InstructionsReplyError; }
 
-export function instructionsCommand(environment: string = 'stable'): string {
+export function instructionsCommand(environment: string = 'stable', hishell: boolean = false): string {
   if (environment !== 'stable' && environment !== 'dev') throw new Error(localized($r('app.string.settings_core_invalid_machine_instructions_environment_174')));
-  return "python3 -c '" + INSTRUCTIONS_REMOTE_SCRIPT.split("'").join("'\\''") + "' " + environment;
+  return "python3 -c '" + INSTRUCTIONS_REMOTE_SCRIPT.split("'").join("'\\''") + "' " + environment + (hishell ? ' hishell' : '');
 }
 export function parseInstructionsReply(output: string): MachineInstructionsDocument {
   const lines = output.split('\n').filter((line: string) => line.startsWith(INSTRUCTIONS_RESPONSE_PREFIX));

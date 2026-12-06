@@ -28,13 +28,20 @@ function harness(options={}) {
   return {channel,calls,states,output,async tick(value){snapshot={...snapshot,stdoutBase64:'',stderrBase64:'',...value};interval?.();await flush();},async advance(ms){time+=ms;const pending=[...timers.values()];timers.clear();pending.forEach(t=>t.fn());await flush();}};
 }
 const b64=text=>Buffer.from(text).toString('base64');
-test('the HiShell preset rejects non-terminal channels before SSH or credential reads', async () => {
-  const hiShell = { ...host, hostname: '127.0.0.1', port: 8022, username: 'ohos', authentication: 'privateKey', localEnvironment: 'hishell' };
-  for (const open of [channel => channel.open(hiShell, 'uname -s'), channel => channel.openTextFile(hiShell, '~/repo')]) {
-    const h = harness({get: async () => assert.fail('must not look up trust')});
-    await assert.rejects(open(h.channel), /仅支持 SSH 终端/);
-    assert.deepEqual(h.calls.created, []); assert.equal(h.calls.reads, 0);
-  }
+test('the HiShell preset can use the normal non-PTY SSH channel and its device-only key', async () => {
+  const hiShell = { ...host, hostname: '127.0.0.1', port: 8022, username: 'ohos', authentication: 'privateKey',
+    localEnvironment: 'hishell', credentialId: 'key' };
+  const reads = [];
+  const h = harness({read: async (id, kind, _unlock, local) => {
+    reads.push([id, kind, local]); return {kind, secret:'fixture', passphrase:''};
+  }});
+  await h.channel.open(hiShell, 'uname -s');
+  assert.deepEqual(h.calls.created, [['exec', '127.0.0.1', 8022, 'uname -s']]);
+  assert.deepEqual(reads, []);
+  await h.tick({phase:'verify'}); await h.tick({phase:'auth'});
+  assert.deepEqual(reads, [['key','privateKey',true]]);
+  await h.tick({phase:'closed', exitCode:0, stdoutBase64:b64('HarmonyOS')});
+  assert.equal((await h.channel.done).stdout, 'HarmonyOS');
 });
 
 test('text editing selects the SFTP mode and retains normal trust, input framing and completion checks',async()=>{

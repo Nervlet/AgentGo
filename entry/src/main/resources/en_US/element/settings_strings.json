@@ -37,16 +37,8 @@
       "value": "Start SSH inside the Linux environment and forward it to a loopback port on this device. Enter that forwarded port and your Linux username. Agent sessions require a compatible glibc Linux environment."
     },
     {
-      "name": "settings_hishell_terminal_only",
-      "value": "HiShell supports the SSH terminal only. It does not install or run the Agent Runtime."
-    },
-    {
       "name": "settings_linux_forwarded_port",
       "value": "Forwarded port"
-    },
-    {
-      "name": "settings_open_ssh_terminal",
-      "value": "Open SSH terminal"
     },
     {
       "name": "settings_local_ssh_invalid_endpoint",

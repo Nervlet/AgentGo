@@ -12,7 +12,7 @@ function temporary(t) {
 }
 function fixture(t, revision = '') {
   const root = temporary(t), directory = path.join(root, 'runtime'); fs.mkdirSync(directory);
-  const targets = ['darwin-arm64', 'linux-x64', 'linux-arm64'].map(platform => {
+  const targets = ['darwin-arm64', 'linux-x64', 'linux-arm64', 'openharmony-arm64'].map(platform => {
     // Isolated non-runnable fixture.
     const bytes = Buffer.from('runtime fixture ' + platform + revision), digest = sha(bytes);
     const name = `nervlet-remote-${VERSION}-${platform}-${digest.slice(0, 12)}.tar.xz`; fs.writeFileSync(path.join(directory, name), bytes);
@@ -38,7 +38,7 @@ test('HAP resources receive the archives and a manifest without build provenance
   assert.deepEqual(Object.keys(descriptor).sort(), ['format', 'targets', 'version']);
   assert.deepEqual(Object.keys(descriptor.targets[0]).sort(), ['asset', 'platform', 'sha256', 'size']);
   const next = fixture(t, ' next'); await writeClientRuntimeManifest(next.manifest, next.directory, resources);
-  assert.equal(fs.readdirSync(resources).length, 4);
+  assert.equal(fs.readdirSync(resources).length, 5);
 });
 test('runtime pruning drops declarations, maps and dependency docs but keeps Pi documentation and licenses', async t => {
   const root = temporary(t), modules = path.join(root, 'packages/remote/node_modules');

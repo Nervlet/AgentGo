@@ -46,10 +46,10 @@ export class PluginService {
   private static hosts: HostProfile[] = [];
   static initialize(context: common.UIAbilityContext): void { NetworkProxyRuntime.configure(context); SessionNamingPreferences.initialize(context); CuratedPluginRuntime.configure(context); }
   static setHosts(hosts: HostProfile[]): void {
-    PluginService.hosts = hosts.filter(host => host.localEnvironment !== 'hishell').map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name,
+    PluginService.hosts = hosts.map((host: HostProfile): HostProfile => ({ id: host.id, name: host.name,
       hostname: host.hostname, port: host.port, username: host.username, authentication: host.authentication,
       credentialId: host.credentialId, localEnvironment: host.localEnvironment, removed: host.removed }));
-    NetworkProxyRuntime.setHosts(PluginService.hosts);
+    NetworkProxyRuntime.setHosts(PluginService.hosts.filter(host => host.localEnvironment !== 'hishell'));
     CuratedPluginRuntime.setHosts(PluginService.hosts);
   }
   static list(): Promise<BuiltinPluginSummary[]> {
@@ -57,13 +57,15 @@ export class PluginService {
     PluginService.hosts.filter((host: HostProfile): boolean => !host.removed).forEach((host: HostProfile): void => {
       targets.push({ targetId: host.id, name: host.name, kind: 'ssh' });
     });
+    const nativeIds = new Set(PluginService.hosts.filter(host => host.localEnvironment === 'hishell').map(host => host.id));
     const plugins: BuiltinPluginSummary[] = [{ id: 'network-proxy', name: localized($r('app.string.application_network_acceleration')),
-      description: localized($r('app.string.application_configure_network_routes_for_model_requests_and_resource_download')), targets }];
+      description: localized($r('app.string.application_configure_network_routes_for_model_requests_and_resource_download')),
+      targets: targets.filter(target => !nativeIds.has(target.targetId)) }];
     plugins.push({ id: 'session-naming', name: localized($r('app.string.application_automatic_chat_naming')), description: localized($r('app.string.application_enabled_by_default_generates_short_titles_after_the_first_reply_f')),
       targets: [{targetId: 'local', name: localized($r('app.string.application_all_chats_app_wide_setting')), kind: 'app'}] });
     ['web-access', 'agent-browser'].forEach((id: string): void => { plugins.push({ id, name: id === 'web-access' ? 'Web Access' : 'Browser',
       description: id === 'web-access' ? localized($r('app.string.application_curated_third_party_plugin_web_search_text_extraction_and_paginat')) : localized($r('app.string.application_curated_third_party_plugin_local_headless_browser_with_login_stat')),
-      targets: targets.filter((target: PluginTarget): boolean => target.kind === 'ssh') }); });
+      targets: targets.filter(target => target.kind === 'ssh' && (id !== 'agent-browser' || !nativeIds.has(target.targetId))) }); });
     return Promise.resolve(plugins);
   }
   static subscribe(listener: PluginListener): () => void {

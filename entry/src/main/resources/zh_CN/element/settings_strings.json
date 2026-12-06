@@ -37,16 +37,8 @@
       "value": "在 Linux 环境中启动 SSH 服务，并将其转发到本机的回环端口。填入转发端口与 Linux 用户名。Agent 会话需要兼容的 glibc Linux 环境。"
     },
     {
-      "name": "settings_hishell_terminal_only",
-      "value": "HiShell 仅支持 SSH 终端，不安装或运行 Agent Runtime。"
-    },
-    {
       "name": "settings_linux_forwarded_port",
       "value": "转发端口"
-    },
-    {
-      "name": "settings_open_ssh_terminal",
-      "value": "打开 SSH 终端"
     },
     {
       "name": "settings_local_ssh_invalid_endpoint",

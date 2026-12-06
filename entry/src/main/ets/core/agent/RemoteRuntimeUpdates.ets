@@ -51,7 +51,7 @@ export class RemoteRuntimeUpdates {
       otherWork: value.otherWork, error: value.error, errorResource: value.errorResource };
   }
   static request(host: HostProfile, retry: boolean = false, legacy?: boolean): void {
-    if (host.removed || host.localEnvironment === 'hishell' || !host.credentialId || !RemoteRuntimeUpdates.factory) return;
+    if (host.removed || !host.credentialId || !RemoteRuntimeUpdates.factory) return;
     const key = remoteInstallationKey(host);
     let plan = RemoteRuntimeUpdates.plans.get(key);
     if (plan && !retry && plan.view.phase !== 'idle' && plan.view.phase !== 'paused') return;
@@ -111,7 +111,7 @@ export class RemoteRuntimeUpdates {
     });
   }
   static setHosts(hosts: HostProfile[]): void {
-    const keys = new Set(hosts.filter((host: HostProfile) => !host.removed && host.localEnvironment !== 'hishell')
+    const keys = new Set(hosts.filter((host: HostProfile) => !host.removed)
       .map((host: HostProfile) => remoteInstallationKey(host)));
     RemoteRuntimeUpdates.plans.forEach((plan: UpdatePlan, key: string) => {
       if (keys.has(key)) return;

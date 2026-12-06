@@ -63,6 +63,35 @@ test('probe validates home and platform while tolerating earlier login banners',
   assert.throws(()=>parseRemoteProbe('NERVLET_PROBE_V3\nrelative\nLinux\nx86_64\n5.15.0\nglibc 2.36\n-'),/目录无效/);
   assert.throws(()=>parseRemoteProbe('NERVLET_PROBE_V3\n/home/a\nextra\nLinux\nx86_64\n5.15.0\nglibc 2.36\n-'),/目录无效/);
 });
+test('native HarmonyOS is probed over SSH but never falls back to the glibc ARM64 runtime', async () => {
+  const h = harness([{stdout:'NERVLET_PROBE_V3\n/home/fixture\nHarmonyOS\naarch64\n6.6.0\n-\n-\n'}],
+    {manifest:{...manifest, targets:[{...target, platform:'linux-arm64'}]}});
+  const hishell = {...host, hostname:'127.0.0.1', port:8022, username:'ohos', localEnvironment:'hishell'};
+  await assert.rejects(h.bootstrap.prepare(hishell), {message:zh('agent_missing_platform_runtime','openharmony-arm64')});
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].command.includes('NERVLET_PROBE_V3'), true);
+  assert.equal(h.rawOpens.length, 0);
+});
+test('HiShell uses its own archive, private paths and the verified system Node', async () => {
+  const platform = 'openharmony-arm64';
+  const targetNative = {...target, platform, asset:'remote/nervlet-remote-0.1.0-openharmony-arm64-aaaaaaaaaaaa.tar.xz'};
+  const nativeProbe = 'NERVLET_PROBE_V3\n/storage/Users/currentUser\nHarmonyOS\naarch64\nHongMeng Kernel 1.13.0\n-\n-\n';
+  assert.equal(parseRemoteProbe(nativeProbe).platform, platform);
+  for (const [missing, error] of [['hishell-node','agent_hishell_native_node_required'],['hishell-storage','agent_hishell_private_storage_required']]) {
+    assert.throws(() => parseRemoteProbe(nativeProbe.replace(/-\n$/,missing+'\n'), false), {message:zh(error)});
+  }
+  const h = harness([{stdout:nativeProbe},{},{},{},{}], {manifest:{...manifest, targets:[targetNative]}});
+  const installation = await h.bootstrap.prepare({...host, localEnvironment:'hishell'});
+  assert.match(h.calls.find(c=>c.upload).upload, /^\/data\/storage\/el2\/base\/files\/\.agentgo\/remote\/incoming\//);
+  assert.match(installation.command, /TMPDIR=.*\/data\/storage\/el2\/base\/cache/);
+  assert.match(installation.command, /\.harmonybrew\/bin\/node/);
+  assert.doesNotMatch(installation.command, /versions\/[^ ]+\/bin\/node/);
+  assert.equal(installation.cacheRecord, undefined);
+  const install = h.calls.at(-1).command;
+  assert.match(install,/\.harmonybrew\/bin\/node/); assert.match(install,/\.ready/);
+  assert.equal(spawnSync('/bin/sh',['-n'],{input:install}).status,0);
+  assert.equal(spawnSync('/bin/sh',['-n'],{input:api.REMOTE_PROBE_SCRIPT}).status,0);
+});
 test('manifest rejects ambiguous duplicate targets, traversal and unknown sizes',()=>{
   assert.equal(selectRemoteTarget(manifest,'darwin-arm64'),target);
   assert.throws(()=>selectRemoteTarget({...manifest,targets:[target,target]},'darwin-arm64'),/校验信息无效/);
@@ -170,10 +199,9 @@ test('cache misses on different versions, full hashes, platforms or SSH identiti
   const standalone=harness();assert.equal(await standalone.bootstrap.cached(host),undefined);assert.equal(standalone.calls.length,0);
 });
 test('current release invalidates older runtime caches and returns the new hello version',async()=>{
- for (const legacyVersion of ['0.1.5','0.1.6','0.1.8','0.1.24','0.1.25','0.1.32','0.1.34','0.1.48']) {
+ for (const legacyVersion of ['0.1.5','0.1.6','0.1.8','0.1.24','0.1.25','0.1.32','0.1.34','0.1.48','0.1.50']) {
   const cache=cacheHarness(cachedRecord({version:legacyVersion}));
   const h=harness([{stdout:probe},{stdout:target.sha256}],{cache,manifest:{...manifest,version:REMOTE_VERSION}});
-  assert.equal(REMOTE_VERSION,'0.1.50');
   assert.equal(await h.bootstrap.cached(host),undefined);
   assert.equal(h.calls.length,0);
   const prepared=await h.bootstrap.prepare(host);

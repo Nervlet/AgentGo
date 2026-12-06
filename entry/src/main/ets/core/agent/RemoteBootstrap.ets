@@ -1,6 +1,6 @@
 import { localized } from '../../shared/i18n/Localization';
 import { RemoteUploadStore } from './RemoteUploadStore';
-import { REMOTE_ENVIRONMENT, remoteAppDirectory } from '../../shared/model/RuntimeEnvironment';
+import { REMOTE_ENVIRONMENT, remoteAppDirectory, OPENHARMONY_FILES, OPENHARMONY_CACHE } from '../../shared/model/RuntimeEnvironment';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
 import { fileIo as fs } from '@kit.CoreFileKit';
@@ -27,7 +27,14 @@ export function remoteShellQuote(value: string): string {
 }
 /** The SSH login shell may be fish; bootstrap scripts explicitly use POSIX sh. */
 export function remoteExecCommand(script: string): string { return '/bin/sh -c ' + remoteShellQuote(script); }
+const OPENHARMONY_TARGET: string = 'openharmony-arm64';
+const OPENHARMONY_NODE: string = '"$HOME/.harmonybrew/bin/node"';
+const OPENHARMONY_PATH: string = 'PATH="$HOME/.harmonybrew/bin:$PATH"';
+const OPENHARMONY_NODE_CHECK: string = "if(process.platform!=='openharmony'||process.arch!=='arm64'||" +
+  "Number(process.versions.node.split('.')[0])<26)process.exit(1);new(require('node:sqlite').DatabaseSync)(':memory:').close();";
+
 export function remotePlatform(system: string, architecture: string): string {
+  if (system === 'HarmonyOS' && (architecture === 'aarch64' || architecture === 'arm64')) return OPENHARMONY_TARGET;
   if (system === 'Darwin' && architecture === 'arm64') return 'darwin-arm64';
   if (system === 'Linux' && architecture === 'x86_64') return 'linux-x64';
   if (system === 'Linux' && (architecture === 'aarch64' || architecture === 'arm64')) return 'linux-arm64';
@@ -38,8 +45,12 @@ export const REMOTE_PROBE_SCRIPT: string = "printf '\\nNERVLET_PROBE_V3\\n%s\\n'
   'if test "$s" = Darwin && test "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1; then m=arm64; fi; printf \'%s\\n%s\\n\' "$s" "$m"; ' +
   'if test "$s" = Darwin; then sw_vers -productVersion 2>/dev/null || echo unknown; else uname -r; fi; ' +
   'if test "$s" = Linux; then getconf GNU_LIBC_VERSION 2>/dev/null || { ldd --version 2>&1 | grep -qi musl && echo musl; } || echo unknown; else echo -; fi; ' +
-  'missing=; command -v tar >/dev/null 2>&1 || missing="$missing tar"; ' +
-  'if test "$s" = Linux; then command -v xz >/dev/null 2>&1 || missing="$missing xz"; fi; ' +
+  'missing=; if test "$s" = HarmonyOS; then ' + OPENHARMONY_PATH + '; export PATH; ' +
+  OPENHARMONY_NODE + ' -e ' + remoteShellQuote(OPENHARMONY_NODE_CHECK) + ' >/dev/null 2>&1 || missing="$missing hishell-node"; ' +
+  'test -d ' + OPENHARMONY_FILES + ' && test -w ' + OPENHARMONY_FILES + ' && test -d ' + OPENHARMONY_CACHE +
+  ' && test -w ' + OPENHARMONY_CACHE + ' || missing="$missing hishell-storage"; fi; ' +
+  'command -v tar >/dev/null 2>&1 || missing="$missing tar"; ' +
+  'if { test "$s" = Linux || test "$s" = HarmonyOS; }; then command -v xz >/dev/null 2>&1 || missing="$missing xz"; fi; ' +
   'command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || missing="$missing sha256sum"; ' +
   'test -n "$missing" || missing=" -"; echo "${missing# }"';
 function atLeast(value: string, major: number, minor: number): boolean {
@@ -55,13 +66,18 @@ export function parseRemoteProbe(raw: string, forInstallation: boolean = true): 
   const home = parts[0];
   if (parts.length !== 6 || !home || home[0] !== '/' || /[\r\n\0]/.test(home)) throw new Error(localized($r('app.string.agent_invalid_remote_home_directory_287')));
   const platform = remotePlatform(parts[1].trim(), parts[2].trim());
+  const missing = parts[5].trim();
+  if (platform === OPENHARMONY_TARGET) {
+    const tools = missing.split(/\s+/);
+    if (tools.includes('hishell-node')) throw new Error(localized($r('app.string.agent_hishell_native_node_required')));
+    if (tools.includes('hishell-storage')) throw new Error(localized($r('app.string.agent_hishell_private_storage_required')));
+  }
   if (!forInstallation) return { home, platform };
   const release = parts[3].trim();
   if (platform === 'darwin-arm64' && !atLeast(release + '.0', 12, 0)) throw new Error(localized($r('app.string.agent_unsupported_macos_version'), release));
   if (platform.startsWith('linux-') && !atLeast(release, 4, 18)) throw new Error(localized($r('app.string.agent_unsupported_linux_kernel'), release));
   const libc = parts[4].trim();
   if (platform.startsWith('linux-') && !supportedLibc(libc)) throw new Error(localized($r('app.string.agent_unsupported_linux_libc'), libc));
-  const missing = parts[5].trim();
   if (missing !== '-') throw new Error(localized($r('app.string.agent_remote_missing_tools'), missing.split(/\s+/).join(', ')));
   return { home, platform };
 }
@@ -85,23 +101,36 @@ export function selectRemoteTarget(manifest: RemoteManifest, platform: string): 
 export function remoteVersionDirectory(base: string, version: string, target: RemoteTarget): string {
   return base + '/versions/' + version + '-' + target.platform + '-' + target.sha256.slice(0,12);
 }
-function remoteInstallationCheck(destination: string, sha256: string): string {
-  return 'test -x ' + remoteShellQuote(destination + '/bin/node') +
-    ' && test -f ' + remoteShellQuote(destination + '/packages/remote/src/cli.mjs') +
+function remoteRuntimeBase(probe: RemoteProbe): string {
+  return remoteAppDirectory(probe.platform === OPENHARMONY_TARGET ? OPENHARMONY_FILES : probe.home) + '/remote';
+}
+function runtimeNode(directory: string, platform: string): string {
+  if (platform !== OPENHARMONY_TARGET) return remoteShellQuote(directory + '/bin/node');
+  return 'env ' + OPENHARMONY_PATH + ' TMPDIR=' + remoteShellQuote(OPENHARMONY_CACHE) + ' ' + OPENHARMONY_NODE;
+}
+function runtimeFiles(directory: string, platform: string): string {
+  const cli = remoteShellQuote(directory + '/packages/remote/src/cli.mjs');
+  const node = remoteShellQuote(directory + '/bin/node');
+  return (platform === OPENHARMONY_TARGET ? '' : 'test -x ' + node + ' && test ! -L ' + node + ' && ') +
+    'test -f ' + cli + ' && test ! -L ' + cli;
+}
+function remoteInstallationCheck(destination: string, sha256: string, platform: string): string {
+  return runtimeFiles(destination, platform) +
     ' && test -f ' + remoteShellQuote(destination + '/.ready') +
     ' && test "$(cat ' + remoteShellQuote(destination + '/.ready') + ' 2>/dev/null)" = ' + remoteShellQuote(sha256);
 }
 /** Validate the cached installation inside the bridge SSH channel, without an extra handshake. */
-export function remoteBridgeCommand(destination: string, base: string, sha256: string): string {
-  return remoteExecCommand('if ' + remoteInstallationCheck(destination, sha256) + '; then exec ' +
-    remoteShellQuote(destination + '/bin/node') + ' ' + remoteShellQuote(destination + '/packages/remote/src/cli.mjs') +
+export function remoteBridgeCommand(destination: string, base: string, sha256: string, platform: string = ''): string {
+  return remoteExecCommand('if ' + remoteInstallationCheck(destination, sha256, platform) + '; then exec ' +
+    runtimeNode(destination, platform) + ' ' + remoteShellQuote(destination + '/packages/remote/src/cli.mjs') +
     ' bridge --environment ' + REMOTE_ENVIRONMENT + ' --data-dir ' + remoteShellQuote(base + '/data') + '; else printf \'%s\\n\' ' +
     remoteShellQuote(REMOTE_INSTALLATION_MISSING_SENTINEL) + ' >&2; exit ' + REMOTE_INSTALLATION_MISSING_EXIT_CODE + '; fi');
 }
 export interface DiscoveredRemoteRuntime { directory: string; version: string; sha256: string; }
 export function remoteDiscoveryScript(base: string, platform: string): string {
   return 'printf "\\nAGENTGO_DISCOVERY_V1\\n"; for d in ' + remoteShellQuote(base + '/versions') + '/*-' + platform + '-*; do ' +
-    'test -d "$d" && test ! -L "$d" && test -x "$d/bin/node" && test ! -L "$d/bin/node" && ' +
+    'test -d "$d" && test ! -L "$d" && ' +
+    (platform === OPENHARMONY_TARGET ? '' : 'test -x "$d/bin/node" && test ! -L "$d/bin/node" && ') +
     'test -f "$d/packages/remote/src/cli.mjs" && test -f "$d/.ready" && test ! -L "$d/.ready" || continue; ' +
     'h=$(head -c 65 "$d/.ready"); test "${#h}" -eq 64 || continue; case "$h" in *[!a-f0-9]*) continue;; esac; ' +
     'printf "%s\\n%s\\n" "${d##*/}" "$h"; done';
@@ -138,35 +167,36 @@ export const EXISTING_REMOTE_BRIDGE: string =
   "socket.on('connect',()=>{connected=true;clearTimeout(timer);process.stdin.pipe(socket);socket.pipe(process.stdout)});" +
   "socket.on('error',e=>{clearTimeout(timer);if(!connected&&['ENOENT','ECONNREFUSED'].includes(e.code))missing();process.exit(76)});" +
   "process.stdin.on('end',()=>socket.end());socket.on('close',()=>process.stdin.destroy());";
-export function remoteExistingBridgeCommand(destination: string, base: string, sha256: string): string {
-  return remoteExecCommand('if ' + remoteInstallationCheck(destination, sha256) + '; then exec ' +
-    remoteShellQuote(destination + '/bin/node') + ' -e ' + remoteShellQuote(EXISTING_REMOTE_BRIDGE) + ' ' +
+export function remoteExistingBridgeCommand(destination: string, base: string, sha256: string, platform: string = ''): string {
+  return remoteExecCommand('if ' + remoteInstallationCheck(destination, sha256, platform) + '; then exec ' +
+    runtimeNode(destination, platform) + ' -e ' + remoteShellQuote(EXISTING_REMOTE_BRIDGE) + ' ' +
     remoteShellQuote(base + '/data') + '; else printf "%s\\n" ' + remoteShellQuote(REMOTE_INSTALLATION_MISSING_SENTINEL) +
     ' >&2; exit ' + REMOTE_INSTALLATION_MISSING_EXIT_CODE + '; fi');
 }
-export function remoteInstallScript(destination: string, archive: string, stage: string, sha256: string, version: string): string {
+export function remoteInstallScript(destination: string, archive: string, stage: string, sha256: string, version: string,
+  platform: string = ''): string {
   const qArchive = remoteShellQuote(archive);
   const qStage = remoteShellQuote(stage);
   const qDest = remoteShellQuote(destination);
   const qLock = remoteShellQuote(destination + '.install-lock');
   const qPrevious = remoteShellQuote(stage + '.previous');
   const cleanup = 'rm -rf ' + qStage + '; rmdir ' + qLock + ' 2>/dev/null || true';
-  return 'set -eu; umask 077; ' +
+  return 'set -eu; umask 077; ' + (platform === OPENHARMONY_TARGET ? OPENHARMONY_PATH + '; export PATH; ' : '') +
     'if ! mkdir ' + qLock + " 2>/dev/null; then echo \"Another client is installing this component. Try again later.\" >&2; exit 75; fi; " +
     'trap ' + remoteShellQuote(cleanup) + ' EXIT; trap "exit 129" HUP; trap "exit 130" INT; trap "exit 143" TERM; ' +
-    'if ' + remoteInstallationCheck(destination, sha256) + '; then rm -f ' + qArchive + '; exit 0; fi; ' +
+    'if ' + remoteInstallationCheck(destination, sha256, platform) + '; then rm -f ' + qArchive + '; exit 0; fi; ' +
     'if command -v sha256sum >/dev/null 2>&1; then actual=$(sha256sum < ' + qArchive + '); ' +
     'elif command -v shasum >/dev/null 2>&1; then actual=$(shasum -a 256 < ' + qArchive + '); ' +
     "else echo \"No SHA256 verification tool found\" >&2; exit 1; fi; " +
     'set -- $actual; if test "$1" != ' + remoteShellQuote(sha256) + '; then rm -f ' + qArchive + "; echo \"Component verification failed. Reconnect to transfer it again.\" >&2; exit 74; fi; " +
     'mkdir ' + qStage + '; tar -xJf ' + qArchive + ' -C ' + qStage + '; ' +
-    'test -x ' + remoteShellQuote(stage + '/bin/node') + '; test -f ' + remoteShellQuote(stage + '/packages/remote/src/cli.mjs') + '; ' +
-    'actualVersion=$(' + remoteShellQuote(stage + '/bin/node') + ' ' + remoteShellQuote(stage + '/packages/remote/src/cli.mjs') + ' --version); ' +
+    runtimeFiles(stage, platform) + '; ' +
+    'actualVersion=$(' + runtimeNode(stage, platform) + ' ' + remoteShellQuote(stage + '/packages/remote/src/cli.mjs') + ' --version); ' +
     'test "$actualVersion" = ' + remoteShellQuote(version) + '; ' +
     'printf %s ' + remoteShellQuote(sha256) + ' > ' + remoteShellQuote(stage + '/.ready') + '; ' +
     // Keep an incomplete old tree: existing processes may still hold files from it.
     // The per-content lock covers quarantine and publication; shared data is outside these paths.
-    'if ' + remoteInstallationCheck(destination, sha256) + '; then :; else ' +
+    'if ' + remoteInstallationCheck(destination, sha256, platform) + '; then :; else ' +
     'if test -e ' + qDest + '; then test ! -e ' + qPrevious + '; mv ' + qDest + ' ' + qPrevious + '; fi; ' +
     'if ! mv ' + qStage + ' ' + qDest + '; then ' +
     'if test -e ' + qPrevious + ' && ! test -e ' + qDest + '; then mv ' + qPrevious + ' ' + qDest + '; fi; exit 1; fi; fi; ' +
@@ -242,7 +272,6 @@ export class RemoteBootstrap {
     return this.manifestPromise;
   }
   private async probe(host: HostProfile, forInstallation: boolean = true): Promise<RemoteProbe> {
-    if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
     if (!this.probeOutput) {
       this.progress(localized($r('app.string.agent_checking_remote_environment_316')));
       this.probeOutput = await this.timed('probe', (): Promise<string> => this.checked(host, REMOTE_PROBE_SCRIPT));
@@ -251,36 +280,36 @@ export class RemoteBootstrap {
   }
   /** Use an installed Node as a read-only socket transport before deciding whether any upload is needed. */
   async discover(host: HostProfile): Promise<RemoteInstallation | undefined> {
-    if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
     this.assertActive();
     const manifest = await this.manifest();
     const probe = await this.probe(host, false);
     const target = selectRemoteTarget(manifest, probe.platform);
-    const base = remoteAppDirectory(probe.home) + '/remote';
+    const base = remoteRuntimeBase(probe);
     const raw = await this.checked(host, remoteDiscoveryScript(base, probe.platform));
     const candidate = parseRemoteDiscovery(raw, probe.platform);
     if (!candidate) return undefined;
     const destination = base + '/versions/' + candidate.directory;
     const order = compareRuntimeVersions(candidate.version, manifest.version);
     const startCommand = order > 0 || (order === 0 && candidate.sha256 === target.sha256) ?
-      remoteBridgeCommand(destination, base, candidate.sha256) : undefined;
+      remoteBridgeCommand(destination, base, candidate.sha256, probe.platform) : undefined;
     return { version: manifest.version, sha256: target.sha256, probeOnly: true, startCommand,
       conflictingBuild: order === 0 && candidate.sha256 !== target.sha256,
-      command: remoteExistingBridgeCommand(destination, base, candidate.sha256) };
+      command: remoteExistingBridgeCommand(destination, base, candidate.sha256, probe.platform) };
   }
   private installation(host: HostProfile, probe: RemoteProbe, manifest: RemoteManifest, target: RemoteTarget): RemoteInstallation {
-    const base = remoteAppDirectory(probe.home) + '/remote';
+    const base = remoteRuntimeBase(probe);
+    const command = remoteBridgeCommand(remoteVersionDirectory(base, manifest.version, target), base, target.sha256, probe.platform);
+    // Recheck the installed native Node on the next connection; the OS package manager owns it.
+    if (probe.platform === OPENHARMONY_TARGET) return { version: manifest.version, sha256: target.sha256, command };
     const record: CachedRemoteInstallation = { key: remoteInstallationKey(host), home: probe.home, platform: probe.platform,
       version: manifest.version, sha256: target.sha256, verifiedAt: Date.now() };
-    return { version: manifest.version, sha256: target.sha256, command: remoteBridgeCommand(remoteVersionDirectory(base, manifest.version, target), base, target.sha256),
-      cacheRecord: record };
+    return { version: manifest.version, sha256: target.sha256, command, cacheRecord: record };
   }
   async cached(host: HostProfile): Promise<RemoteInstallation | undefined> {
-    if (host.localEnvironment === 'hishell') return undefined;
     const manifest = await this.manifest();
     let record: CachedRemoteInstallation | undefined;
     try { record = this.cache?.get(host); } catch (_) { return undefined; }
-    if (!record || record.key !== remoteInstallationKey(host) || record.version !== manifest.version ||
+    if (!record || record.platform === OPENHARMONY_TARGET || record.key !== remoteInstallationKey(host) || record.version !== manifest.version ||
       typeof record.home !== 'string' || record.home[0] !== '/' || /[\u0000-\u001f\u007f-\u009f]/.test(record.home)) return undefined;
     const target = manifest.targets.find((item: RemoteTarget) => item.platform === record?.platform);
     if (!target || record.sha256 !== target.sha256) return undefined;
@@ -395,11 +424,11 @@ export class RemoteBootstrap {
     this.assertActive();
     const manifest = await this.manifest(); this.assertActive();
     const probe = await this.probe(host); const target = selectRemoteTarget(manifest, probe.platform);
-    const base = remoteAppDirectory(probe.home) + '/remote';
+    const base = remoteRuntimeBase(probe);
     const destination = remoteVersionDirectory(base, manifest.version, target);
     const transferKey = JSON.stringify([REMOTE_ENVIRONMENT, remoteInstallationKey(host), target.sha256, this.resumeScope]);
     const installed = await this.timed('marker', (): Promise<string> => this.checked(host,
-      'if ' + remoteInstallationCheck(destination, target.sha256) + '; then printf %s ' + remoteShellQuote(target.sha256) + '; fi'));
+      'if ' + remoteInstallationCheck(destination, target.sha256, probe.platform) + '; then printf %s ' + remoteShellQuote(target.sha256) + '; fi'));
     if (installed !== target.sha256) {
       const archive = base + '/incoming/' + this.uploads.token(transferKey) + '.tar.xz';
       const stage = destination + '.staging-' + util.generateRandomUUID(true);
@@ -407,7 +436,7 @@ export class RemoteBootstrap {
       this.assertActive();
       this.progress(localized($r('app.string.agent_verifying_and_installing_components_319')));
       await this.timed('install', (): Promise<void> => this.install(host,
-        remoteInstallScript(destination, archive, stage, target.sha256, manifest.version)));
+        remoteInstallScript(destination, archive, stage, target.sha256, manifest.version, probe.platform)));
     }
     this.assertActive(); this.uploads.forget(transferKey);
     this.progress(localized($r('app.string.agent_starting_agent_320')));

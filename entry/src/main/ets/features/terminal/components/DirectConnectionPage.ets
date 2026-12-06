@@ -32,8 +32,7 @@ export struct DirectConnectionPage {
     Column() {
       Row() {
         IconButton({ icon: 'chevron-left', label: this.localized($r('app.string.app_disconnect_and_go_back_122')), onAction: this.onClose })
-        Text(this.localized(this.originSetup || this.host.localEnvironment === 'hishell' ?
-          $r('app.string.app_temporary_terminal') : $r('app.string.app_connection_test'), this.host.name))
+        Text(this.localized(this.originSetup ? $r('app.string.app_temporary_terminal') : $r('app.string.app_connection_test'), this.host.name))
           .fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1).maxLines(1)
         if (this.originSetup && this.ready) {
           Button({ type: ButtonType.Normal }) {

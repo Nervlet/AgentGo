@@ -77,7 +77,6 @@ export class SshExecChannel implements SshTextWriter {
     if (!Number.isSafeInteger(resumeOffset) || resumeOffset < 0 || (!uploadPath && resumeOffset !== 0)) throw new Error(localized($r('app.string.workspace_invalid_resume_offset')));
     if (this.opened || this.closed) throw new Error(localized($r('app.string.workspace_data_channels_cannot_be_reused')));
     this.opened = true;
-    if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
     if (host.removed) throw new Error(localized($r('app.string.workspace_select_an_available_ssh_connection')));
     this.host = host; this.epoch += 1;
     this.endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;

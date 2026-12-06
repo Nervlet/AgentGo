@@ -3,14 +3,14 @@ import { CommandJobService, commandDirectory } from './command-jobs.mjs';
 import {sessionResources} from './session-resources.mjs';
 import fs from 'node:fs';
 import net from 'node:net';
-import {randomUUID} from 'node:crypto';
+import { acquireDaemonLock } from './daemon-lock.mjs';
 import { runtimePaths, runtimeArchiveSha256 } from './paths.mjs';
 import { EventStore } from './event-store.mjs';
 import { RunService, sdkAvailable } from './run-service.mjs';
 import { JsonLineDecoder, sendFrame } from './jsonl.mjs';
 import { fail, text, publicError } from './errors.mjs';
 import { checkCredentials } from './model.mjs';
-import { BuiltinPluginService } from './plugins.mjs';
+import { BuiltinPluginService, portableRuntime } from './plugins.mjs';
 import { SessionTitleService } from './session-title-service.mjs';
 import { SideChatService } from './side-chat-service.mjs';
 import { remoteEnvironment } from './environment.mjs';
@@ -19,33 +19,15 @@ import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from 
 import { API_VERSION } from './protocol.mjs';
 import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
 import { RuntimeUpdateGate } from './runtime-update.mjs';
-export const VERSION = '0.1.50';
-
-function acquireLock(paths) {
-  // Publish complete owner metadata atomically. An interrupted write cannot leave an empty main lock.
-  const owner={pid:process.pid,nonce:randomUUID()};const claim=paths.lock+'.claim-'+owner.nonce;
-  fs.writeFileSync(claim,JSON.stringify(owner),{flag:'wx',mode:0o600});
-  try {
-    try {fs.linkSync(claim,paths.lock);return true;}catch(error){if(error.code!=='EEXIST')throw error;}
-    // Serialize stale-lock reclamation. Never let two starters unlink a new daemon's lock.
-    const reaper=paths.lock+'.reaper';
-    try {fs.linkSync(claim,reaper);}catch(error){if(error.code==='EEXIST')return false;throw error;}
-    try {
-      let previous;try{previous=JSON.parse(fs.readFileSync(paths.lock,'utf8'));}catch(error){if(error.code==='ENOENT'){try{fs.linkSync(claim,paths.lock);return true;}catch{return false;}}return false;}
-      if(!Number.isInteger(previous.pid)||previous.pid<=0)return false;
-      try{process.kill(previous.pid,0);return false;}catch(error){if(error.code!=='ESRCH')return false;}
-      fs.unlinkSync(paths.lock);
-      try{fs.linkSync(claim,paths.lock);return true;}catch(error){if(error.code==='EEXIST')return false;throw error;}
-    }finally{fs.unlinkSync(reaper);}
-  }finally{fs.unlinkSync(claim);}
-}
+export const VERSION = '0.1.51';
 export async function startDaemon({dataDir,environment='stable',runOptions={},pluginOptions={},check=checkCredentials}={}) {
   process.umask(0o077);
   const runtimeSha256 = runtimeArchiveSha256();
   const scope=remoteEnvironment(environment);
   const mcp=new McpConfiguration(scope.resourceHome);
   const paths=runtimePaths(dataDir);
-  if(!acquireLock(paths))return null;
+  const releaseLock = acquireDaemonLock(paths);
+  if (!releaseLock) return null;
   const sockets=new Set();let closing=false,admissions=0;
   const updateGate=new RuntimeUpdateGate(VERSION);
   let store,runs,server,plugins,titles,sideChats,commands,worktrees;
@@ -57,7 +39,6 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
       commandJobs:commands.busyCount(),pluginBusy:!!(plugins.curated.busy()||plugins.curated.installations.size||plugins.curated.activation),admissions};
   }
   function busy(){return runs.isBusy()||commands.isBusy()||admissions>0||plugins.curated.busy()||plugins.curated.installations.size||plugins.curated.activation;}
-  function releaseLock(){try{const owner=JSON.parse(fs.readFileSync(paths.lock,'utf8'));if(owner.pid===process.pid)fs.unlinkSync(paths.lock);}catch{}}
   try {
     try{fs.unlinkSync(paths.socket);}catch(error){if(error.code!=='ENOENT')throw error;}
     store=new EventStore(paths.data);store.recoverInterrupted();
@@ -105,7 +86,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               if(p.inspect!==true&&p.apiVersion!==API_VERSION)fail('CLIENT_API_MISMATCH','The app and remote Agent APIs are incompatible. Existing connections and tasks were left running. Update the app or use a compatible remote runtime.');
               inspected=p.inspect===true;initialized=!inspected;if(inspected)subscribed.clear();
-              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model','plugins.network-proxy.revisions','runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.network-proxy','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.steer','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','session.side','session.artifacts','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
+              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model',...(portableRuntime ? [] : ['plugins.network-proxy.revisions','plugins.network-proxy']),'runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.steer','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','session.side','session.artifacts','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;
@@ -204,7 +185,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
     });
     await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(paths.socket,()=>{server.off('error',reject);resolve();});});
     fs.chmodSync(paths.socket,0o600);
-  }catch(error){await plugins?.close();releaseLock();throw error;}
+  }catch(error){try{await plugins?.close();}finally{releaseLock();}throw error;}
   let closePromise;
   function close(){
     if(closePromise)return closePromise;
@@ -212,8 +193,9 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
     closePromise=(async()=>{
       sideChats.close();titles.close();await runs.shutdown();await plugins.close();
       for(const socket of sockets){socket.end();setTimeout(()=>socket.destroy(),200).unref();}
-      await new Promise(resolve=>server.close(resolve));releaseLock();
+      await new Promise(resolve=>server.close(resolve));
       try{fs.unlinkSync(paths.socket);}catch{}
+      finally{releaseLock();}
     })();return closePromise;
   }
   return {store,runs,plugins,titles,commands,paths,server,close};

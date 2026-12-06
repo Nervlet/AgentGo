@@ -97,8 +97,6 @@ export struct HostEditor {
         .fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
       Text(this.localized(this.isHiShell() ? $r('app.string.settings_hishell_setup_guide') : $r('app.string.settings_linux_setup_guide')))
         .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
-      if (this.isHiShell()) Text(this.localized($r('app.string.settings_hishell_terminal_only')))
-        .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -184,8 +182,7 @@ export struct HostEditor {
       SettingsSaveBar({ actionId: 'host-save', label: this.localized($r('app.string.settings_save_170')),
         status: this.hostEditor.dirty() ? '' : this.hostEditor.id ? this.localized($r('app.string.settings_saved_225')) : '',
         actionEnabled: !this.hostEditor.deleteBusy, busy: this.hostEditor.saving, onSave: () => this.onSave() })
-      FormAction({ actionId: 'host-test', label: this.localized(this.isHiShell() && this.hostEditor.id ?
-        $r('app.string.settings_open_ssh_terminal') : $r('app.string.settings_test_connection_286')), icon: 'terminal',
+      FormAction({ actionId: 'host-test', label: this.localized($r('app.string.settings_test_connection_286')), icon: 'terminal',
         available: !this.hostEditor.saving,
         onAction: (): void => this.onTest() })
     }.padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.pageInset }).width('100%')

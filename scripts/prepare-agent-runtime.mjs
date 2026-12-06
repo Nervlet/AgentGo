@@ -12,18 +12,19 @@ import { prepareSubscriptionParser } from './prepare-subscription-parser.mjs';
 import { clientRuntimeManifest, RUNTIME_ARCHIVE, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 import { prepareCuratedCatalog } from './prepare-curated-catalog.mjs';
 
-export const VERSION = '0.1.50';
+export const VERSION = '0.1.51';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({
   'darwin-arm64': { os: 'darwin', arch: 'arm64' },
   'linux-x64': { os: 'linux', arch: 'x64', libc: 'glibc' },
-  'linux-arm64': { os: 'linux', arch: 'arm64', libc: 'glibc' }
+  'linux-arm64': { os: 'linux', arch: 'arm64', libc: 'glibc' },
+  'openharmony-arm64': { os: 'openharmony', arch: 'arm64', portable: true }
 });
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export function sha256(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
 export function nodeArchive(platform) {
-  if (!TARGETS[platform]) throw Error('Unsupported runtime platform: ' + platform);
+  if (!TARGETS[platform] || TARGETS[platform].portable) throw Error('No bundled Node for ' + platform);
   return 'node-v' + NODE_VERSION + '-' + platform + '.tar.gz';
 }
 export function parseShasums(text) {
@@ -144,7 +145,7 @@ export async function prepareTargetDependencies(directory, platform, lock) {
     if (esbuild || clipboard) {
       if (entry.optional !== true || !(esbuild ? ['0.28.1', '0.28.2'] : ['0.3.9']).includes(entry.version))
         throw Error('Platform pruning recipe needs review: ' + name);
-      const wanted = esbuild ? '@esbuild/' + platform : '@mariozechner/clipboard-' + platform + (platform.startsWith('linux-') ? '-gnu' : '');
+      const wanted = TARGETS[platform].portable ? '' : esbuild ? '@esbuild/' + platform : '@mariozechner/clipboard-' + platform + (platform.startsWith('linux-') ? '-gnu' : '');
       if (name !== wanted) await remove(relative);
     }
     if (name === '@earendil-works/pi-tui') {
@@ -191,7 +192,7 @@ export async function auditDependencies(directory, platform, expectedSdkVersion)
       const header = Buffer.alloc(4096); let length;
       try { ({ bytesRead: length } = await handle.read(header, 0, header.length, 0)); } finally { await handle.close(); }
       const detected = binaryPlatform(header.subarray(0,length));
-      if (detected && !binaryMatches(header.subarray(0,length), platform))
+      if (detected && (target.portable || !binaryMatches(header.subarray(0,length), platform)))
         throw Error('Native dependency does not match ' + platform + ': ' + path.relative(base, filename) + ' (' + detected + ')');
       if (/\.node$/.test(name) && !detected) throw Error('Unrecognized native addon: ' + filename);
       // WebAssembly is portable; architecture checks still apply to all native siblings.
@@ -298,7 +299,7 @@ export function parseArgs(args) {
     const value=args[++i]; options[key]=key==='platforms'?value.split(','):key==='npm'?value:path.resolve(value);
   }
   if(options.platforms.some(value=>!TARGETS[value]) || !options.platforms.length || new Set(options.platforms).size!==options.platforms.length) throw Error('Supported platforms: '+Object.keys(TARGETS).join(','));
-  if(options.offline && (!options.archives || !options.shasums)) throw Error('--offline requires --node-archives and --shasums from a previously verified official release');
+  if(options.offline && options.platforms.some(platform => !TARGETS[platform].portable) && (!options.archives || !options.shasums)) throw Error('--offline requires --node-archives and --shasums from a previously verified official release');
   if(options.archives && !options.shasums) throw Error('Local archives require their trusted official --shasums file');
   return options;
 }
@@ -411,40 +412,44 @@ export async function prepare(options) {
   if(!daemon.includes("export const VERSION = '"+VERSION+"'")) throw Error('Remote CLI VERSION differs from runtime manifest version');
   await fs.access(path.join(source,'src/cli.mjs'));
   await fs.mkdir(options.cache,{recursive:true});
-  const sumsPath=options.shasums || path.join(options.cache,'SHASUMS256-v'+NODE_VERSION+'.txt');
-  if(!options.shasums) await download('https://nodejs.org/dist/v'+NODE_VERSION+'/SHASUMS256.txt',sumsPath);
-  const sums=parseShasums(await fs.readFile(sumsPath,'utf8'));
+  let sums;
+  if (options.platforms.some(platform => !TARGETS[platform].portable)) {
+    const sumsPath=options.shasums || path.join(options.cache,'SHASUMS256-v'+NODE_VERSION+'.txt');
+    if(!options.shasums) await download('https://nodejs.org/dist/v'+NODE_VERSION+'/SHASUMS256.txt',sumsPath);
+    sums=parseShasums(await fs.readFile(sumsPath,'utf8'));
+  }
   const stage=await fs.mkdtemp(path.join(options.cache,'build-'));
   const targets=[];
   try {
     for(const platform of options.platforms) {
-      const filename=nodeArchive(platform), archive=path.join(options.archives || options.cache,filename);
-      if(!options.archives) {
-        try {await fs.access(archive);} catch {await download('https://nodejs.org/dist/v'+NODE_VERSION+'/'+filename,archive);}
-      }
-      verifyArchive(await fs.readFile(archive),filename,sums);
-      const top='node-v'+NODE_VERSION+'-'+platform;
-      validateTarEntries(await command('/usr/bin/tar',['-tzf',archive],stage,process.env,true),top);
-      const bundle=path.join(stage,platform), remote=path.join(bundle,'packages/remote');
+      const bundle=path.join(stage,platform), remote=path.join(bundle,'packages/remote'), target=TARGETS[platform];
       await fs.mkdir(remote,{recursive:true});
-      await command('/usr/bin/tar',['-xzf',archive,'-C',bundle,'--strip-components=1',top+'/bin/node',top+'/LICENSE'],stage);
-      const nodePath=path.join(bundle,'bin/node');
-      const nodeInfo=await fs.lstat(nodePath);
-      if(!nodeInfo.isFile() || binaryPlatform(await fs.readFile(nodePath))!==platform) throw Error('Node runtime architecture mismatch: '+platform);
-      await fs.rename(path.join(bundle,'LICENSE'),path.join(bundle,'bin/NODE_LICENSE'));
-      const subscriptionParser=await prepareSubscriptionParser(platform,{offline:options.offline});
-      if(binaryPlatform(await fs.readFile(subscriptionParser.executable))!==platform) throw Error('Subscription parser architecture mismatch: '+platform);
-      await fs.copyFile(subscriptionParser.executable,path.join(bundle,'bin/agentgo-subscription'));
-      await fs.chmod(path.join(bundle,'bin/agentgo-subscription'),0o700);
-      const mihomo=await prepareMihomoRuntime(platform,{offline:options.offline});
-      await fs.copyFile(mihomo.executable,path.join(bundle,'bin/mihomo'));
-      await fs.chmod(path.join(bundle,'bin/mihomo'),0o700);
-      await fs.copyFile(path.join(repo,'third_party/mihomo/LICENSE'),path.join(bundle,'bin/MIHOMO_LICENSE'));
+      if (!target.portable) {
+        const filename=nodeArchive(platform), archive=path.join(options.archives || options.cache,filename);
+        if(!options.archives) {
+          try {await fs.access(archive);} catch {await download('https://nodejs.org/dist/v'+NODE_VERSION+'/'+filename,archive);}
+        }
+        verifyArchive(await fs.readFile(archive),filename,sums);
+        const top='node-v'+NODE_VERSION+'-'+platform;
+        validateTarEntries(await command('/usr/bin/tar',['-tzf',archive],stage,process.env,true),top);
+        await command('/usr/bin/tar',['-xzf',archive,'-C',bundle,'--strip-components=1',top+'/bin/node',top+'/LICENSE'],stage);
+        const nodePath=path.join(bundle,'bin/node');
+        const nodeInfo=await fs.lstat(nodePath);
+        if(!nodeInfo.isFile() || binaryPlatform(await fs.readFile(nodePath))!==platform) throw Error('Node runtime architecture mismatch: '+platform);
+        await fs.rename(path.join(bundle,'LICENSE'),path.join(bundle,'bin/NODE_LICENSE'));
+        const subscriptionParser=await prepareSubscriptionParser(platform,{offline:options.offline});
+        if(binaryPlatform(await fs.readFile(subscriptionParser.executable))!==platform) throw Error('Subscription parser architecture mismatch: '+platform);
+        await fs.copyFile(subscriptionParser.executable,path.join(bundle,'bin/agentgo-subscription'));
+        await fs.chmod(path.join(bundle,'bin/agentgo-subscription'),0o700);
+        const mihomo=await prepareMihomoRuntime(platform,{offline:options.offline});
+        await fs.copyFile(mihomo.executable,path.join(bundle,'bin/mihomo'));
+        await fs.chmod(path.join(bundle,'bin/mihomo'),0o700);
+        await fs.copyFile(path.join(repo,'third_party/mihomo/LICENSE'),path.join(bundle,'bin/MIHOMO_LICENSE'));
+      }
       await fs.cp(path.join(source,'src'),path.join(remote,'src'),{recursive:true});
       await fs.cp(path.join(source,'skills'),path.join(remote,'skills'),{recursive:true});
       await fs.copyFile(path.join(source,'package.json'),path.join(remote,'package.json'));
       await fs.copyFile(path.join(source,'package-lock.json'),path.join(remote,'package-lock.json'));
-      const target=TARGETS[platform];
       const npmArgs=['ci','--omit=dev','--ignore-scripts','--no-audit','--no-fund','--os='+target.os,'--cpu='+target.arch,'--cache='+path.join(options.cache,'npm')];
       if(target.libc) npmArgs.push('--libc='+target.libc);
       if(options.offline) npmArgs.push('--offline');
@@ -497,7 +502,7 @@ export async function prepare(options) {
 if(process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   try {
     const options=parseArgs(process.argv.slice(2));
-    if(options.help) console.log('Usage: node scripts/prepare-agent-runtime.mjs [--platforms darwin-arm64,linux-x64,linux-arm64] [--node-archives DIR --shasums FILE] [--offline] [--force] [--cache DIR] [--output DIR] [--npm PATH]\nLocal archives and SHASUMS must come from the trusted official Node '+NODE_VERSION+' release. --offline also requires a populated npm cache.');
+    if(options.help) console.log('Usage: node scripts/prepare-agent-runtime.mjs [--platforms darwin-arm64,linux-x64,linux-arm64,openharmony-arm64] [--node-archives DIR --shasums FILE] [--offline] [--force] [--cache DIR] [--output DIR] [--npm PATH]\nLocal archives and SHASUMS must come from the trusted official Node '+NODE_VERSION+' release. --offline also requires a populated npm cache.');
     else {const manifest=await prepare(options);console.log('Prepared Nervlet Remote '+manifest.version+': '+manifest.targets.map(t=>t.platform).join(', '));}
   } catch(error) {console.error('Agent runtime preparation failed: '+error.message);process.exitCode=1;}
 }

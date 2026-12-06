@@ -45,7 +45,7 @@ export function validateInstructionsTarget(target: MachineInstructionsTarget): M
 
 export function resolveInstructionsTarget(hosts: HostProfile[], targetId: string): MachineInstructionsTarget {
   if (targetId === 'local') return validateInstructionsTarget({ targetId, targetName: localized($r('app.string.settings_core_this_device_agentgo_145')) });
-  const host = hosts.find((value: HostProfile) => value.id === targetId && !value.removed && value.localEnvironment !== 'hishell');
+  const host = hosts.find((value: HostProfile) => value.id === targetId && !value.removed);
   if (!host) throw new MachineInstructionsError('HOST_NOT_FOUND', localized($r('app.string.settings_core_ssh_machine_no_longer_exists_or_is_unavailable_select_again_147')));
   return validateInstructionsTarget({ targetId, targetName: host.name, host });
 }

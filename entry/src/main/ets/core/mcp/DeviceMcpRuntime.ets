@@ -25,7 +25,7 @@ export class DeviceMcpRuntime {
     if (!DeviceMcpRuntime.current) throw new Error(localized($r('app.string.settings_core_mcp_service_is_not_ready_44')));
     return DeviceMcpRuntime.current;
   }
-  static setHosts(hosts: HostProfile[]): void { DeviceMcpRuntime.service().hosts = hosts.filter(host => !host.removed && host.localEnvironment !== 'hishell'); }
+  static setHosts(hosts: HostProfile[]): void { DeviceMcpRuntime.service().hosts = hosts.filter(host => !host.removed); }
   private host(targetId: string): HostProfile {
     const host = this.hosts.find(item => item.id === targetId);
     if (!host) throw new Error(localized($r('app.string.settings_core_select_a_saved_ssh_device_45')));

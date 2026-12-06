@@ -72,8 +72,11 @@ test('loopback presets keep explicit identity and device-only credentials throug
   await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'linux' }), /已使用此端口/);
   await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'hishell' }, ordinary.id), /127\.0\.0\.1/);
   await assert.rejects(h.service.save({ ...loopback, hostname: 'example.test' }, hishell.host.id, hishell.revision), /127\.0\.0\.1/);
-  await assert.rejects(h.service.prepareSetup({ ...onboarding.emptySetup(), hostId: hishell.host.id }), /仅支持 SSH 终端/);
-  assert.throws(() => model.bindProjectLocation(model.newProject('test'), hishell.host, '/repo'), /仅支持 SSH 终端/);
+  const localSetup = await h.service.prepareSetup({ ...onboarding.emptySetup(), hostId: hishell.host.id });
+  assert.equal(localSetup.host.localEnvironment, 'hishell');
+  const project = model.bindProjectLocation(model.newProject('test'), localSetup.host, '/repo');
+  await h.records.saveProject(project);
+  assert.equal(model.newProjectTask(project, project.locations[0], localSetup.host, 'Local chat').hostId, hishell.host.id);
   await h.service.detachCredential('key');
   assert.equal(h.state().hosts.find(host => host.id === hishell.host.id).localEnvironment, 'hishell');
   const linux = await h.service.save({ ...loopback, port: '8023', username: 'dev', localEnvironment: 'linux',

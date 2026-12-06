@@ -1,10 +1,14 @@
 import os from 'node:os';
 import path from 'node:path';
 
-export function remoteEnvironment(name = 'stable', home = os.homedir()) {
+export const OPENHARMONY_FILES = '/data/storage/el2/base/files';
+export const OPENHARMONY_CACHE = '/data/storage/el2/base/cache';
+
+export function remoteEnvironment(name = 'stable', home = os.homedir(), platform = process.platform) {
   if (!['stable', 'dev'].includes(name)) throw new Error('Unknown AgentGo environment');
-  const root = path.join(home, name === 'dev' ? '.agentgo-dev' : '.agentgo');
-  return { name, root, dataDir: path.join(root, 'remote', 'data'), resourceHome: name === 'dev' ? root : home };
+  const native = platform === 'openharmony';
+  const root = path.join(native ? OPENHARMONY_FILES : home, name === 'dev' ? '.agentgo-dev' : '.agentgo');
+  return { name, root, dataDir: path.join(root, 'remote', 'data'), resourceHome: native || name === 'dev' ? root : home };
 }
 
 // Workers do not inherit model credentials, NODE_OPTIONS, provider overrides or CLI configuration.

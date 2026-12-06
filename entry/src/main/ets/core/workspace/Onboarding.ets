@@ -62,7 +62,6 @@ export function prepareSetupHost(state: PersistedWorkbench, draft: SetupDraft, c
   if (clean.hostId) {
     existing = state.hosts.find((host: HostProfile) => host.id === clean.hostId && host.removed !== true);
     if (!existing) throw new Error(localized($r('app.string.workspace_this_connection_is_unavailable_select_another_host')));
-    if (existing.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
   } else {
     const error = setupHostError(clean); if (error) throw new Error(error);
     existing = state.hosts.find((host: HostProfile) => !host.localEnvironment && host.removed !== true &&
@@ -92,7 +91,6 @@ export function finishSetup(state: PersistedWorkbench, draft: SetupDraft): Persi
   const host: HostProfile | undefined = state.hosts.find((item: HostProfile) =>
     item.id === draft.hostId && item.removed !== true);
   if (!host) throw new Error(localized($r('app.string.workspace_select_a_saved_host_first')));
-  if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.settings_hishell_terminal_only')));
   const error: string = setupDirectoryError(draft.directory);
   if (error) throw new Error(error);
   const directory: string = normalizeDirectory(draft.directory);

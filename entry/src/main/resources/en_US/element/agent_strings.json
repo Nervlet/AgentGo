@@ -1,6 +1,14 @@
 {
   "string": [
     {
+      "name": "agent_hishell_native_node_required",
+      "value": "HiShell needs Harmonybrew’s native OpenHarmony ARM64 Node.js 26 or later with SQLite support."
+    },
+    {
+      "name": "agent_hishell_private_storage_required",
+      "value": "HiShell’s private files or cache directory is unavailable."
+    },
+    {
       "name": "agent_shared_model_changed",
       "value": "The chat model changed on another device. Refresh and choose again."
     },
