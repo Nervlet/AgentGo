@@ -37,8 +37,10 @@ local.properties
 .agent-runtime-cache/
 /entry/src/main/resources/rawfile/remote/
 
-# Local design notes and verification reports during rapid iteration
-/docs/
+# Keep local design notes and verification reports out of Git. Track maintained guides by name.
+/docs/*
+!/docs/development.md
+!/docs/runtime-browser-matrix.md
 
 # Generated from pinned mobile Pi dependencies
 /entry/src/main/resources/rawfile/mobile-agent/
