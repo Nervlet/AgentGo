@@ -26,6 +26,8 @@ import { AttachmentFiles } from '../features/chat/service/AttachmentFiles';
 import { AttachmentUploads, AttachmentWorkbench } from '../features/chat/service/AttachmentUploads';
 import { TaskAttachment, MAX_ATTACHMENTS, attachmentDraftFromPrompt, attachmentsFromHistoryImages } from '../core/workspace/TaskAttachment';
 import { WorkspaceRuntime } from '../features/workspace/service/WorkspaceRuntime';
+import { LocalBrowserContinuation, LocalBrowserRuntime, workspaceArkWebAvailable } from '../core/browser/LocalBrowserRuntime';
+import { SessionBrowserTab, sessionBrowserTab, showSessionBrowser, hideSessionBrowser } from '../core/browser/SessionBrowserTabs';
 import { GitBranchChoices } from '../features/workspace/service/WorkspaceService';
 import { ProjectSessionPicker } from '../features/projects/components/ProjectSessionPicker';
 import { NavigationGuardBar } from '../shared/components/NavigationGuardBar';
@@ -146,8 +148,11 @@ struct Index {
   private configurationNavigationRequest: string = '';
   private configurationRequestTimer: number = -1;
   private creationNavigationRequest: number = 0;
-  @State private hosts: HostProfile[] = [];
-  @State private tasks: TaskSession[] = [];
+  @State @Watch('pruneBrowserTabs') private hosts: HostProfile[] = [];
+  @State @Watch('pruneBrowserTabs') private tasks: TaskSession[] = [];
+  @State private browserTabs: SessionBrowserTab[] = [];
+  private browserSelectionEpoch: number = 0;
+  private browserScopeTaskId: string = '';
   @State private projects: ProjectProfile[] = [];
   @State private collapsedProjectIds: string[] = [];
   @State private collapsedHostIds: string[] = [];
@@ -375,7 +380,7 @@ struct Index {
       if (action === 'sidebar') {
         if (this.pinnedProjectsVisible() || this.taskDrawerVisible()) this.closeProjectNavigation();
         else { this.wideToolsMaximized = false; this.ensureProjectNavigation(); }
-      } else if (action === 'terminal' && this.toolsOpen && activeWorkspaceTool(this.workspace())?.kind === 'terminal' &&
+      } else if (action === 'terminal' && this.toolsOpen && this.activeToolKind() === 'terminal' &&
         AppKeyboardFocus.scope() === 'terminal') {
         this.returnToChat(); this.restoreShortcutFocus();
       } else this.openTool(action === 'files' ? 'tree' : 'terminal');
@@ -425,11 +430,22 @@ struct Index {
     return true;
   }
 
+  private detachBrowserPresenter?: () => void;
+
   aboutToAppear(): void {
+    this.detachBrowserPresenter = LocalBrowserRuntime.attachPresenter({
+      available: (hostId: string, taskId: string): boolean => !this.localBrowserBlock(hostId, taskId),
+      unavailableReason: (hostId: string, taskId: string): string => this.localBrowserBlock(hostId, taskId),
+      epoch: (): number => this.browserSelectionEpoch,
+      continuationAllowed: (hostId: string, taskId: string): boolean => this.canContinueBrowser(hostId, taskId),
+      prepareHidden: (hostId: string, taskId: string): void => { this.prepareHiddenBrowser(hostId, taskId); },
+      show: (hostId: string, taskId: string, current: () => boolean): Promise<void> => this.showLocalBrowser(hostId, taskId, current)
+    });
     this.restore();
   }
 
   aboutToDisappear(): void {
+    this.detachBrowserPresenter?.(); this.detachBrowserPresenter = undefined;
     this.closeSideChat(); this.sideChats.retain([]);
     this.cancelSendIdentity(); this.identitySendFailure = '';
     this.shortcutKeys.clear(); this.shortcutFrame.cancel();
@@ -459,6 +475,7 @@ struct Index {
     this.shortcutKeys.clear();
     // Execution lifecycle is owned by ApplicationRuntime, independent of this page.
     if (!this.workbenchForeground) {
+      this.browserSelectionEpoch++;
       this.cancelSendIdentity();
       if (this.uploads.busy) this.cancelAttachmentUploads();
       this.resetSplitResize();
@@ -498,9 +515,9 @@ struct Index {
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
-    if (this.toolsOpen && !isGlobalTask(this.task()) && activeWorkspaceTool(this.workspace())?.kind === 'ports') { this.portForwardDrafts.backRequest++; return true; }
-    if (this.toolsOpen && WorkspaceRuntime.back(this.workspaceHost(), this.workspace().id, this.workspace().directory,
-      activeWorkspaceTool(this.workspace())?.kind ?? 'terminal')) { this.dismissKeyboard(); return true; }
+    if (this.toolsOpen && !isGlobalTask(this.task()) && this.activeToolKind() === 'ports') { this.portForwardDrafts.backRequest++; return true; }
+    if (this.toolsOpen && this.activeToolKind() !== 'browser' &&
+      WorkspaceRuntime.back(this.workspaceHost(), this.workspace().id, this.workspace().directory, this.activeToolKind())) { this.dismissKeyboard(); return true; }
     // System edge-back dismisses the workspace after its current detail and transient surfaces.
     if (this.toolsOpen) {
       this.returnToChat(); return true;
@@ -510,7 +527,7 @@ struct Index {
 
   private async restore(): Promise<void> {
     const generation = ++this.restoreGeneration;
-    this.ready = false; this.loadError = ''; this.sessionActivities = [];
+    this.ready = false; this.loadError = ''; this.sessionActivities = []; this.browserTabs = [];
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.saveTimer = -1;
     let workspaceAdded = false;
@@ -629,7 +646,7 @@ struct Index {
     this.selectedTaskId = next.selectedTaskId;
     if (this.ensureTaskWorkspace()) this.saveSoon();
     this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
-    if (changedSelection) this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
+    if (changedSelection) this.restoreTaskTools();
   }
 
   private snapshot(): PersistedWorkbench {
@@ -715,7 +732,7 @@ struct Index {
     const workspace = task ? this.workspaces.find((item: ProjectWorkspace) =>
       item.id === workspaceKey(task.hostId, task.directory)) : undefined;
     const terminalVisible = this.toolsOpen && workspace !== undefined && this.workspaceVisible() &&
-      (activeWorkspaceTool(workspace)?.kind ?? 'terminal') === 'terminal';
+      !this.selectedBrowserTab() && (activeWorkspaceTool(workspace)?.kind ?? 'terminal') === 'terminal';
     if (!this.creationDialogOpen() && !this.connectionOpen && !terminalVisible) {
       this.restoreKeyboardAvoidMode();
       return;
@@ -1599,20 +1616,22 @@ struct Index {
   }
   private prepareForkTarget(target: TaskSession, _host: HostProfile): Promise<void> { return ApplicationRuntime.forks().prepareTarget(target.id); }
   /** Capture click order before awaiting SSH/model work; late acknowledgements cannot overtake newer sends. */
-  private async sendAndRemember(task: TaskSession): Promise<void> {
+  private async sendAndRemember(task: TaskSession, browserContinuation?: LocalBrowserContinuation): Promise<void> {
     const generation = this.restoreGeneration;
     if (task.draft.trim() || task.attachments?.some((file: TaskAttachment) => file.status === 'ready')) this.rememberRecentTask(task);
-    await ApplicationRuntime.sessions().submit(task, '', false, () => this.restoreGeneration === generation);
+    await ApplicationRuntime.sessions().submit(task, '', false, () => this.restoreGeneration === generation, browserContinuation);
   }
 
-  private async send(): Promise<void> {
+  private async send(continueBrowser: boolean = false): Promise<void> {
     const task = this.task(); if (!task || this.forkBusy || this.voiceInput.busy) return;
     if (sideChatCommand(task.draft) !== undefined) { this.openSideChat(true); return; }
     if (this.sessionContextChanging(task) || this.identitySendTask || ApplicationRuntime.forks().busy(task.id)) return;
+    const browserContinuation = continueBrowser && !task.forkDraft ? LocalBrowserRuntime.continueAfterSwitch(task.hostId, task.id) : undefined;
+    if (continueBrowser && !browserContinuation) return;
     if (!AppIdentityRuntime.signedIn() && !(await this.waitForSendIdentity(task))) return;
     if (task.forkDraft?.editing) { await this.sendEditedMessage(task); return; }
     if (isGlobalTask(task)) {
-      try { await this.sendAndRemember(task); } catch (error) { this.toast((error as Error).message); }
+      try { await this.sendAndRemember(task, browserContinuation); } catch (error) { this.toast((error as Error).message); }
       return;
     }
     const host = this.host(); if (!host) return;
@@ -1620,11 +1639,15 @@ struct Index {
     try {
       if (task.forkOrigin && !task.forkOrigin.contextReady) await this.prepareForkTarget(task, host);
       const current = this.tasks.find((item: TaskSession) => item.id === task.id);
-      if (current) await this.sendAndRemember(current);
+      if (current) await this.sendAndRemember(current, browserContinuation);
     } catch (error) { this.toast((error as Error).message); }
   }
 
   private onSelectedTaskChanged(resume: boolean = false): void {
+    if (this.browserScopeTaskId !== this.selectedTaskId) {
+      this.browserScopeTaskId = this.selectedTaskId;
+      this.browserSelectionEpoch++;
+    }
     if (this.sideChatOpenId && this.sideChatOpenId !== this.selectedTaskId) this.closeSideChat();
     if (this.voiceInput.taskId && this.voiceInput.taskId !== this.selectedTaskId) this.voiceController?.cancel();
     if (this.splitDragTaskId && this.splitDragTaskId !== this.selectedTaskId) this.resetSplitResize();
@@ -1636,7 +1659,7 @@ struct Index {
     if (entered) { this.identitySendFailure = ''; this.terminalFocusTarget = ''; this.rememberRecentTask(this.task()); }
     this.lastAgentEntryTaskId = this.selectedTaskId;
     if (isGlobalTask(this.task())) {
-      this.toolsOpen = this.workspace().toolsVisible !== false;
+      this.restoreTaskTools();
       try { this.agentView = LocalAgentRuntime.manager().open(this.task()); }
       catch (error) { this.agentView = LocalAgentRuntime.manager().view(this.selectedTaskId); this.agentView.error = (error as Error).message; }
       this.observeSessionActivity(this.task(), this.agentView);
@@ -1799,19 +1822,123 @@ struct Index {
     }.width('100%').padding({ left: 8, right: 8 })
   }
 
+  private selectedBrowserTab(): SessionBrowserTab | undefined {
+    const tab = sessionBrowserTab(this.browserTabs, this.selectedTaskId, this.task()?.hostId ?? '');
+    return tab?.selected ? tab : undefined;
+  }
+
+  private activeToolKind(): ToolKind {
+    if (this.selectedBrowserTab()) return 'browser';
+    const kind = activeWorkspaceTool(this.workspace())?.kind;
+    return kind === 'browser' ? 'tree' : kind ?? 'terminal';
+  }
+
+  private pruneBrowserTabs(): void {
+    if (!this.browserTabs.length) return;
+    const retained = this.browserTabs.filter((tab: SessionBrowserTab): boolean => {
+      const task = this.tasks.find((item: TaskSession): boolean => item.id === tab.taskId && item.hostId === tab.hostId);
+      return !!task && !task.archived && !task.deletion &&
+        workspaceArkWebAvailable(isGlobalTask(task), this.hosts.find((host: HostProfile): boolean => host.id === tab.hostId));
+    });
+    if (retained.length !== this.browserTabs.length) this.browserTabs = retained;
+  }
+
+  private restoreTaskTools(): void {
+    const tab = this.selectedBrowserTab();
+    if (tab) {
+      if (tab.expanded) this.browserTabs = showSessionBrowser(this.browserTabs, tab.taskId, tab.hostId);
+      this.toolsOpen = tab.expanded;
+    } else this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
+  }
+
   private setToolsVisible(visible: boolean): void {
     this.resetSplitResize();
+    const tab = this.selectedBrowserTab();
+    if (tab) {
+      if (!visible) this.browserSelectionEpoch++;
+      this.browserTabs = visible ? showSessionBrowser(this.browserTabs, tab.taskId, tab.hostId) : hideSessionBrowser(this.browserTabs, tab, true);
+      this.toolsOpen = visible;
+      return;
+    }
     this.toolsOpen = visible;
     if (!this.task()) return;
     const workspace = this.workspace(); workspace.toolsVisible = visible; this.updateWorkspace(workspace);
   }
 
+  private leaveBrowserTool(): void {
+    const tab = this.selectedBrowserTab();
+    if (!tab) return;
+    this.browserSelectionEpoch++;
+    this.browserTabs = hideSessionBrowser(this.browserTabs, tab, false);
+  }
+
+  private browserPaneVisible(): boolean {
+    const tab = this.selectedBrowserTab();
+    return !!tab && this.toolsOpen && !this.localBrowserBlock(tab.hostId, tab.taskId);
+  }
+
+  private browserWorkbenchVisible(): boolean {
+    return this.ready && this.workbenchForeground && this.workspaceVisible() && !this.creationDialogOpen() &&
+      !this.quickSwitchOpen && !this.identityPageVisible() && !this.imagePreviewActive;
+  }
+
+  private canContinueBrowser(hostId: string, taskId: string): boolean {
+    const background = !this.workbenchForeground && this.ready && LocalBrowserRuntime.backgroundAllowed();
+    if (!background && !this.browserWorkbenchVisible()) return false;
+    if (background && !sessionBrowserTab(this.browserTabs, taskId, hostId)?.resident) return false;
+    const task = this.tasks.find((item: TaskSession): boolean => item.id === taskId && item.hostId === hostId);
+    return !!task && !task.archived && !task.deletion &&
+      workspaceArkWebAvailable(isGlobalTask(task), this.hosts.find((host: HostProfile): boolean => host.id === hostId));
+  }
+
+  private prepareHiddenBrowser(hostId: string, taskId: string): void {
+    if (!this.workbenchForeground || !this.canContinueBrowser(hostId, taskId)) return;
+    this.browserTabs = showSessionBrowser(this.browserTabs, taskId, hostId, this.selectedTaskId);
+  }
+
+  private localBrowserBlock(hostId: string, taskId: string): string {
+    if (!this.ready) return 'The workbench is not ready.';
+    if (!this.workbenchForeground) return 'AgentGo is in the background. Bring its window to the foreground.';
+    if (this.selectedTaskId !== taskId) return 'The active chat changed. Return to the chat that requested the browser.';
+    if (!this.workspaceVisible() || this.creationDialogOpen() || this.quickSwitchOpen || this.identityPageVisible() || this.imagePreviewActive) {
+      return 'Another page is covering the chat. Return to the conversation before using the browser.';
+    }
+    const task = this.task();
+    if (task?.id !== taskId || task.hostId !== hostId || task.archived || task.deletion) return 'The browser chat is no longer available.';
+    if (!workspaceArkWebAvailable(isGlobalTask(task), this.hosts.find((host: HostProfile): boolean => host.id === hostId))) {
+      return 'The built-in browser is not supported on this device or connection.';
+    }
+    return '';
+  }
+
+  private async showLocalBrowser(hostId: string, taskId: string, current: () => boolean): Promise<void> {
+    const blocked = this.localBrowserBlock(hostId, taskId);
+    if (blocked || !current()) throw new Error(blocked || 'The browser run is no longer active.');
+    // The browser belongs to this chat, not the host/directory workspace shared by multiple chats.
+    this.revealBrowserTab(hostId, taskId);
+  }
+
+  private revealBrowserTab(hostId: string, taskId: string): void {
+    this.dismissKeyboard();
+    this.resetSplitResize();
+    this.terminalFocusTarget = '';
+    this.browserTabs = showSessionBrowser(this.browserTabs, taskId, hostId);
+    this.toolsOpen = true;
+  }
+
   private async openTool(kind: ToolKind, createNew: boolean = false): Promise<void> {
     if (kind !== 'terminal') this.dismissKeyboard(); else ChatTextSelection.dismiss();
-    if (!this.task()) return;
+    const task = this.task();
+    if (!task) return;
+    if (kind === 'browser') {
+      if (!this.localBrowserBlock(task.hostId, task.id)) this.revealBrowserTab(task.hostId, task.id);
+      return;
+    }
     try {
-      if (kind === 'terminal') await ApplicationRuntime.workspace().openTerminal(this.task().id, createNew);
-      else await ApplicationRuntime.workspace().openTool(this.task().id, kind, createNew);
+      if (kind === 'terminal') await ApplicationRuntime.workspace().openTerminal(task.id, createNew);
+      else await ApplicationRuntime.workspace().openTool(task.id, kind, createNew);
+      if (this.selectedTaskId !== task.id) return;
+      this.leaveBrowserTool();
       this.setToolsVisible(true);
       if (kind === 'terminal') this.requestTerminalFocus();
     } catch (error) { this.toast((error as Error).message); }
@@ -1835,6 +1962,7 @@ struct Index {
   }
 
   private selectTool(id: string): void {
+    this.leaveBrowserTool();
     const next = activateTool(this.workspace(), id);
     if (activeWorkspaceTool(next)?.kind !== 'terminal') this.dismissKeyboard();
     else ChatTextSelection.dismiss();
@@ -1875,7 +2003,7 @@ struct Index {
       else this.revealProject(current.projectId, current.id);
       this.projectPageOpen = false; this.newTaskPageOpen = false; this.managedKind = '';
       if (closePages) { this.settingsPages = []; this.archivesOpen = false; this.setupOpen = false; }
-      this.dismissOverlays(); this.toolsOpen = this.workspace().toolsVisible !== false; this.saveSoon();
+      this.dismissOverlays(); this.restoreTaskTools(); this.saveSoon();
     });
   }
 
@@ -2147,7 +2275,7 @@ struct Index {
     }
     this.selectedTaskId = next.selectedTaskId; this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
     if (this.ensureTaskWorkspace()) this.saveSoon();
-    this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
+    this.restoreTaskTools();
   }
 
   @State private managedBaselineName: string = '';
@@ -2284,9 +2412,9 @@ struct Index {
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
             sidebarOpen: this.pinnedProjectsVisible() || this.taskDrawerVisible(), sidebarDockable: this.canPinProjects(),
             onOpenSidebar: () => this.changeLayout('projects'),
-            toolKind: activeWorkspaceTool(this.workspace())?.kind ?? 'terminal',
+            toolKind: this.activeToolKind(),
             onToggleTools: () => this.toggleWorkspace(),
-            onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: () => this.send(),
+            onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: (continueBrowser?: boolean) => this.send(continueBrowser),
             onSideChat: (fromComposer: boolean) => this.openSideChat(fromComposer),
             onOpenTool: (kind: ToolKind) => this.openTool(kind),
             attachmentsBusy: this.attachmentsBusy(),
@@ -2327,7 +2455,8 @@ struct Index {
             ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.workspaceHost(), workspaceActions: ApplicationRuntime.workspace(),
               onReadChanges: (taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, turnId, path),
               credentials: this.credentials, portForwardDrafts: this.portForwardDrafts,
-              paneVisible: this.toolsOpen && this.workspaceVisible(),
+              paneVisible: this.toolsOpen && this.workspaceVisible(), browserSelected: this.selectedBrowserTab() !== undefined,
+               browserPaneVisible: this.browserPaneVisible(), browserTabs: this.browserTabs,
               terminalFocusTarget: this.terminalFocusTarget, terminalFocusRequest: this.terminalFocusRequest,
               onTerminalFocusHandled: (id: string, request: number) => {
                 if (this.terminalFocusTarget === id && this.terminalFocusRequest === request) this.terminalFocusTarget = '';
@@ -2344,7 +2473,7 @@ struct Index {
               .width(this.toolContentWidth()).height('100%')
           }.id('workbench-tools-pane').width(this.toolVisibleWidth()).height('100%')
             .alignItems(HorizontalAlign.Start).clip(this.splitOverdrag > 0)
-            .visibility(this.toolsOpen ? Visibility.Visible : Visibility.None)
+            .visibility(this.toolsOpen ? Visibility.Visible : Visibility.Hidden)
       }.width('100%').layoutWeight(1)
     }.width('100%').height('100%')
   }

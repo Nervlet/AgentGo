@@ -1,5 +1,6 @@
 import { AppIdentityRuntime } from '../identity/AppIdentityRuntime';
 import { localized } from '../../shared/i18n/Localization';
+import { LocalBrowserContinuation } from '../browser/LocalBrowserRuntime';
 import { AgentRuntime, AgentView } from '../agent/AgentRuntime';
 import { AgentTurnChanges } from '../agent/AgentProtocol';
 import { AgentContentBlock, AgentMessage, AgentHistory, AgentImageInput, AgentQueuedMessage, AgentQueueMode, AgentNavigation, AgentDetail } from '../agent/AgentProtocol';
@@ -116,7 +117,8 @@ export class ApplicationSessions {
     await this.connect(task);
     return AgentRuntime.manager().readChanges(sessionId, turnId, path);
   }
-  async submit(task: TaskSession, sourceId: string = '', preserveDraft: boolean = false, completionGuard?: () => boolean): Promise<void> {
+  async submit(task: TaskSession, sourceId: string = '', preserveDraft: boolean = false, completionGuard?: () => boolean,
+    browserContinuation?: LocalBrowserContinuation): Promise<void> {
     const current = this.task(task.id); this.input(current, sourceId);
     if (!task.draft.trim() && !task.attachments?.some((file: TaskAttachment) => file.status === 'ready')) return;
     if (current.hostId !== task.hostId || current.directory !== task.directory) throw new Error(localized($r('app.string.application_chat_environment_changed_refresh_and_retry')));
@@ -124,7 +126,10 @@ export class ApplicationSessions {
     if (view.busy || view.pendingOperation || view.snapshot?.activeRunId || current.status === 'running') throw new Error(localized($r('app.string.application_this_chat_is_running_wait_for_it_to_finish_or_use_the_message_que')));
     await this.send(task, async (): Promise<void> => {
       await this.connect(current);
-      if (isGlobalTask(current)) await LocalAgentRuntime.manager().send(task, preserveDraft);
+      if (!sourceId && !preserveDraft && browserContinuation) {
+        if (isGlobalTask(current)) await LocalAgentRuntime.manager().send(task, false, undefined, undefined, browserContinuation);
+        else await AgentRuntime.manager().send(task, this.host(current), false, undefined, undefined, undefined, browserContinuation);
+      } else if (isGlobalTask(current)) await LocalAgentRuntime.manager().send(task, preserveDraft);
       else await AgentRuntime.manager().send(task, this.host(current), preserveDraft);
     }, completionGuard);
   }

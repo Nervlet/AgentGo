@@ -19,7 +19,8 @@ import {inside,inspectWorkspace,initializationPreview,initializeWorkspace} from 
 import { API_VERSION } from './protocol.mjs';
 import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
 import { RuntimeUpdateGate } from './runtime-update.mjs';
-export const VERSION = '0.1.51';
+import { DeviceBrowserConnection } from './device-browser.mjs';
+export const VERSION = '0.1.53';
 export async function startDaemon({dataDir,environment='stable',runOptions={},pluginOptions={},check=checkCredentials}={}) {
   process.umask(0o077);
   const runtimeSha256 = runtimeArchiveSha256();
@@ -59,17 +60,18 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
     sideChats=new SideChatService(store,{environment:sessionId=>plugins.environment(sessionId),...runOptions.sideChatOptions});
     server=net.createServer(socket=>{
       sockets.add(socket);socket.on('error',()=>{});
+      const browser=portableRuntime?new DeviceBrowserConnection(socket):undefined;
       const subscribed=new Set();let initialized=false,inspected=false,queue=Promise.resolve();
       const onEvent=event=>{if(subscribed.has(event.sessionId))sendFrame(socket,{v:3,event});};
       store.on('event',onEvent);
-      socket.on('close',()=>{sideChats.closeOwner(socket);updateGate.release(socket);sockets.delete(socket);store.off('event',onEvent);});
+      socket.on('close',()=>{browser?.reset();sideChats.closeOwner(socket);updateGate.release(socket);sockets.delete(socket);store.off('event',onEvent);});
       async function handle(request){
         if(socket.destroyed)return;
         const id=typeof request?.id==='string'?request.id:null;
         let admitted=false;
         try {
           if(closing)fail('SERVER_STOPPING','远端服务正在更新，请重新连接');
-          if(request?.method==='hello'){initialized=false;inspected=false;sideChats.closeOwner(socket);updateGate.release(socket);}
+          if(request?.method==='hello'){initialized=false;inspected=false;browser?.reset();sideChats.closeOwner(socket);updateGate.release(socket);}
           if(request?.v!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
           text(id,'请求标识',160);text(request.method,'方法',80);
           const p=request.params??{};if(typeof p!=='object'||Array.isArray(p)||p===null)fail('INVALID_ARGUMENT','参数无效');
@@ -86,7 +88,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               if(p.protocolVersion!==3)fail('PROTOCOL_MISMATCH','App 与远端协议版本不一致');
               if(p.inspect!==true&&p.apiVersion!==API_VERSION)fail('CLIENT_API_MISMATCH','The app and remote Agent APIs are incompatible. Existing connections and tasks were left running. Update the app or use a compatible remote runtime.');
               inspected=p.inspect===true;initialized=!inspected;if(inspected)subscribed.clear();
-              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model',...(portableRuntime ? [] : ['plugins.network-proxy.revisions','plugins.network-proxy']),'runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.steer','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','session.side','session.artifacts','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
+              result={...(updateGate.target()?{runtimeUpdate:updateStatus()}:{}),protocolVersion:3,apiVersion:API_VERSION,inspectionOnly:inspected,version:VERSION,runtimeSha256,pid:process.pid,environment:scope.name,sdkReady:sdkAvailable(),capabilities:['sessions','sessions.resume','session.history','session.navigation','session.detail','session.changes','session.model',...(portableRuntime ? ['browser.device'] : ['plugins.network-proxy.revisions','plugins.network-proxy']),'runs.stop','runs.recover','credentials.memory','credentials.oauth.openai-codex','plugins.builtin','plugins.configure','plugins.curated','maintenance.idle','maintenance.drain','upgrade.monotonic','runs.queue','runs.queue.steer','runs.queue.dismiss','session.usage','session.compact','session.fork','session.edit','tools.diff','input.images','session.resources','tools.codemode','tools.mcp','mcp.configure','session.delete','session.title','session.suggestion','session.side','session.artifacts','jobs.command','runs.read','directory.verify','workspace.worktree']};break;
             case 'plugins.curated.status':case 'plugins.curated.configure':case 'plugins.curated.install':case 'plugins.curated.tools':case 'plugins.curated.call':case 'plugins.curated.read':case 'plugins.curated.lease':
             case 'plugins.list':case 'plugins.status':case 'plugins.configure':case 'plugins.update':case 'plugins.select':case 'plugins.test':result=await plugins.handle(request.method,p);break;
             case 'mcp.list':result=mcp.list();break;
@@ -138,7 +140,7 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
               // Resume supplies an authoritative bounded page, then live events.
               subscribed.add(p.sessionId);result={snapshot:store.snapshot(p.sessionId)};break;
             }
-            case 'session.unsubscribe':subscribed.delete(p.sessionId);result={unsubscribed:true};break;
+            case 'session.unsubscribe':subscribed.delete(p.sessionId);browser?.reset();result={unsubscribed:true};break;
             case 'session.model.set':{
               runs.isBusy();
               if(runs.active.has(p.sessionId)||runs.recovering.has(p.sessionId)||runs.mutating.has(p.sessionId))fail('RUN_ACTIVE','The chat is still running.');
@@ -146,7 +148,15 @@ export async function startDaemon({dataDir,environment='stable',runOptions={},pl
             }
             case 'session.resources':{const snapshot=store.snapshot(p.sessionId);result=await sessionResources({cwd:snapshot.cwd,resourceHome:scope.resourceHome,sessionDir:store.directory(snapshot.sessionId)});break;}
             case 'run.continue': case 'run.retry':titles.cancelAll(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p,request.method==='run.retry'?'retry':'continue');break;
-            case 'run.start':titles.cancelAll(p.sessionId);if(!runs.lookup(p).accepted)await plugins.prepare();result=runs.start(p);break;
+            case 'run.start': {
+              titles.cancelAll(p.sessionId);
+              if(!runs.lookup(p).accepted)await plugins.prepare();
+              const subscribedToRun=()=>subscribed.has(p.sessionId);
+              const device=p.localBrowser===true&&subscribedToRun()?browser?.bind(p.sessionId,p.requestId,subscribedToRun):undefined;
+              if(p.localBrowser===true&&!device)fail('UNSUPPORTED','The on-device browser is unavailable on this connection.');
+              result=runs.start(p,'prompt',device);break;
+            }
+            case 'browser.reply':result={accepted:browser?.reply(p.browserReply)===true};break;
             case 'run.enqueue':result=runs.enqueue(p);break;
             case 'run.queueCancel':result=runs.cancelQueued(p);break;
             case 'run.queueSteer':result=await runs.steerQueued(p);break;

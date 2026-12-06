@@ -7,6 +7,7 @@ export class BackgroundExecution {
   private foregroundActive: boolean = true;
   private attempted: boolean = false;
   private allowance?: BackgroundAllowance;
+  private expiresAt: number = 0;
   private timer: number = -1;
   private cleanup: number = -1;
   private cleanupId: number = -1;
@@ -15,7 +16,7 @@ export class BackgroundExecution {
   private driver: BackgroundDriver;
   private changed: (allowed: boolean) => void;
   constructor(driver: BackgroundDriver, changed: (allowed: boolean) => void) {this.driver=driver;this.changed=changed;}
-  allowed(): boolean { return !this.disposed && (this.foregroundActive || this.allowance !== undefined); }
+  allowed(): boolean { return !this.disposed && (this.foregroundActive || (this.allowance !== undefined && Date.now() < this.expiresAt)); }
   activity(id: string, active: boolean): void {
     if(this.disposed)return;
     if(active)this.work.add(id);else this.work.delete(id);
@@ -36,7 +37,7 @@ export class BackgroundExecution {
     try {
       const allowance=this.driver.request(()=>this.expire(generation));
       if(allowance.id<0||allowance.duration<=0){if(allowance.id>=0)this.driver.cancel(allowance.id);return;}
-      this.allowance=allowance;
+      this.allowance=allowance; this.expiresAt=Date.now()+allowance.duration;
       this.timer=setTimeout(()=>this.expire(generation),Math.max(0,allowance.duration-6000));
     } catch (_) { this.allowance=undefined; }
   }

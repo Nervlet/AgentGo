@@ -18,6 +18,8 @@ export struct ComposerActions {
   @Prop @Watch('onTaskChanged') taskId: string = '';
   @Prop actionsEnabled: boolean = true;
   @Prop showResources: boolean = true;
+  @Prop sendWithBrowserContinuation: boolean = false;
+  @Prop desktopBrowserContinuation: boolean = false;
   @Prop availableWidth: number = 340;
   @Prop availableHeight: number = 700;
   @State private menuOpen: boolean = false;
@@ -35,6 +37,7 @@ export struct ComposerActions {
   onAddFiles: () => void = () => {};
   onAddImages: () => void = () => {};
   onSideChat: () => void = () => {};
+  onSendWithBrowserContinuation: () => void = () => {};
   onResources: () => Promise<AgentResource[]> = async () => [];
   onCommand: (command: string) => void = () => {};
 
@@ -81,6 +84,10 @@ export struct ComposerActions {
       this.menuItem('image', this.localized($r('app.string.chat_photos_and_images')), () => this.onAddImages())
       this.menuItem('file', this.localized($r('app.string.chat_upload_file')), () => this.onAddFiles())
       this.menuItem('chat', this.localized($r('app.string.side_chat_title')), () => this.onSideChat())
+      if (this.sendWithBrowserContinuation) {
+        this.menuItem('browser', this.localized(this.desktopBrowserContinuation ? $r('app.string.browser_send_continue_when_minimized') :
+          $r('app.string.browser_send_continue_after_switch')), () => this.onSendWithBrowserContinuation())
+      }
       if (this.showResources) {
         Divider().strokeWidth(0.5).color($r('app.color.component_border')).margin({ left: 8, right: 8, top: 3, bottom: 3 })
         this.menuItem('command', this.localized($r('app.string.chat_skills_and_commands')), () => this.openResources())

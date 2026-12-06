@@ -34,6 +34,7 @@ import { AGENT_API_VERSION, AgentHandshakeError, requireCompatibleAgent } from '
 import { connectRemoteAgent } from './RemoteAgentConnection';
 import { AgentSessionCache, PendingAgentRun, PendingAgentControl } from './AgentSessionCache';
 import { SideChatTurn } from './AgentProtocol';
+import { LocalBrowserContinuation, LocalBrowserRequest, LocalBrowserResult, LocalBrowserRuntime, localArkWebHost } from '../browser/LocalBrowserRuntime';
 export interface AgentView {
   taskId: string; connected: boolean; busy: boolean; status: string; error: string; accountId: string; modelId: string; thinkingLevel: string; fastMode?: boolean;
   /** Host/transport/setup failure only; run failures belong to their transcript turn. */
@@ -98,6 +99,8 @@ class ManagedAgent {
   restorationEvents: AgentEvent[] = [];
   restorationBytes: number = 0;
   restorationError: string = '';
+  browserRequestId?: string;
+  browserContinuation?: LocalBrowserContinuation;
 }
 export class AgentRuntime {
   private static current?: AgentRuntime;
@@ -131,11 +134,26 @@ export class AgentRuntime {
   static foreground(active: boolean): void {
     AgentRuntime.active = active; AgentRuntime.current?.setForeground(active);
   }
+  static revokeBrowserAccess(keepDesktopContinuations: boolean = false): void {
+    const runtime = AgentRuntime.current;
+    runtime?.sessions.forEach((session: ManagedAgent) => {
+      if (!keepDesktopContinuations || session.browserContinuation?.current(session.hostId, session.taskId) !== true) {
+        runtime.clearBrowser(session);
+      }
+    });
+  }
+  private clearBrowser(session: ManagedAgent): void {
+    const tracked = !!session.browserContinuation;
+    session.browserRequestId = undefined;
+    session.browserContinuation = undefined;
+    if (tracked) LocalBrowserRuntime.trackRemoteTurn(session.taskId, false);
+  }
   private setForeground(active: boolean): void {
     this.foregroundActive = active;
     if (active) return;
     this.foregroundEpoch += 1;
     this.sessions.forEach((session: ManagedAgent) => {
+      this.clearBrowser(session);
       if (!session.connecting || session.connected) return;
       const state = session.sshState;
       // Human trust/credential decisions remain pending; lifecycle interruption is not one.
@@ -597,15 +615,22 @@ export class AgentRuntime {
   private async attach(session: ManagedAgent, host: HostProfile, installation: RemoteInstallation, generation: number): Promise<AgentResult> {
     if (session.generation !== generation) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
     const channel = this.channel(session, (data: string) => session.rpc?.receive(data));
+    this.clearBrowser(session);
     const rpc = new AgentRpcClient(channel, (event: AgentEvent) => {
       if (session.generation === generation && session.channel === channel) this.onEvent(session, event);
     }, (reason: string) => {
       if (session.generation !== generation || session.rpc !== rpc) return;
       const wasConnected = session.connected;
+      this.clearBrowser(session);
       session.connected = false; this.setStatus(session, $r('app.string.agent_disconnected_148')); this.setError(session, reason);
       channel.close(); this.publish(session);
       if (wasConnected) this.reconnectTransport(session, generation);
-    });
+    }, localArkWebHost(host) ? (request: LocalBrowserRequest, pendingReply: () => boolean): Promise<LocalBrowserResult> => {
+      const current = (): boolean => pendingReply() && this.foregroundActive && session.rpc === rpc && session.generation === generation &&
+        !!session.snapshot?.activeRunId && !session.restoring && request.requestId === session.browserRequestId;
+      if (request.sessionId !== session.taskId || !current()) return Promise.reject(new Error('The on-device browser run ended.'));
+      return LocalBrowserRuntime.call(host.id, request, current, session.browserContinuation);
+    } : undefined);
     session.rpc = rpc;
     const sshStarted = Date.now();
     await channel.open(host, installation.command);
@@ -791,6 +816,7 @@ export class AgentRuntime {
     if (!session.snapshot || event.seq <= session.snapshot.latestSeq) return;
     try {
       session.snapshot = applyAgentEvent(session.snapshot, event);
+      if (!session.snapshot.activeRunId) this.clearBrowser(session);
       if (event.type === 'run.started' && event.data.requestId) {
         const local = this.cache.get(session.taskId);
         if (local.pending?.requestId === event.data.requestId) {
@@ -858,7 +884,8 @@ export class AgentRuntime {
     if (!session.snapshot || !['failed', 'interrupted'].includes(session.snapshot.status)) throw new Error(localized($r('app.string.agent_no_interrupted_task_is_available_to_continue_189')));
     await this.controlRun(task.id, mode);
   }
-  async send(task: TaskSession, host: HostProfile, preserveDraft: boolean = false, delegatedRequestId?: string, onSubmit?: () => void, replaceEntryId?: string): Promise<void> {
+  async send(task: TaskSession, host: HostProfile, preserveDraft: boolean = false, delegatedRequestId?: string,
+    onSubmit?: () => void, replaceEntryId?: string, browserContinuation?: LocalBrowserContinuation): Promise<void> {
     const session = this.session(task.id);
     if (session.busy || session.sending) throw new Error(localized($r('app.string.agent_preparing_connection_please_wait_190')));
     if (preserveDraft) {
@@ -927,10 +954,16 @@ export class AgentRuntime {
         throw new Error(localized($r('app.string.agent_connection_canceled_152')));
       if (!session.connected || !session.rpc) throw new Error(localized($r('app.string.agent_disconnected_reconnect_before_sending_again_199')));
       identity();
+      const browser = !before.pending && !preserveDraft && !delegatedRequestId && localArkWebHost(host) &&
+        session.capabilities.includes('browser.device') && LocalBrowserRuntime.available(host.id, task.id, browserContinuation);
+      this.clearBrowser(session);
+      session.browserRequestId = browser ? pending.requestId : undefined;
+      session.browserContinuation = browser ? browserContinuation : undefined;
+      if (session.browserContinuation) LocalBrowserRuntime.trackRemoteTurn(task.id, true);
       onSubmit?.(); requestSent = true;
       const result = await session.rpc.request('run.start', { sessionId: task.id, requestId: pending.requestId,
         replaceEntryId: pending.replaceEntryId, prompt: pending.prompt, images: pending.images, model: pending.model, credential,
-        modelRevision: session.snapshot?.modelRevision });
+        modelRevision: session.snapshot?.modelRevision, localBrowser: browser ? true : undefined });
       if (!result.accepted) throw new Error(localized($r('app.string.agent_the_remote_agent_has_not_accepted_the_message_200')));
       local.pending = undefined; this.cache.put(local);
       session.acceptedEditEntryId = pending.replaceEntryId; session.acceptedPrompt = pending.preserveDraft ? '' : pending.prompt;
@@ -940,6 +973,7 @@ export class AgentRuntime {
           'CREDENTIAL_EXPIRED', 'SDK_MISSING', 'SESSION_NOT_FOUND',
           'EDIT_CONFLICT', 'RUN_ACTIVE', 'CAPACITY_EXCEEDED', 'WORKSPACE_BUSY', 'STATE_LIMIT', 'UNSUPPORTED', 'INVALID_IMAGE', 'INVALID_IMAGES', 'IMAGE_NOT_SUPPORTED', 'IMAGE_MODEL_UNSUPPORTED'].includes((error as AgentRemoteError).code);
       if ((pendingCreated && !requestSent) || rejected) {
+        this.clearBrowser(session);
         // Only definite non-delivery can release the outbox. Transport uncertainty retains its stable ID.
         try {
           const local = this.cache.get(task.id);
@@ -1245,6 +1279,7 @@ export class AgentRuntime {
   async stop(taskId: string): Promise<void> {
     const session = this.session(taskId); const runId = session.snapshot?.activeRunId;
     if (!session.connected || !session.rpc || !runId) throw new Error(localized($r('app.string.agent_reconnect_to_confirm_remote_task_state_204')));
+    this.clearBrowser(session);
     await session.rpc.request('run.stop', { sessionId: taskId, runId });
   }
   connection(taskId: string): SshExecChannel | undefined { return this.session(taskId).channel; }
@@ -1254,6 +1289,7 @@ export class AgentRuntime {
   }
   disconnect(taskId: string): void {
     const session = this.session(taskId); session.generation += 1; session.connected = false;
+    this.clearBrowser(session);
     session.automaticPaused = true; session.backgroundPaused = false;
     session.cancelConnecting?.(); session.cancelConnecting = undefined; session.connecting = undefined; session.resuming = undefined; session.synchronizing = false;
     session.restoring = false; session.restorationEvents = []; session.restorationBytes = 0; session.restorationError = '';

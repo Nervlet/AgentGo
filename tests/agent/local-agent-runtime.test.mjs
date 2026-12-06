@@ -8,7 +8,7 @@ import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 const model=loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
 const state=loadEts('entry/src/main/ets/core/agent/AgentState.ets');
 const plain=v=>JSON.parse(JSON.stringify(v));const tick=()=>new Promise(r=>setTimeout(r,0));
-function harness(initial=new Map(), durableViews=new Map(), locale={language:'zh-CN'}) {
+function harness(initial=new Map(), durableViews=new Map(), locale={language:'zh-CN'}, browser) {
   const records=new Map(initial),commands=[],views=[],http=[];
   const account={id:'a',provider:'deepseek',baseUrl:'https://api.deepseek.com',credentialId:'hidden',updatedAt:1};
   let failSave=false; const instructions={content:"",error:undefined};
@@ -23,6 +23,7 @@ function harness(initial=new Map(), durableViews=new Map(), locale={language:'zh
 
     '../../plugins/CuratedPluginRuntime':{CuratedPluginRuntime:{beginSession(){},releaseSession(){}}},
     '../../mcp/McpHttp':{McpHttp:class {cancelRun(){}cancel(){}}},
+    ...(browser ? {'../../browser/LocalBrowserRuntime':browser} : {}),
     './LocalToolScheduler':loadEts('entry/src/main/ets/core/agent/local/LocalToolScheduler.ets'),
     './LocalAgentProtocol':loadEts('entry/src/main/ets/core/agent/local/LocalAgentProtocol.ets'),
     './LocalImagePreview':{localImagePreview:async(ref,read)=>{await read(0);return {detailRef:ref,field:'thumbnail',text:'small-jpeg',mimeType:'image/jpeg',nextOffset:10,hasMore:false};}},
@@ -111,6 +112,59 @@ test('only a supported local run can dispatch a shell call and cancellation is s
   assert.equal(ownsRun(), false);
   continueShell();
   await call;
+});
+
+test('a fresh global turn owns its browser calls; cancellation and background revoke them without replay', async () => {
+  const deviceInfo = { deviceType: 'phone', distributionOSApiVersion: 260000 };
+  const browser = loadEts('entry/src/main/ets/core/browser/LocalBrowserRuntime.ets', {
+    '@kit.ArkTS': { url: { URL } }, '@kit.BasicServicesKit': { deviceInfo }
+  }, { canIUse: () => true, setTimeout });
+  const { LocalBrowserRuntime } = browser;
+  const h = harness(undefined, undefined, undefined, browser);
+  const calls = [];
+  let detachPane, release, entered;
+  const waiting = new Promise(resolve => { release = resolve; });
+  const started = new Promise(resolve => { entered = resolve; });
+  const detach = LocalBrowserRuntime.attachPresenter({ available: (host, task) => host === '' && task === h.task.id,
+    async show(hostId, taskId) {
+      detachPane = LocalBrowserRuntime.attachPane({ hostId, taskId, visible: () => true, async execute(request, current) {
+        calls.push(request.action);
+        if (request.action === 'open') return { url: request.url, sent: true };
+        if (request.action === 'screenshot') return { png: 'iVBORw0KGgo=' };
+        entered(); await waiting;
+        assert.equal(current(), false);
+        return { sent: true };
+      } });
+    } });
+  try {
+    const start = await h.start();
+    assert.equal(start.localBrowserAvailable, true);
+    const call = (n, args) => h.runtime.handle(JSON.stringify({ ...start, kind: 'tool', name: 'device_browser', id: 'browser-' + n, toolCallId: 'durable-' + n, args }));
+    await call(1, { action: 'open', url: 'file:///not-allowed' });
+    assert.match(h.commands.at(-1).error, /invalid/);
+    await call(2, { action: 'open', url: 'https://example.com/' });
+    assert.equal(JSON.parse(h.commands.at(-1).result).sent, true);
+    await call(2, { action: 'open', url: 'https://example.com/' });
+    assert.deepEqual(calls, ['open']);
+    await call(3, { action: 'screenshot' });
+    assert.equal(JSON.parse(h.commands.at(-1).result).content[0].mimeType, 'image/png');
+    const click = call(4, { action: 'click', ref: 's1-1' });
+    await started;
+    await h.runtime.handle(JSON.stringify({ ...start, kind: 'tool.cancel', id: 'browser-4' }));
+    release(); await click;
+    assert.match(h.commands.at(-1).error, /session ended/);
+    // Background continues model execution under policy but never keeps browser access.
+    h.runtime.setExecutionPolicy(() => true, () => {});
+    h.runtime.setForeground(false); h.runtime.setForeground(true);
+    await call(5, { action: 'open', url: 'https://example.com/' });
+    assert.match(h.commands.at(-1).error, /unavailable/);
+    assert.deepEqual(calls, ['open', 'screenshot', 'click']);
+    deviceInfo.distributionOSApiVersion = 259999;
+    const older = harness(undefined, undefined, undefined, browser);
+    const detachOlder = LocalBrowserRuntime.attachPresenter({ available: () => true, show: () => assert.fail('Unsupported device opened a browser') });
+    try { assert.equal((await older.start()).localBrowserAvailable, undefined); }
+    finally { detachOlder(); }
+  } finally { release(); detachPane?.(); detach(); }
 });
 
 test('global runtime starts with no SSH and never puts credentials in its JS command or disk record',async()=>{
@@ -295,6 +349,60 @@ test('waiting for a remote job blocks only its own global conversation and forwa
 
 test('switching apps keeps native HTTP and tools active while the system execution allowance is valid',async()=>{const h=harness();let allowed=true;const activity=[];h.runtime.setExecutionPolicy(()=>allowed,(id,active)=>activity.push({id,active}));const start=await h.start();h.runtime.setForeground(false);assert.equal(h.commands.some(c=>c.kind==='stop'||c.kind==='pause'),false);let tools=0;h.runtime.setTools(async()=>{tools++;return 'ok';});await h.runtime.handle(JSON.stringify({kind:'tool',taskId:h.task.id,runId:start.runId,id:'bg-tool',toolCallId:'bg-call',name:'find_targets',args:{}}));assert.equal(tools,1);await h.runtime.handle(JSON.stringify({kind:'http',taskId:h.task.id,runId:start.runId,id:start.runId+'-http-1',url:'https://api.deepseek.com',method:'POST'}));assert.equal(h.http.length,1);assert.equal(h.runtime.view(h.task.id).status,zh('agent_running_in_background_367'));});
 test('quota expiry persists a pause and foreground resumes without adding a second user message',async()=>{const h=harness();let allowed=true;h.runtime.setExecutionPolicy(()=>allowed,()=>{});const start=await h.start();h.runtime.setForeground(false);allowed=false;h.runtime.executionChanged(false);assert.equal(h.commands.at(-1).kind,'pause');assert.equal(h.records.get(h.task.id).resume.paused,true);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:start.runId,type:'run.paused',data:{}}));assert.equal(h.runtime.view(h.task.id).snapshot.activeRunId,null);allowed=true;h.runtime.setForeground(true);await tick();await tick();const resumed=h.commands.filter(c=>c.kind==='start').at(-1);assert.equal(resumed.resume,true);assert.notEqual(resumed.runId,start.runId);assert.equal(h.runtime.view(h.task.id).snapshot.messages.filter(m=>m.role==='user').length,1);await h.runtime.handle(JSON.stringify({kind:'event',taskId:h.task.id,runId:resumed.runId,type:'run.completed',data:{}}));assert.equal(h.records.get(h.task.id).resume,undefined);});
+for (const replaceDuringPause of [false, true]) {
+  test(`paused browser work ${replaceDuringPause ? 'does not attach to a replacement tab' : 'reattaches to its retained tab in the foreground'}`, async () => {
+    const browser = loadEts('entry/src/main/ets/core/browser/LocalBrowserRuntime.ets', {
+      '@kit.ArkTS': { url: { URL } }, '@kit.BasicServicesKit': { deviceInfo: { deviceType:'2in1', distributionOSApiVersion:260001 } }
+    }, { canIUse: () => true, setTimeout, clearTimeout });
+    const { LocalBrowserRuntime } = browser;
+    const h = harness(undefined, undefined, undefined, browser);
+    const calls = [];
+    let foreground = true, allowed = true, blocked = false;
+    h.runtime.setExecutionPolicy(() => allowed, () => {});
+    const detach = LocalBrowserRuntime.attachPresenter({ available: () => foreground, async show() { assert.fail('The original tab is already mounted'); } });
+    const mount = () => LocalBrowserRuntime.attachPane({ hostId:'', taskId:h.task.id, visible:() => foreground, retainedRenderer:() => 1,
+      async execute(request) {
+        calls.push(request.action);
+        if (request.action === 'click' && blocked) throw Error('Click dispatched but acknowledgement was lost');
+        if (request.action === 'snapshot') return { title:'Original page', nodes:[] };
+        return { sent:true };
+      } });
+    let close = mount();
+    const call = (run, n, action, ref) => h.runtime.handle(JSON.stringify({ ...run, kind:'tool', id:'browser-'+n,
+      name:'device_browser', toolCallId:'durable-'+n, args:{action,ref} }));
+    try {
+      const start = await h.start();
+      assert.equal(start.localBrowserAvailable,true);
+      blocked = true;
+      await call(start, 1, 'click', 's1-1');
+      assert.equal(h.records.get(h.task.id).receipts[0].state, 'started');
+      foreground = false; h.runtime.setForeground(false); allowed = false; h.runtime.executionChanged(false);
+      await h.runtime.handle(JSON.stringify({ ...start, kind:'event', type:'run.paused', data:{} }));
+      assert.ok(!JSON.stringify(h.records.get(h.task.id)).includes('mountId'));
+      if (replaceDuringPause) { close(); close = mount(); }
+      foreground = true; allowed = true; h.runtime.setForeground(true); await tick(); await tick();
+      const resumed = h.commands.filter(command => command.kind === 'start').at(-1);
+      assert.equal(resumed.resume,true);
+      assert.equal(resumed.requestId,start.requestId);
+      assert.equal(resumed.restoredBrowser, replaceDuringPause ? undefined : true);
+      assert.notEqual(resumed.runId,start.runId);
+      if (replaceDuringPause) {
+        await call(resumed, 2, 'snapshot');
+        assert.match(h.commands.at(-1).error, /unavailable/);
+        assert.deepEqual(calls,['click']);
+      } else {
+        await call(resumed, 2, 'click', 's2-1');
+        assert.match(h.commands.at(-1).error, /fresh snapshot/);
+        await call(resumed, 3, 'snapshot');
+        assert.equal(JSON.parse(h.commands.at(-1).result).title,'Original page');
+        await call(resumed, 1, 'click', 's1-1');
+        assert.match(h.commands.at(-1).error, /未确认/);
+        assert.deepEqual(calls,['click','snapshot']);
+      }
+    } finally { close(); detach(); }
+  });
+}
+
 test('native recovery preserves pending mutations for Durable reconciliation and blocks replay at the executor',async()=>{
  const h=harness();await h.start();const record=h.records.get(h.task.id);record.receipts=[{id:'durable-42',state:'started'}];
  const restored=harness(h.records,h.durableViews);restored.runtime.open(h.task);await tick();await tick();

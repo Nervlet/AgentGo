@@ -1,4 +1,5 @@
 import { deviceInfo } from '@kit.BasicServicesKit';
+import { desktopArkWebAvailable, workspaceArkWebAvailable } from '../../../core/browser/LocalBrowserRuntime';
 import { copySelectionAsPlainText, groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { WorkbenchToolsMenu } from '../../workbench/components/WorkbenchToolsMenu';
 import { plainEscape } from '../../../shared/model/AppKeyboard';
@@ -215,7 +216,7 @@ export struct ConversationPane {
   onSelectModel: (accountId: string, modelId: string, thinkingLevel?: string, fastMode?: boolean) => void = (_accountId: string, _modelId: string, _thinkingLevel?: string, _fastMode?: boolean): void => {};
   onStop: () => void = (): void => {};
   onDraft: (value: string, taskId: string) => void = (_value: string, _taskId: string): void => {};
-  onSend: () => void = (): void => {};
+  onSend: (continueBrowser?: boolean) => void = (_continueBrowser?: boolean): void => {};
   onOpenTool: (kind: ToolKind) => void = (_kind: ToolKind): void => {};
   @Prop attachmentsBusy: boolean = false;
   onAddAttachments: () => void = (): void => {};
@@ -1146,7 +1147,13 @@ export struct ConversationPane {
     if (this.primaryContinue()) { this.continueExecution(); return; }
     this.send();
   }
-  private send(): void {
+  private canSendWithBrowserContinuation(): boolean {
+    return !this.running() && !this.inForkPreview() && !this.isSideCommand() && this.canSend() &&
+      workspaceArkWebAvailable(this.globalSession(), this.host) && (this.globalSession() || this.capabilities.includes('browser.device'));
+  }
+
+  private send(continueBrowser: boolean = false): void {
+    if (continueBrowser && !this.canSendWithBrowserContinuation()) return;
     if (this.isSideCommand()) {
       if (!this.voiceActive() && !this.composerComposing) this.onSideChat(true);
       return;
@@ -1154,7 +1161,9 @@ export struct ConversationPane {
     if (!this.canSend()) return;
     haptic('tap');
     this.jumpToLatest();
-    if (this.running()) this.onEnqueue('followUp'); else this.onSend();
+    if (this.running()) this.onEnqueue('followUp');
+    else if (continueBrowser) this.onSend(true);
+    else this.onSend();
   }
   private restoreQueuedEntry(entry: AgentQueuedMessage): void {
     if (entry.images?.length) { this.onRestoreQueuedImages(entry); return; }
@@ -1431,8 +1440,9 @@ export struct ConversationPane {
         }
         // Disconnection is reported once, by the connection banner above the composer.
         if (this.historyWidth >= 360 && (this.agentConnected || this.inForkPreview())) this.headerStatus()
-        if (this.windowChrome.enabled) {
+        if (this.windowChrome.enabled || workspaceArkWebAvailable(isGlobalTask(this.task))) {
           WorkbenchToolsMenu({ kind: this.toolKind, open: this.toolsVisible, remote: !!this.host,
+            browser: workspaceArkWebAvailable(isGlobalTask(this.task), this.host),
             onOpen: (): void => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
             onSelect: (kind: ToolKind): void => this.onOpenTool(kind) })
         } else if (!this.toolsVisible) {
@@ -1684,6 +1694,8 @@ export struct ConversationPane {
               availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
               onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
               onAddFiles: () => this.onAddAttachments(), onAddImages: () => this.onAddImages(),
+               sendWithBrowserContinuation: this.canSendWithBrowserContinuation(), desktopBrowserContinuation: desktopArkWebAvailable(),
+               onSendWithBrowserContinuation: (): void => { if (taskId === this.task.id) this.send(true); },
               onResources: () => this.onResources(), onCommand: (command: string) => this.useCommand(command), onSideChat: () => this.onSideChat(false) })
           }, (taskId: string) => taskId)
           if (this.showSessionControl()) {

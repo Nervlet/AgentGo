@@ -44,6 +44,7 @@ import { SettingsDrafts } from '../core/storage/SettingsDrafts';
 import { WorkbenchStore } from '../core/storage/WorkbenchStore';
 import { PersistedWorkbench } from '../core/workspace/WorkbenchModels';
 import { AgentRuntime } from '../core/agent/AgentRuntime';
+import { LocalBrowserRuntime, desktopArkWebAvailable } from '../core/browser/LocalBrowserRuntime';
 import { LocalAgentRuntime } from '../core/agent/local/LocalAgentRuntime';
 import { MachineInstructionsRuntime } from '../core/instructions/MachineInstructionsRuntime';
 import { TerminalPreferences } from '../core/settings/TerminalPreferences';
@@ -122,7 +123,12 @@ export class ApplicationRuntime {
     AppIdentityRuntime.foreground(active);
     CloudSyncRuntime.foreground(active);
     RemoteRuntimeUpdates.foreground(active);
-    if (!active) SettingsDrafts.flush();
+    if (!active) {
+      SettingsDrafts.flush();
+      const desktop = desktopArkWebAvailable();
+      if (!desktop) LocalBrowserRuntime.revokeContinuations();
+      AgentRuntime.revokeBrowserAccess(desktop);
+    }
     ApplicationRuntime.foregroundActive=active;
     ApplicationRuntime.suggestions?.setForeground(active);
     ApplicationRuntime.execution?.foreground(active);
@@ -133,6 +139,7 @@ export class ApplicationRuntime {
   private static applyExecution(): void {
     const allowed=ApplicationRuntime.execution?.allowed()??ApplicationRuntime.foregroundActive;
     CredentialRuntime.backgroundExecution(!ApplicationRuntime.foregroundActive&&allowed);
+    if (!ApplicationRuntime.foregroundActive && !allowed) LocalBrowserRuntime.revokeContinuations();
     AgentRuntime.foreground(allowed);
     if(ApplicationRuntime.state){LocalAgentRuntime.manager().executionChanged(allowed);ApplicationRuntime.jobs?.setActive(allowed&&ApplicationRuntime.state.isReady());}
   }
@@ -273,6 +280,8 @@ export class ApplicationRuntime {
       AppStorage.setOrCreate('promptSuggestionRevision', ++ApplicationRuntime.suggestionRevision);
     });
     ApplicationRuntime.execution=new BackgroundExecution(new DeviceBackgroundDriver(),()=>ApplicationRuntime.applyExecution());
+    LocalBrowserRuntime.setBackgroundPolicy((): boolean => !ApplicationRuntime.foregroundActive && ApplicationRuntime.execution?.allowed() === true,
+      (id: string, active: boolean): void => ApplicationRuntime.execution?.activity('browser-' + id, active));
     LocalAgentRuntime.manager().setExecutionPolicy(()=>ApplicationRuntime.execution?.allowed()??false,
       (id:string,active:boolean):void=>ApplicationRuntime.execution?.activity('local-'+id,active));
     LocalAgentRuntime.manager().setTools((name, args, sourceId, operationId) => ApplicationRuntime.service().execute(name, args, sourceId, operationId));
@@ -299,6 +308,8 @@ export class ApplicationRuntime {
     PortForwardRuntime.dispose(); RemoteRuntimeUpdates.dispose();
     ApplicationRuntime.wasReady=false;
     ApplicationRuntime.execution?.dispose();ApplicationRuntime.execution=undefined;CredentialRuntime.backgroundExecution(false);
+    LocalBrowserRuntime.revokeContinuations();
+    LocalBrowserRuntime.setBackgroundPolicy((): boolean => false, (_id: string, _active: boolean): void => {});
     if(ApplicationRuntime.jobListener)AgentRuntime.manager().unsubscribe(ApplicationRuntime.jobListener);ApplicationRuntime.jobListener=undefined;
     ApplicationRuntime.jobs?.dispose();ApplicationRuntime.jobs=undefined;ApplicationRuntime.jobRemote?.dispose();ApplicationRuntime.jobRemote=undefined;
     ApplicationRuntime.naming?.dispose(); ApplicationRuntime.naming = undefined;

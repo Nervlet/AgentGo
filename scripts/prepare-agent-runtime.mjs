@@ -12,7 +12,7 @@ import { prepareSubscriptionParser } from './prepare-subscription-parser.mjs';
 import { clientRuntimeManifest, RUNTIME_ARCHIVE, RUNTIME_DIRECTORY } from './runtime-distribution.mjs';
 import { prepareCuratedCatalog } from './prepare-curated-catalog.mjs';
 
-export const VERSION = '0.1.51';
+export const VERSION = '0.1.53';
 export const NODE_VERSION = '22.23.0';
 export const SDK = '@earendil-works/pi-coding-agent';
 export const TARGETS = Object.freeze({

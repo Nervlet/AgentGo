@@ -13,6 +13,7 @@ export struct WorkbenchToolsMenu {
   @Prop kind: ToolKind = 'tree';
   @Prop open: boolean = false;
   @Prop remote: boolean = false;
+  @Prop browser: boolean = false;
   @State private hoveredKind: string = '';
   @State private menuOpen: boolean = false;
   onOpen: () => void = (): void => {};
@@ -23,16 +24,17 @@ export struct WorkbenchToolsMenu {
   }
   private entries(): ToolRailEntry[] {
     this.appLanguageRevision;
-    return toolRailEntries().filter((entry: ToolRailEntry): boolean => this.remote || entry.kind === 'tree');
+    return toolRailEntries(this.browser).filter((entry: ToolRailEntry): boolean => this.remote || entry.kind === 'tree' || entry.kind === 'browser');
   }
   private label(entry: ToolRailEntry): string {
     if (entry.kind === 'tree') return this.localized($r('app.string.workspace_files_2'));
+    if (entry.kind === 'browser') return this.localized($r('app.string.browser_title'));
     if (entry.kind === 'git') return this.localized($r('app.string.chat_tools_git'));
     return entry.label;
   }
   @Builder private entryLabel(entry: ToolRailEntry) {
     Row({ space: M.spaceSm }) {
-      WorkbenchIcon({ name: entry.kind === 'ports' ? 'link' : entry.kind, iconSize: M.iconInline })
+      WorkbenchIcon({ name: entry.kind === 'ports' || entry.kind === 'browser' ? 'link' : entry.kind, iconSize: M.iconInline })
       Text(this.label(entry)).fontSize(M.typeBody).fontColor($r('app.color.text_primary'))
         .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.open && entry.kind === this.kind) WorkbenchIcon({ name: 'check', iconSize: M.iconInline, color: this.accent })

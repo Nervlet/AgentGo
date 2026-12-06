@@ -25,7 +25,7 @@ export class RunService {
     for(const [sessionId,lease] of this.recovering)if(!processAlive(lease.pid)){this.store.control.clearLease(sessionId,lease.runId);this.recovering.delete(sessionId);}
     return this.active.size > 0 || this.recovering.size > 0 || this.mutating.size>0 || !!this.worktrees?.integrating.size || !!this.worktrees?.preparing.size;
   }
-  start(params, operation='prompt') {
+  start(params, operation='prompt', browser) {
     const snapshot = this.store.snapshot(params.sessionId);
     const recovery = ['continue','retry'].includes(operation);
     const recoverySeq = recovery ? params.recoverySeq : undefined;
@@ -59,7 +59,7 @@ export class RunService {
     let child;
     try { child = this.workerFactory(env); }
     catch { this.store.append(snapshot.sessionId,runId,'run.failed',{code:'WORKER_START_FAILED',message:'无法启动 Agent 执行进程'}); return {accepted:true,runId,duplicate:false}; }
-    const running = { child, runId, operation, result:null, stopping:false, timer:null,controller:new AbortController(),promotions:new Map() };
+    const running = { child, runId, operation, result:null, stopping:false, timer:null,controller:new AbortController(),promotions:new Map(),browser };
     this.active.set(snapshot.sessionId, running);
     child.on('message', message => this.handleWorker(snapshot.sessionId, running, message));
     child.on('error', () => {
@@ -71,7 +71,7 @@ export class RunService {
     try{if(Number.isInteger(child.pid))this.store.control.writeLease(snapshot.sessionId,{pid:child.pid,runId});}
     catch{running.result={type:'run.failed',data:{code:'STATE_WRITE_FAILED',message:'无法保存执行进程记录，任务未开始'}};this.kill(running);return {accepted:true,runId,duplicate:false};}
     // Key is sent over private IPC only and is not retained in run state.
-    try { child.send({type:'start',sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,historyCwd:snapshot.historyCwd,workspace:snapshot.workspace,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model:choice,credential}, error => {
+    try { child.send({type:'start',...(browser?{localBrowser:true}:{}),sessionId:snapshot.sessionId,runId,cwd:snapshot.cwd,historyCwd:snapshot.historyCwd,workspace:snapshot.workspace,sessionDir:this.store.directory(snapshot.sessionId),resourceHome:this.resourceHome,prompt,replaceEntryId,...(images.length?{images}:{}),operation,...(operation==='compact'?{customInstructions:prompt}:{}),model:choice,credential}, error => {
       if (error && this.active.get(snapshot.sessionId)===running) { running.result={type:'run.failed',data:{code:'WORKER_START_FAILED',message:'无法向执行进程发送任务'}}; this.kill(running); }
     }); } catch {
       // Acceptance is durable already. A failed IPC handoff must not look like a rejected request.
@@ -235,6 +235,12 @@ export class RunService {
       }else if(message.type==='integration.repaired'&&running.repair?.id===message.id){
         const pending=running.repair;running.repair=undefined;
         if(message.error)pending.reject(new Error(message.error));else pending.resolve(message.receipt);
+      }else if(message.type==='browser.call'&&running.browser&&!running.stopping){
+        const reply=(fields)=>{
+          if(this.active.get(sessionId)===running&&!running.stopping&&!running.result)
+            this.sendControl(sessionId,running,{type:'browser.result',id:message.id,...fields});
+        };
+        void running.browser(message.args,running.controller.signal).then(result=>reply({result}),error=>reply({error:String(error.message).slice(0,240)}));
       }else if (message.type === 'event') {
         if (!['message.delta','message.completed','message.user','message.context','tool.started','tool.output','tool.completed','artifact.presented','session.activity','session.usage'].includes(message.eventType)) return;
         this.store.append(sessionId,running.runId,message.eventType,message.data);

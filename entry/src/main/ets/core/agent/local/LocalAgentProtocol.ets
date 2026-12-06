@@ -6,12 +6,14 @@ import { ApplicationWorkspaceArgs } from '../../application/ApplicationWorkspace
 import { McpServerInfo } from '../../mcp/McpService';
 import { AgentEventData, AgentModel, AgentMessage, AgentHistory, AgentNavigation, AgentDetail, SideChatTurn, SideChatPassage } from '../AgentProtocol';
 import { LocalStorageRequest } from './LocalDurableStorage';
+import { LocalBrowserAction } from '../../browser/LocalBrowserRuntime';
 export interface AppToolArgs extends IntegrationToolArgs, ConfigurationArgs, ApplicationSessionArgs, ApplicationWorkspaceArgs, ApplicationForkArgs {
   toolName?: string; argumentsJson?: string;
   hostname?: string; username?: string; port?: number; authentication?: string;
   baselineName?: string; confirmed?: boolean;
   oldText?: string; newText?: string; searchContent?: boolean;
   group?: string; delivery?: string; command?: string; timeoutSeconds?: number; jobId?: string; jobIds?: string[];
+  action?: LocalBrowserAction;
   content?: string;
   projectId?: string; title?: string; archived?: boolean; pinned?: boolean;
   modelId?: string; thinkingLevel?: string; fastMode?: boolean; directory?: string; query?: string;
@@ -42,7 +44,7 @@ export interface LocalAgentCommand extends LocalViewQuery {
   replaceEntryId?: string;
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel; sideTurns?: SideChatTurn[];
   mcpServers?: McpServerInfo[]; title?: string; suggestPrompt?: boolean; credentialReference?: string; machineInstructions?: string; resume?: boolean;
-  localShellAvailable?: boolean;
+  localShellAvailable?: boolean; localBrowserAvailable?: boolean; restoredBrowser?: boolean;
   requestId?: string; abortPrevious?: boolean; accountId?: string; receiptIds?: string[];
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }

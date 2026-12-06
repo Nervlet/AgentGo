@@ -1,3 +1,4 @@
+import { LocalBrowserReply, LocalBrowserRequest } from '../browser/LocalBrowserRuntime';
 import { DeviceMcpServer, DeviceMcpDraft, DeviceMcpSecrets } from '../mcp/DeviceMcpModels';
 import { ApplicationJobOutput } from '../application/ApplicationJobModels';
 import { NetworkProxyPatch } from '../network/NetworkProxyModels';
@@ -43,6 +44,7 @@ export interface AgentParams {
   sourceSessionId?: string; targetSessionId?: string; messageId?: string; images?: AgentImageInput[];
   pluginId?: string; config?: NetworkProxyPatch; node?: string;
   curatedConfig?: CuratedPluginConfig; toolName?: string; argumentsJson?: string; leaseActive?: boolean;
+  localBrowser?: boolean; browserReply?: LocalBrowserReply;
 }
 export interface AgentError { code: string; message: string; }
 export type AgentMessageStatus = 'streaming' | 'completed' | 'failed' | 'interrupted';
@@ -129,5 +131,7 @@ export interface AgentEventData {
   queue?: AgentQueuedMessage[]; usage?: AgentUsage; activity?: AgentActivity;
 }
 export interface AgentEvent { sessionId: string; runId: string | null; seq: number; type: string; time: string; data: AgentEventData; }
-export interface AgentEnvelope { v: number; id?: string; result?: AgentResult; error?: AgentError; event?: AgentEvent; }
+export interface AgentEnvelope {
+  v: number; id?: string; result?: AgentResult; error?: AgentError; event?: AgentEvent; browser?: LocalBrowserRequest;
+}
 export interface AgentRequest { v: number; id: string; method: string; params: AgentParams; }

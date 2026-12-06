@@ -101,6 +101,50 @@ test('global Codemode discovers curated MCP tools and reads durable screenshot j
   const read=await restored;assert.equal(read.error,undefined,read.result);
   assert.equal(JSON.parse(read.context).detail.text,png);
 });
+test('global Pi calls the App browser directly and returns a screenshot as an artifact, not base64 text', { timeout: 15000 }, async () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aAmcAAAAASUVORK5CYII=';
+  const responses = {
+    open: { sent: true, url: 'https://example.com/' },
+    snapshot: { title: 'Example Domain', nodes: [{ ref: 's1-1', tag: 'button', label: 'Fixture', clickable: true }] },
+    click: { sent: true },
+    screenshot: { content: [{ type: 'image', mimeType: 'image/png', data: png }] }
+  };
+  const scripts = [
+    'await tool_search({query:"device_browser"}); ' +
+      'text(await tools.device_browser({action:"open",url:"https://example.com/"})); ' +
+      'const page=await tools.device_browser({action:"snapshot"}); text(page.title); ' +
+      'await tools.device_browser({action:"click",ref:page.nodes[0].ref}); ' +
+      'text(await tools.device_browser({action:"screenshot"}));',
+    'await tool_search({query:"artifact"}); const {artifacts}=await tools.list_tool_artifacts({}); ' +
+      'text(await tools.present_artifact({artifactId:artifacts[0].artifactId,caption:"Example Domain",mode:"result"}));'
+  ];
+  const packets = [];
+  let runtime, finish, turns = 0;
+  const done = new Promise(resolve => { finish = resolve; });
+  runtime = createPhoneRuntime(packet => {
+    packets.push(packet);
+    if (packet.kind === 'tool') {
+      assert.equal(packet.name, 'device_browser');
+      queueMicrotask(() => runtime.receive({ ...scope, id: packet.id, kind: 'reply', result: JSON.stringify(responses[packet.args.action]) }));
+    }
+    if (packet.type?.startsWith('run.')) finish(packet);
+  }, { models: { getAuth: async () => undefined, getModel: () => model, streamSimple: (_model, context) => {
+    const code = scripts[turns++];
+    if (code) return stream(answer([{ type: 'toolCall', id: 'browser-script-' + turns, name: 'codemode', arguments: { code } }], 'toolUse'));
+    const results = context.messages.filter(message => message.role === 'toolResult');
+    assert.ok(results.every(result => !result.isError), JSON.stringify(results));
+    assert.ok(results[0].content.some(block => block.type === 'image' && block.data === png));
+    assert.ok(!results[0].content.some(block => block.type === 'text' && block.text.includes(png)));
+    return stream(answer([{ type: 'text', text: 'Done' }]));
+  } } });
+  runtime.receive({ ...scope, kind: 'start', localBrowserAvailable: true, prompt: 'Try the local browser', selection: { provider: 'test', modelId: 'fake' } });
+  const end = await done;
+  assert.equal(end.type, 'run.completed', JSON.stringify(end));
+  assert.deepEqual(packets.filter(packet => packet.kind === 'tool').map(packet => packet.args.action), Object.keys(responses));
+  assert.ok(packets.filter(packet => packet.type === 'tool.output').every(packet => !packet.data.text.includes(png)));
+  assert.ok(packets.some(packet => packet.type === 'artifact.presented' && packet.data.content[0].mimeType === 'image/png'));
+});
+
 test('global Pi orchestrates App tools in QuickJS and persists nested tasks before tool dispatch', {timeout:10000},async()=>{
  const packets=[];let turns=0,runtime,finish,releaseSecond;const done=new Promise(r=>finish=r),progress=new Promise(r=>releaseSecond=r);
  runtime=createPhoneRuntime(packet=>{
@@ -428,6 +472,46 @@ test('actual Pi pauses a streaming turn and resumes from SQLite without duplicat
  let runtime,finish,started,attempt=0;const packets=[];const began=new Promise(r=>started=r);
  runtime=createPhoneRuntime(p=>{packets.push(p);if(p.type?.startsWith('run.'))finish(p);}, {models:{getAuth: async () => undefined, getModel:()=>model,streamSimple:(_m,ctx,options)=>{attempt++;assert.equal(ctx.messages.filter(m=>m.role==='user').length,1);if(attempt>1)return stream(answer([{type:'text',text:'resumed answer'}]));const s=new AssistantMessageEventStream();options.signal.addEventListener('abort',()=>{const m=answer([],'aborted');s.push({type:'error',reason:'aborted',error:m});s.end(m);},{once:true});started();return s;}}});
  const paused=new Promise(r=>finish=r);runtime.receive({...scope,kind:'start',prompt:'keep working',selection:{provider:'test',modelId:'fake'}});await began;runtime.receive({...scope,kind:'pause'});assert.equal((await paused).type,'run.paused');await tick();const done=new Promise(r=>finish=r);runtime.receive({...scope,runId:'resumed-run',kind:'start',resume:true,requestId:scope.runId,prompt:'keep working',selection:{provider:'test',modelId:'fake'}});assert.equal((await done).type,'run.completed');assert.equal(attempt,2);
+});
+
+test('a durable browser turn resumes into a fresh snapshot without resending the user prompt or replaying its click', {timeout: 15000}, async () => {
+  let runtime, finish, started, turn = 0, resumed = false, inspected = false;
+  const packets = [];
+  const began = new Promise(resolve => { started = resolve; });
+  const toolTurn = (id, code) => stream(answer([{ type:'toolCall', id, name:'codemode', arguments:{code} }], 'toolUse'));
+  runtime = createPhoneRuntime(packet => {
+    packets.push(packet);
+    if (packet.kind === 'tool') {
+      assert.equal(packet.name,'device_browser');
+      const result = packet.args.action === 'click' ? {sent:true} : {title:'The retained page',nodes:[]};
+      queueMicrotask(() => runtime.receive({ ...packet, kind:'reply', result:JSON.stringify(result) }));
+    }
+    if (packet.type?.startsWith('run.')) finish(packet);
+  }, {models:{ getAuth:async()=>undefined, getModel:()=>model, streamSimple:(_m, ctx, options) => {
+    assert.equal(ctx.messages.filter(message=>message.role==='user').length,1);
+    if (resumed) {
+      assert.match(getCurrentSystemPrompt(ctx.messages), /First take a new device_browser snapshot/);
+      if (inspected) return stream(answer([{type:'text',text:'The retained page is open'}]));
+      inspected=true;
+      return toolTurn('inspect-new', 'await tool_search({query:"device_browser"}); text(await tools.device_browser({action:"snapshot"}));');
+    }
+    if (++turn === 1) return toolTurn('one-click', 'await tool_search({query:"device_browser"}); text(await tools.device_browser({action:"click",ref:"s1-1"}));');
+    const pending=new AssistantMessageEventStream();
+    options.signal.addEventListener('abort',()=>{const m=answer([],'aborted');pending.push({type:'error',reason:'aborted',error:m});pending.end(m);}, {once:true});
+    started(); return pending;
+  }}});
+  const paused = new Promise(resolve=>finish=resolve);
+  const selection = {provider:'test',modelId:'fake'};
+  runtime.receive({...scope,kind:'start',prompt:'Click the fixture and verify the page',localBrowserAvailable:true,selection});
+  await began;
+  runtime.receive({...scope,kind:'pause'});
+  assert.equal((await paused).type,'run.paused');
+  resumed=true;
+  const done=new Promise(resolve=>finish=resolve);
+  runtime.receive({...scope,runId:'reattached-run',requestId:scope.runId,kind:'start',resume:true,restoredBrowser:true,prompt:'Click the fixture and verify the page',selection});
+  assert.equal((await done).type,'run.completed');
+  assert.deepEqual(packets.filter(packet=>packet.kind==='tool').map(packet=>packet.args.action),['click','snapshot']);
+  assert.equal(projected(packets).filter(message=>message.role==='user').length,1);
 });
 
 test('pausing the actual HTTP stream seals Durable before transport cancellation can settle the submission', {timeout:10000}, async()=>{

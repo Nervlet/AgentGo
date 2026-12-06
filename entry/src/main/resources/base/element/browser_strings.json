@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "browser_title",
+      "value": "Browser"
+    },
+    {
+      "name": "browser_address",
+      "value": "Page address"
+    },
+    {
+      "name": "browser_address_invalid",
+      "value": "Enter a valid HTTP or HTTPS address."
+    },
+    {
+      "name": "browser_open",
+      "value": "Open"
+    },
+    {
+      "name": "browser_page_unavailable",
+      "value": "The browser could not load the page."
+    },
+    {
+      "name": "browser_send_continue_when_minimized",
+      "value": "Send and allow browsing after switching chats or minimizing"
+    },
+    {
+      "name": "browser_send_continue_after_switch",
+      "value": "Send and allow browsing after switching chats"
+    },
+    {
+      "name": "browser_page_released",
+      "value": "This page was released. Open it again to continue."
+    },
+    {
+      "name": "browser_unavailable",
+      "value": "The built-in browser is unavailable on this device or in this chat."
+    }
+  ]
+}

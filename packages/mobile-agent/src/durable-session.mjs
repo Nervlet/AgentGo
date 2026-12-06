@@ -1,6 +1,7 @@
 import { BACKGROUND_CONTEXT as context } from '@earendil-works/chord/context';
 import { Harness, GenerationTask, LiveDoc, createRegistry, defineExtension, defineTool, defineTask, defineDoc } from '@earendil-works/pi-durable';
 import { createCodemode, codemodeDefinition } from './codemode.mjs';
+import { DEVICE_BROWSER_TOOL } from './builtin-mcp.mjs';
 import manifest from '../../application/capabilities.json' with { type: 'json' };
 import { activeConversation, replaceLatestInput } from './durable-branch.mjs';
 import { createDurableReader } from './durable-view.mjs';
@@ -93,7 +94,9 @@ export async function openDurableSession({ storage, models, selection, instructi
           const { outcome } = (await api.waitForTask(id, taskContext)).state;
           const result = outcome.status === 'completed' ? outcome.result : { text: 'Tool interrupted; check the original task before proceeding.', error: true };
           // Committed progress survives an interrupted script without replaying JavaScript.
-          api.output(JSON.stringify({ operationId: 'durable-' + id, tool: tool.name, ...result }).slice(0, 8000) + '\n');
+          const progress = tool.name === DEVICE_BROWSER_TOOL && input.action === 'screenshot' && !result.error
+            ? { text: 'Captured the browser screenshot.', error: false } : result;
+          api.output(JSON.stringify({ operationId: 'durable-' + id, tool: tool.name, ...progress }).slice(0, 8000) + '\n');
           if (result.error) throw Error(result.text);
           return result.text;
         } });

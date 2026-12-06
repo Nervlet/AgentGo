@@ -5,6 +5,19 @@ import { validateToolArguments } from '@earendil-works/pi-ai';
 
 const definitions = toMcpToolDefinitions(manifest);
 export const LOCAL_SHELL_TOOL = 'local_shell';
+export const DEVICE_BROWSER_TOOL = 'device_browser';
+const browser = {
+  name: DEVICE_BROWSER_TOOL,
+  description: 'Use the dedicated ArkWeb pane in AgentGo to open, read, click, or screenshot a web page on this device. ' +
+    'The pane opens on demand in the foreground chat. Take a snapshot before clicking, then inspect the page instead of repeating the click. ' +
+    'Screenshots are included as images in the script result; use the artifact tools to present them. Never print image data.',
+  inputSchema: { type: 'object', required: ['action'], additionalProperties: false, properties: {
+    action: { type: 'string', enum: ['open', 'snapshot', 'click', 'screenshot'], description: 'The browser operation.' },
+    url: { type: 'string', minLength: 1, maxLength: 2048, description: 'HTTP or HTTPS page address; open only.' },
+    ref: { type: 'string', pattern: '^s\\d{1,12}-\\d{1,3}$', description: 'Clickable reference from the latest snapshot; click only.' }
+  } },
+  annotations: { readOnlyHint: false }
+};
 const shell = {
   name: LOCAL_SHELL_TOOL,
   description: 'Run a non-interactive Shell command on this HarmonyOS PC in the same local /workspace as the Files pane. ' +
@@ -25,9 +38,9 @@ const shell = {
 export class BuiltinMcpTransport {
   #messages = new Set(); #errors = new Set(); #closes = new Set(); #calls = new Map();
   #state = 'idle'; #invoke; #definitions;
-  constructor(invoke, { localShell = false } = {}) {
+  constructor(invoke, { localShell = false, deviceBrowser = false } = {}) {
     this.#invoke = invoke;
-    this.#definitions = localShell === true ? [...definitions, shell] : definitions;
+    this.#definitions = [...definitions, ...(localShell === true ? [shell] : []), ...(deviceBrowser === true ? [browser] : [])];
   }
   onMessage(listener) { this.#messages.add(listener); return () => this.#messages.delete(listener); }
   onError(listener) { this.#errors.add(listener); return () => this.#errors.delete(listener); }

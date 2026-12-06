@@ -15,6 +15,9 @@ import { voiceInputHarness } from '../helpers/voice-input-harness.mjs';
 import { applicationHosts } from '../helpers/application-hosts.mjs';
 
 export const model = loadEts('entry/src/main/ets/core/workspace/WorkbenchModels.ets');
+export const workbenchBrowser = loadEts('entry/src/main/ets/core/browser/LocalBrowserRuntime.ets', {
+  '@kit.ArkTS': { url: { URL } }, '@kit.BasicServicesKit': { deviceInfo: { deviceType: '2in1', distributionOSApiVersion: 260001 } }
+}, { canIUse: () => true, setTimeout });
 export const source = readFileSync(new URL('../../entry/src/main/ets/pages/Index.ets', import.meta.url), 'utf8');
 export const compiled = compileArkUIController(source, 'Index');
 export const plain = value => JSON.parse(JSON.stringify(value));
@@ -27,6 +30,7 @@ export const hostEditorModel = loadEts('entry/src/main/ets/features/settings/mod
 }, observed);
 export const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', { './SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets') }, observed);
 export const models = {
+  '../core/browser/SessionBrowserTabs': loadEts('entry/src/main/ets/core/browser/SessionBrowserTabs.ets'),
   '../features/chat/model/SideChat': loadEts('entry/src/main/ets/features/chat/model/SideChat.ets'),
   '../shared/model/ComponentMetrics': loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets'),
   '../core/storage/SettingsDrafts': { SettingsDrafts: settingsDrafts },
@@ -192,7 +196,8 @@ export function harness(connectedForSends = false, nativeOverrides = {}) {
   const storage = new Map();
   const module = { exports: {} };
   runEts(compiled, {
-    __nativeDependencies: nativeOverrides, exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => {
+    __nativeDependencies: { '../core/browser/LocalBrowserRuntime': workbenchBrowser, ...nativeOverrides },
+    exports: module.exports, Scroller, ListScroller: Scroller, AppStorage: { setOrCreate: (key, value) => {
       storage.set(key, plain(value)); if (key === 'applicationConfigurationRequest') index.applicationConfigurationRequest = value;
     } }, Edge: { Top: 'top', Bottom: 'bottom' },
     KeyboardAvoidMode: { OFFSET: 'offset', RESIZE: 'resize' }, Curve: { EaseOut: 'ease-out', Friction: 'friction' },

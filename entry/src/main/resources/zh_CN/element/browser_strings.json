@@ -1,0 +1,40 @@
+{
+  "string": [
+    {
+      "name": "browser_title",
+      "value": "浏览器"
+    },
+    {
+      "name": "browser_address",
+      "value": "网页地址"
+    },
+    {
+      "name": "browser_address_invalid",
+      "value": "请输入有效的 HTTP 或 HTTPS 地址。"
+    },
+    {
+      "name": "browser_open",
+      "value": "打开"
+    },
+    {
+      "name": "browser_page_unavailable",
+      "value": "浏览器未能打开页面。"
+    },
+    {
+      "name": "browser_send_continue_when_minimized",
+      "value": "发送并允许切换会话或最小化后继续浏览"
+    },
+    {
+      "name": "browser_send_continue_after_switch",
+      "value": "发送并允许切换会话后继续浏览"
+    },
+    {
+      "name": "browser_page_released",
+      "value": "此网页已被回收，请重新打开。"
+    },
+    {
+      "name": "browser_unavailable",
+      "value": "当前设备或会话不支持内置浏览器。"
+    }
+  ]
+}

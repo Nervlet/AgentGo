@@ -18,7 +18,7 @@ export const normalize = value => JSON.parse(JSON.stringify(value));
 
 export function harness({identityAccess=()=>()=>{},locale={language:'zh-CN'},pauseBootstrap=false,pauseAuthentication=false,pauseSnapshot=false,lookupAccepted=false,readKeyError,runError,snapshotPatch,
   savedAccounts=[account], checkResult={valid:true,modelAvailable:true}, cachedInstallation=false, bridgeExit, bridgeError,
-  capabilities=['sessions.resume','session.model'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation, featureRequest}={}) {
+  capabilities=['sessions.resume','session.model'], resumeEvents=[], pauseCache=false, closeDuringResume=false, pauseStage='', foregroundBeforeConfigure, cacheImplementation, featureRequest, browserDependency}={}) {
   const records=new Map(), calls=[], views=[], timings=[], remembered=[], bootstrapContracts=[], channels=[], updateRequests=[];
   let releaseStage; const stageGate=pauseStage?new Promise(resolve=>{releaseStage=resolve;}):Promise.resolve();
   let invalidations=0, cacheRelease, bridgeOpens=0;
@@ -86,6 +86,7 @@ export function harness({identityAccess=()=>()=>{},locale={language:'zh-CN'},pau
   const {AgentRuntime}=loadEts('entry/src/main/ets/core/agent/AgentRuntime.ets',{
  '../workspace/SessionDeletion':{sessionDeletionPending:()=>false},
  '../network/NetworkProxyRemote':{NetworkProxyRemote:class{}},
+    ...(browserDependency ? {'../browser/LocalBrowserRuntime':browserDependency} : {}),
     '../workspace/TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     './AgentAccount':agentAccountModel,
     './AgentErrorKind':errorKindModel,

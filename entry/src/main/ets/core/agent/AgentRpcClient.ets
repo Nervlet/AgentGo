@@ -2,6 +2,7 @@ import { remoteErrorMessage } from './RemoteAgentMessages';
 import { localized } from '../../shared/i18n/Localization';
 import { AgentParams, AgentResult, AgentEnvelope, AgentEvent, AgentRequest } from './AgentProtocol';
 import { SshTextWriter } from '../ssh/SshTextWriter';
+import { LocalBrowserReply, LocalBrowserRequest, LocalBrowserResult, validLocalBrowserRequest } from '../browser/LocalBrowserRuntime';
 /** A well-formed server rejection is distinct from an unconfirmed send/timeout/disconnect. */
 export class AgentRemoteError extends Error {
   code: string;
@@ -29,9 +30,46 @@ export class AgentRpcClient {
   private pending: Map<string, PendingRequest> = new Map<string, PendingRequest>();
   private onEvent: (event: AgentEvent) => void;
   private onClosed: (reason: string) => void;
-  constructor(wire: SshTextWriter, onEvent: (event: AgentEvent) => void,
-    onClosed: (reason: string) => void = (_reason: string): void => {}) {
-    this.wire = wire; this.onEvent = onEvent; this.onClosed = onClosed;
+  private onBrowser?: (request: LocalBrowserRequest, current: () => boolean) => Promise<LocalBrowserResult>;
+  private browserBusy: boolean = false;
+  private browserTimeoutMs: number;
+  constructor(wire: SshTextWriter, onEvent: (event: AgentEvent) => void, onClosed: (reason: string) => void = (_reason: string): void => {},
+    onBrowser?: (request: LocalBrowserRequest, current: () => boolean) => Promise<LocalBrowserResult>, browserTimeoutMs: number = 12000) {
+    this.wire = wire; this.onEvent = onEvent; this.onClosed = onClosed; this.onBrowser = onBrowser;
+    this.browserTimeoutMs = browserTimeoutMs;
+  }
+  private async browser(request: LocalBrowserRequest): Promise<void> {
+    const handler = this.onBrowser;
+    if (this.closed || !handler) return;
+    if (this.browserBusy) {
+      await this.replyBrowser({ id: request.id, error: 'Another browser request is still running. Check its result before trying again.' });
+      return;
+    }
+    this.browserBusy = true;
+    let live = true;
+    let timer = -1;
+    const deadline = Date.now() + this.browserTimeoutMs;
+    let reply: LocalBrowserReply;
+    try {
+      const timeout = new Promise<LocalBrowserResult>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error('The App browser did not finish in time. Inspect the page before repeating an action.'));
+        }, this.browserTimeoutMs);
+      });
+      const current = (): boolean => live && !this.closed && Date.now() < deadline;
+      reply = { id: request.id, result: await Promise.race([handler(request, current), timeout]) };
+    } catch (error) {
+      reply = { id: request.id, error: ((error as Error).message || 'Browser operation failed.').slice(0, 240) };
+    } finally {
+      live = false;
+      if (timer !== -1) clearTimeout(timer);
+      this.browserBusy = false;
+    }
+    await this.replyBrowser(reply);
+  }
+  private async replyBrowser(reply: LocalBrowserReply): Promise<void> {
+    try { if (!this.closed) await this.request('browser.reply', { browserReply: reply }, 5000); }
+    catch (_) {} // A changed or gone owner must not replay a device-side operation.
   }
   request(method: string, params: AgentParams, timeout: number = 45000): Promise<AgentResult> {
     if (this.closed) return Promise.reject(new Error(localized($r('app.string.agent_remote_connection_closed_114'))));
@@ -71,6 +109,14 @@ export class AgentRpcClient {
       let envelope: AgentEnvelope;
       try { envelope = JSON.parse(line) as AgentEnvelope; } catch (_) { this.close(localized($r('app.string.agent_invalid_remote_protocol_format_121'))); return; }
       if (!envelope || envelope.v !== 3) { this.close(localized($r('app.string.agent_incompatible_remote_protocol_version_122'))); return; }
+      if (envelope.browser !== undefined) {
+        if (!this.onBrowser || !validLocalBrowserRequest(envelope.browser) || envelope.event || envelope.id !== undefined ||
+          envelope.result !== undefined || envelope.error !== undefined) {
+          this.close(localized($r('app.string.agent_invalid_remote_protocol_format_121'))); return;
+        }
+        void this.browser(envelope.browser);
+        continue;
+      }
       if (envelope.event) {
         const event = envelope.event;
         if (!validEvent(event) || envelope.id !== undefined || envelope.result !== undefined || envelope.error !== undefined) {

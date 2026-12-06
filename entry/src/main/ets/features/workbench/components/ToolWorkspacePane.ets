@@ -11,7 +11,7 @@ import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { TerminalPane } from '../../terminal/components/TerminalPane';
 import { TerminalActionsMenu } from '../../terminal/components/TerminalActionsMenu';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ProjectWorkspace, TaskSession, ToolKind, ToolSession, ToolRailEntry, toolRailEntries, TERMINAL_GROUP_ID, rememberedTerminalId, activeWorkspaceTool } from '../../../core/workspace/WorkbenchModels';
+import { ProjectWorkspace, TaskSession, ToolKind, ToolSession, ToolRailEntry, toolRailEntries, TERMINAL_GROUP_ID, rememberedTerminalId, activeWorkspaceTool, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { FormAction } from '../../../shared/components/FormAction';
 import { IconButton } from '../../../shared/components/IconButton';
@@ -20,6 +20,9 @@ import { WorkbenchLayoutAction, fullscreenToolInsets, fullscreenTerminalInsets, 
 import { TerminalRuntime } from '../../../core/workspace/TerminalRuntime';
 import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
+import { workspaceArkWebAvailable } from '../../../core/browser/LocalBrowserRuntime';
+import { LocalBrowserPane } from './LocalBrowserPane';
+import { SessionBrowserTab } from '../../../core/browser/SessionBrowserTabs';
 
 // Layout and tabs only. TerminalRuntime owns connections independently of views.
 @Component
@@ -41,6 +44,9 @@ export struct ToolWorkspacePane {
   workspaceActions?: ApplicationWorkspace;
   @Prop host: HostProfile | undefined = undefined;
   @Prop paneVisible: boolean = true;
+  @Prop @Watch('onWorkspaceChanged') browserSelected: boolean = false;
+  @Prop browserPaneVisible: boolean = false;
+  @Prop browserTabs: SessionBrowserTab[] = [];
   @Prop terminalFocusTarget: string = '';
   @Prop terminalFocusRequest: number = 0;
   onTerminalFocusHandled: (id: string, request: number) => void = (_id: string, _request: number): void => {};
@@ -101,8 +107,9 @@ export struct ToolWorkspacePane {
       this.lastTerminalTabSelection = this.workspace.activeTabId;
       this.revealActiveTerminal();
     }
-    if (this.toolRailVisible() && this.lastVisibleTabId !== this.workspace.activeTabId) {
-      this.lastVisibleTabId = this.workspace.activeTabId;
+    const railSelection = this.browserSelected ? 'browser' : this.workspace.activeTabId;
+    if (this.toolRailVisible() && this.lastVisibleTabId !== railSelection) {
+      this.lastVisibleTabId = railSelection;
       setTimeout((): void => {
         if (this.toolRailVisible()) {
           const index = this.railEntries().findIndex((entry: ToolRailEntry) => this.railEntrySelected(entry));
@@ -112,18 +119,27 @@ export struct ToolWorkspacePane {
     }
   }
 
+  private browserAvailable(): boolean { return workspaceArkWebAvailable(isGlobalTask(this.task), this.host); }
+
   private activeTool(): ToolSession | undefined {
     const active = activeWorkspaceTool(this.workspace);
-    if (this.host || active?.kind === 'tree') return active;
+    if (active?.kind !== 'browser' && (this.host || active?.kind === 'tree')) return active;
     return this.workspace.tabs.find((tab: ToolSession) => tab.kind === 'tree');
   }
 
   private activeKind(): ToolKind {
+    if (this.browserSelected && this.browserAvailable()) return 'browser';
     return this.activeTool()?.kind ?? (this.host ? 'terminal' : 'tree');
   }
 
+  private browserTabVisible(tab: SessionBrowserTab): boolean {
+    return this.browserPaneVisible && this.task.id === tab.taskId && (this.host?.id ?? '') === tab.hostId;
+  }
+
+  private fileToolVisible(): boolean { return !['terminal', 'ports', 'browser'].includes(this.activeKind()); }
+
   private toolIcon(kind: ToolKind): string {
-    if (kind === 'ports') return 'link';
+    if (kind === 'ports' || kind === 'browser') return 'link';
     if (kind === 'diff') return 'diff';
     if (kind === 'git') return 'git';
     if (kind === 'tree') {
@@ -152,7 +168,7 @@ export struct ToolWorkspacePane {
 
   private railEntries(): ToolRailEntry[] {
     this.appLanguageRevision;
-    return toolRailEntries().filter((entry: ToolRailEntry) => !!this.host || entry.kind === 'tree');
+    return toolRailEntries(this.browserAvailable()).filter((entry: ToolRailEntry) => !!this.host || entry.kind === 'tree' || entry.kind === 'browser');
   }
   private toolRailVisible(): boolean { return !this.windowChrome.enabled && !this.fullscreen && !this.railHidden; }
   private headerActionsWidth(): number {
@@ -401,10 +417,17 @@ export struct ToolWorkspacePane {
           Column() { this.terminalContent() }.width('100%').height('100%')
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
           WorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host, taskId: this.task.id, onReadChanges: this.onReadChanges,
-            kind: this.activeKind(), visible: this.paneVisible && this.activeKind() !== 'terminal' && this.activeKind() !== 'ports',
+            kind: this.activeKind() === 'browser' ? 'tree' : this.activeKind(), visible: this.paneVisible && this.fileToolVisible(),
             topReserved: this.headerActionsWidth(),
             onManageCredentials: this.onManageWorkspaceCredentials })
-            .width('100%').height('100%').visibility(this.activeKind() === 'terminal' || this.activeKind() === 'ports' ? Visibility.Hidden : Visibility.Visible)
+            .width('100%').height('100%').visibility(this.fileToolVisible() ? Visibility.Visible : Visibility.Hidden)
+          // Selection, resizing and changing tools hide a resident tab without destroying its WebView.
+          ForEach(this.browserTabs.filter((tab: SessionBrowserTab): boolean => tab.resident), (tab: SessionBrowserTab): void => {
+            LocalBrowserPane({ taskId: tab.taskId, hostId: tab.hostId, released: tab.released, visible: this.browserTabVisible(tab) })
+              .padding({ top: M.touchSize }).width('100%').height('100%')
+              .visibility(this.browserTabVisible(tab) ? Visibility.Visible : Visibility.Hidden)
+              .accessibilityLevel(this.browserTabVisible(tab) ? 'auto' : 'no-hide-descendants')
+          }, (tab: SessionBrowserTab): string => tab.taskId + ':' + tab.hostId)
           if (this.host) PortForwardingPane({ host: this.host, credentials: this.credentials, drafts: this.portForwardDrafts, actions: this.workspaceActions,
             topReserved: this.windowChrome.enabled ? this.headerActionsWidth() : 0,
             backRequest: this.portForwardDrafts.backRequest, onReturnChat: this.onReturnChat })

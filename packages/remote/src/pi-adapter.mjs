@@ -15,6 +15,7 @@ import {conversationImageRefs} from './conversation-content.mjs';
 import {writeToolWithDiff,editToolWithDiff} from './tool-diff.mjs';
 import {turnChangesExtension} from './turn-changes.mjs';
 import {bindPiQueue} from './pi-queue.mjs';
+import {deviceBrowserTool} from './device-browser.mjs';
 import {PI_VERSION,dependencyVersion} from './dependencies.mjs';
 import { builtinExtensionFactories } from './plugins.mjs';
 import {completionTool,worktreeInstructions} from './worktree-completion.mjs';
@@ -90,7 +91,9 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     extensionFactories:[privacy,changes.extension,...builtinExtensionFactories(),...await mcpExtensionFactories(config,sdk)],
     agentsFilesOverride:()=>({agentsFiles:agentInstructions(config.cwd,config.resourceHome)}),
     systemPrompt:'',appendSystemPrompt:['You are AgentGo, a coding assistant running on the remote machine. The user interacts from a mobile app. Use the selected project directory. The built-in read, bash, edit, write, grep, find and ls tools execute directly; there is no App tool-approval step. Do not claim an approval gate exists. Report results accurately.',
-      ARTIFACT_INSTRUCTIONS,...(config.workspace?[worktreeInstructions]:[])]
+      ARTIFACT_INSTRUCTIONS,
+      ...(config.localBrowser?['Use the Codemode device_browser tool for interactive web tasks in this local HiShell run. It uses the AgentGo ArkWeb pane, not Chrome or Playwright. Do not suggest installing a different browser just because it is absent on the SSH host.']:[]),
+      ...(config.workspace?[worktreeInstructions]:[])]
   });
   const loadedExtensions=resourceLoader.getExtensions();
   const privacyHook=loadedExtensions.extensions.find(extension=>extension.path==='<inline:nervlet-credential-privacy>');
@@ -114,7 +117,8 @@ async function buildPiRun(config,{onEvent,selection,apiKey,credential,sdk,ai,rel
     cwd:config.cwd,agentDir,modelRuntime,model,thinkingLevel,settingsManager,resourceLoader,sessionManager,
     // Pi treats `tools` as a registry allowlist. defaultTools preserves the
     // initial loadout while allowing the trusted MCP extension to register tools.
-    customTools:[...presentationTools,writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey),...(config.workspace?[completionTool(value=>{receipt=redact(value,apiKey);})]:[])]
+    customTools:[...presentationTools,...(config.localBrowser?[deviceBrowserTool(config.localBrowser)]:[]),
+      writeToolWithDiff(sdk,config.cwd,apiKey),editToolWithDiff(sdk,config.cwd,apiKey),...(config.workspace?[completionTool(value=>{receipt=redact(value,apiKey);})]:[])]
   });
   let extensionError=false;
   await session.bindExtensions({mode:'print',onError:()=>{extensionError=true;void session.abort();},abortHandler:()=>{void session.abort();}});

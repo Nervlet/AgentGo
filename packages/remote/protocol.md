@@ -11,6 +11,12 @@ Only protocol v3 and SQLite control schema version 1 are supported. Pi's own ver
 
 `tools.codemode` and `tools.mcp` advertise the maintained Pi extensions. MCP configuration is machine-owned, outside this model-credential protocol; it is not an instruction to execute project-local MCP configurations.
 
+## On-device browser callbacks
+
+`browser.device` is advertised only by the native OpenHarmony runtime. A subscribed App connection can set `localBrowser:true` on a new `run.start` to bind `device_browser` to that connection and request ID. The App enables this by default for a newly submitted turn in the foreground device-local HiShell chat. The dedicated App WebView opens on demand; neither opening the pane nor manually granting a site is a prerequisite. Other chats, recovery and ordinary SSH do not inherit this run's binding.
+
+The daemon sends `{v:3,browser:{id,sessionId,requestId,action,url?,ref?}}` over the same SSH channel, outside the conversation event stream. Actions are `open`, `snapshot`, `click` and `screenshot`. The App responds via `browser.reply({browserReply:{id,result?,error?}}) -> {accepted:boolean}`. A callback has one reply; disconnect, a new handshake, unsubscribe, run cancellation or timeout cannot replay a click. The App bounds DOM and screenshot data, keeps raw selectors inside the view, and restricts top-level navigation to HTTP(S) in its own WebView. Run bindings and callbacks are not synchronized or persisted.
+
 ## Shared model and proxy ownership
 
 New-chat defaults are public, syncable App preferences, independent of OAuth login. Session selection is remote-owned; cloud session locators do not carry another copy. `session.model` advertises `session.model.set({sessionId,modelRevision,model}) -> {snapshot}`: revision starts at zero for an unset choice and advances on each explicit selection. An outdated revision returns MODEL_CONFLICT; active/recovering/mutating sessions reject changes. Snapshots include optional `model`, `modelRevision`, and `activeModel`. A `session.model` event carries `{model,modelRevision}`. The first accepted run initializes an unset selection. Each accepted run captures its own model in `run.started.data.model`; completion clears activeModel, not the preferred model. Forks inherit the source selection.

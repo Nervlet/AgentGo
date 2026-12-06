@@ -16,6 +16,27 @@ test('a run uses an independent connection and never persists or publishes the A
   assert.equal(JSON.stringify(h.views).includes(secret),false);
 });
 
+test('new foreground HiShell sends offer the App browser before any pane opens', async () => {
+  const browserDependency = loadEts('entry/src/main/ets/core/browser/LocalBrowserRuntime.ets', {
+    '@kit.ArkTS': { url: { URL } }, '@kit.BasicServicesKit': { deviceInfo: { deviceType: '2in1', distributionOSApiVersion: 260001 } }
+  }, { canIUse: () => true });
+  const browser = browserDependency.LocalBrowserRuntime;
+  const detach = browser.attachPresenter({ available: (hostId, taskId) => hostId === host.id && taskId === task.id,
+    show: () => assert.fail('Sending should not open a browser until the first tool request') });
+  try {
+    const hishell = { ...host, hostname: '127.0.0.1', localEnvironment: 'hishell' };
+    for (const [targetHost, capabilities, localBrowser] of [
+      [hishell, ['sessions.resume', 'browser.device'], true],
+      [hishell, ['sessions.resume'], undefined],
+      [{ ...hishell, localEnvironment: undefined }, ['sessions.resume', 'browser.device'], undefined]
+    ]) {
+      const h = harness({ browserDependency, capabilities });
+      await h.runtime.send(task, targetHost);
+      assert.equal(h.calls.find(call => call.method === 'run.start').params.localBrowser, localBrowser);
+    }
+  } finally { detach(); }
+});
+
 test('connect clears a pending request the remote explicitly rejected', async () => {
   const h = harness({ lookupAccepted: false });
   h.records.set(task.id, { taskId: task.id, enabled: true, afterSeq: 0,

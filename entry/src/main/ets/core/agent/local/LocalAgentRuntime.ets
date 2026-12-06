@@ -29,6 +29,11 @@ import { localCredentialReference } from './LocalCredentialReference';
 import { LocalToolScheduler } from './LocalToolScheduler';
 import { localImagePreview } from './LocalImagePreview';
 import { findCapabilityDefinition } from '../../application/CapabilityDefinitions';
+import { LocalBrowserContinuation, LocalBrowserRequest, LocalBrowserRuntime, RetainedBrowserTab, appArkWebAvailable, validLocalBrowserRequest } from '../../browser/LocalBrowserRuntime';
+
+const DEVICE_BROWSER_TOOL: string = 'device_browser';
+interface LocalBrowserImage { type: string; mimeType: string; data: string; }
+interface LocalBrowserImageResult { content: LocalBrowserImage[]; }
 interface LocalNamingMessage { role: string; text: string; }
 class LocalNamingJob {
   taskId: string = ''; runId: string = ''; key: string = ''; suggestion: boolean = false; sideChat: boolean = false;
@@ -40,9 +45,13 @@ class LocalSessionAccess {
   resolve: (value: LocalDurableView) => void = () => {};
   reject: (error: Error) => void = () => {};
 }
-interface LocalShellCall { cancelled: boolean; }
+interface LocalCancelableCall { cancelled: boolean; }
+interface LocalBrowserResume { originRunId: string; tab: RetainedBrowserTab; inspected: boolean; }
 class LocalSession {
-  shellCalls: Map<string, LocalShellCall> = new Map<string, LocalShellCall>();
+  cancelableCalls: Map<string, LocalCancelableCall> = new Map<string, LocalCancelableCall>();
+  browserRunId: string = '';
+  browserContinuation?: LocalBrowserContinuation;
+  browserResume?: LocalBrowserResume;
   record: LocalAgentRecord; busy: boolean = false; error: string = ''; errorResource?: Resource; stopping: boolean = false;
   toolQueue: Promise<void> = Promise.resolve();
   scheduler: LocalToolScheduler = new LocalToolScheduler();
@@ -87,8 +96,20 @@ export class LocalAgentRuntime {
     if(!this.foreground||!this.engineReady||!this.executable()||!AppIdentityRuntime.signedIn())return;
     this.sessions.forEach((session: LocalSession)=>{if(session.loaded&&!session.loading&&session.record.resume?.paused&&!session.busy&&!session.pausing)this.resume(session).catch(()=>{});});
   }
+  private suspendBrowser(session: LocalSession): void {
+    const pending = session.record.resume;
+    if (session.browserRunId && session.browserRunId === session.runId && pending && !pending.recovery) {
+      const previous = session.browserResume;
+      const tab = previous?.tab ?? LocalBrowserRuntime.rememberTab('', session.record.taskId);
+      session.browserResume = tab && (!previous || previous.originRunId === pending.originRunId) && LocalBrowserRuntime.sameTab(tab) ?
+        { originRunId: pending.originRunId, tab, inspected: false } : undefined;
+    }
+    session.browserRunId = ''; session.browserContinuation = undefined;
+  }
+
   private pause(session: LocalSession): void {
     const runId=session.runId;if(!runId||session.stopping||session.pausing)return;
+    this.suspendBrowser(session);
     session.pausing=true;if(session.record.resume)session.record.resume.paused=true;
     try{this.store.save(session.record);}catch(_){this.setErrorResource(session, $r('app.string.agent_could_not_save_background_progress_354'));}
     this.sendCommand({kind:'pause',taskId:session.record.taskId,runId}).catch(()=>this.settlePause(session,runId));
@@ -97,6 +118,7 @@ export class LocalAgentRuntime {
   }
   private settlePause(session: LocalSession, runId: string): void {
     if(session.runId!==runId)return;
+    this.suspendBrowser(session);
     if(session.record.resume)session.record.resume.paused=true;
     this.event(session,runId,'run.paused',{});session.pausing=false;session.busy=false;session.stopping=false;
     try{this.store.save(session.record);}catch(_){this.setErrorResource(session, $r('app.string.agent_could_not_save_background_progress_354'));}
@@ -115,10 +137,20 @@ export class LocalAgentRuntime {
       const instructions=await MachineInstructionsRuntime.read(resolveInstructionsTarget([],'local'));
       if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
       const mcpServers = await McpService.manager().list(); identity();
+      const pending = session.record.resume;
+      if (!pending?.paused || !this.foreground || !this.engineReady || !this.executable()) return;
+      const browser = session.browserResume;
+      const restoreBrowser = !pending.recovery && appArkWebAvailable() && browser?.originRunId === pending.originRunId &&
+        LocalBrowserRuntime.sameTab(browser.tab);
       const runId='local-'+util.generateRandomUUID();session.runId=runId;session.account=account;this.setError(session, '');session.stopping=false;
-      session.record.resume.paused=false;this.event(session,runId,'run.resumed',{});this.store.save(session.record);this.publish(session);
-      await this.sendCommand({kind:'start',taskId:session.record.taskId,runId,resume:true,prompt:session.record.resume.prompt,requestId:session.record.resume.originRunId,replaceEntryId:session.record.resume.replaceEntryId,recovery:session.record.resume.recovery,recoveryRevision:session.record.resume.recoveryRevision,
-        machineInstructions:instructions.content,mcpServers,
+      session.browserRunId = restoreBrowser ? runId : '';
+      if (restoreBrowser && browser) browser.inspected = false;
+      else session.browserResume = undefined;
+      session.browserContinuation = undefined;
+      pending.paused=false;this.event(session,runId,'run.resumed',{});this.store.save(session.record);this.publish(session);
+      await this.sendCommand({ kind: 'start', taskId: session.record.taskId, runId, resume: true, prompt: pending.prompt,
+        requestId: pending.originRunId, replaceEntryId: pending.replaceEntryId, recovery: pending.recovery, recoveryRevision: pending.recoveryRevision,
+        restoredBrowser: restoreBrowser || undefined, machineInstructions: instructions.content, mcpServers,
         credentialReference:localCredentialReference(runId,account.provider === 'openai-codex' ? credential.accountId : undefined),selection:{provider:account.provider,modelId:session.modelId,
         thinkingLevel:session.thinkingLevel,baseUrl:account.baseUrl,config:account.config}});
     } catch(error) {
@@ -150,7 +182,13 @@ export class LocalAgentRuntime {
   }
   setForeground(active: boolean): void {
     this.foreground = active;
-    if (!active) this.naming.forEach((job: LocalNamingJob) => this.cancelAuxiliaryText(job.key));
+    if (!active) {
+      this.sessions.forEach((session: LocalSession) => {
+        if (LocalBrowserRuntime.backgroundAllowed() && session.browserContinuation?.current('', session.record.taskId) === true) return;
+        this.suspendBrowser(session);
+      });
+      this.naming.forEach((job: LocalNamingJob) => this.cancelAuxiliaryText(job.key));
+    }
     if(active){if(!this.engineReady)this.retryEngine();this.resumePending();}
     else if(!this.executable())this.executionChanged(false);
   }
@@ -472,7 +510,8 @@ export class LocalAgentRuntime {
     if (!allowPaused && session.record.resume?.paused) throw new Error(localized($r('app.string.agent_the_session_is_paused_resume_or_stop_it_first_391')));
     if (!allowPaused && session.execution.status === 'running' && !session.record.resume) throw new Error(localized($r('app.string.agent_the_previous_task_has_not_ended_stop_it_first_392')));
   }
-  async send(task: TaskSession, preserveDraft: boolean = false, replaceEntryId?: string, recovery?: 'continue' | 'retry'): Promise<void> {
+  async send(task: TaskSession, preserveDraft: boolean = false, replaceEntryId?: string, recovery?: 'continue' | 'retry',
+    browserContinuation?: LocalBrowserContinuation): Promise<void> {
     const identity = AppIdentityRuntime.access();
     this.cancelTitle(task.id); this.cancelPromptSuggestion(task.id);
     this.open(task); const session = this.session(task.id); await this.load(session); this.assertIdle(session);
@@ -504,12 +543,18 @@ export class LocalAgentRuntime {
       const mcpServers = await McpService.manager().list(); identity();
       session.account = account; session.stopping = false;
       const runId = 'local-' + util.generateRandomUUID(); session.runId = runId;
+      const browser = !recovery && !preserveDraft && this.foreground && appArkWebAvailable() &&
+        LocalBrowserRuntime.available('', task.id, browserContinuation);
+      session.browserRunId = browser ? runId : '';
+      session.browserContinuation = browser ? browserContinuation : undefined;
+      session.browserResume = undefined;
       // Commit the new prompt with the run marker before the Web engine can start.
       session.record.resume={originRunId:runId,prompt,paused:false,replaceEntryId,preserveDraft,recovery,recoveryRevision};
       this.event(session, runId, 'run.started', { prompt, replaceEntryId, operation: recovery });
       this.store.save(session.record); this.publish(session, preserveDraft || replaceEntryId ? '' : prompt);
       await this.sendCommand({ kind: 'start', taskId: task.id, runId, requestId: runId, replaceEntryId, recovery, recoveryRevision, abortPrevious: session.record.abortPending, prompt,
-        mcpServers, machineInstructions: machineInstructions.content, credentialReference: localCredentialReference(runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
+        localBrowserAvailable: browser || undefined, mcpServers, machineInstructions: machineInstructions.content,
+        credentialReference: localCredentialReference(runId, account.provider === 'openai-codex' ? credential.accountId : undefined),
         selection: { provider: account.provider, modelId, thinkingLevel: session.thinkingLevel, fastMode: session.fastMode,
           baseUrl: account.baseUrl, config: account.config } });
     } catch (error) {
@@ -527,6 +572,7 @@ export class LocalAgentRuntime {
   stop(taskId: string): void {
     const session = this.sessions.get(taskId); const runId = session?.runId;
     if(!session)return;
+    session.browserRunId = ''; session.browserContinuation = undefined; session.browserResume = undefined;
     session.record.resume=undefined;session.record.abortPending=true;session.pausing=false;try{this.store.save(session.record);}catch(_){this.setErrorResource(session, $r('app.string.agent_could_not_save_stop_state_check_available_storage_400'));}
     if(!runId){this.publish(session);if(this.engineReady)this.stopPending(session);return;}
     session.stopping = true; this.http.cancelRun(runId); this.mcpHttp.cancelRun(runId); this.publish(session);
@@ -567,6 +613,16 @@ export class LocalAgentRuntime {
     try { this.store.save(session.record); } catch (_) { this.setErrorResource(session, $r('app.string.agent_execution_stopped_but_history_could_not_be_saved_check_403')); }
     this.publish(session);
   }
+  private async executeBrowser(request: LocalBrowserRequest, current: () => boolean,
+    continuation?: LocalBrowserContinuation, restoredTab?: RetainedBrowserTab): Promise<string> {
+    const result = await LocalBrowserRuntime.call('', request, current, continuation, restoredTab);
+    if (request.action !== 'screenshot') return JSON.stringify(result);
+    if (!result.png || result.png.length > 900000) throw new Error('The screenshot is too large. Reduce the browser pane size and try again.');
+    const image: LocalBrowserImage = { type: 'image', mimeType: 'image/png', data: result.png };
+    const output: LocalBrowserImageResult = { content: [image] };
+    return JSON.stringify(output);
+  }
+
   receive(raw: string): void { this.handle(raw).catch(() => {}); }
   private async handle(raw: string): Promise<void> {
     if (raw.length > 10 * 1024 * 1024) return;
@@ -600,6 +656,7 @@ export class LocalAgentRuntime {
         else if (session.publishTimer === -1) session.publishTimer = setTimeout(() => this.publish(session), 50);
         if (!session.runId) {
           this.http.cancelRun(runId); this.mcpHttp.cancelRun(runId); session.stopping = false; session.record.resume=undefined;
+          session.browserRunId = ''; session.browserContinuation = undefined; session.browserResume = undefined;
           if (packet.type === 'run.failed') session.record.abortPending = true;
           this.store.save(session.record);
           // Abort or a lost acknowledgement can leave receipts after the live bridge closes.
@@ -649,41 +706,61 @@ export class LocalAgentRuntime {
         }
         this.store.save(session.record); await reply();
       } else if (packet.kind === 'tool.cancel') {
-        const call = session.shellCalls.get(packet.id ?? '');
+        const call = session.cancelableCalls.get(packet.id ?? '');
         if (call) call.cancelled = true;
       } else if (packet.kind === 'tool') {
         const shell = packet.name === LOCAL_WORKSPACE_SHELL_TOOL ? this.localShell : undefined;
+        const browser = packet.name === DEVICE_BROWSER_TOOL;
         if (packet.name === LOCAL_WORKSPACE_SHELL_TOOL && (!packet.id || !shell?.available())) {
           await reply('', localized($r('app.string.workspace_local_shell_unavailable'))); return;
         }
         const callId = packet.id ?? '';
-        const shellCall: LocalShellCall | undefined = shell ? { cancelled: false } : undefined;
-        if (shellCall) session.shellCalls.set(callId, shellCall);
+        const restoredBrowser = session.browserResume;
+        const browserAllowed = (): boolean => session.browserRunId === runId && appArkWebAvailable() &&
+          (this.foreground || (LocalBrowserRuntime.backgroundAllowed() && session.browserContinuation?.current('', taskId) === true)) &&
+          LocalBrowserRuntime.available('', taskId, session.browserContinuation);
+        const request: LocalBrowserRequest | undefined = browser && packet.args?.action ? {
+          id: callId, requestId: runId, sessionId: taskId, action: packet.args.action, url: packet.args.url, ref: packet.args.ref
+        } : undefined;
+        if (browser && !browserAllowed()) { await reply('', 'The built-in browser is unavailable for this run. Return to its chat to use the browser.'); return; }
+        if (browser && (!validLocalBrowserRequest(request) || !/^durable-[1-9]\d*$/.test(packet.toolCallId ?? ''))) {
+          await reply('', 'The browser request is invalid. Use an HTTP or HTTPS URL for open, or a current snapshot reference for click.'); return;
+        }
+        const cancelable: LocalCancelableCall | undefined = shell || browser ? { cancelled: false } : undefined;
+        if (cancelable) {
+          if (session.cancelableCalls.has(callId)) return;
+          session.cancelableCalls.set(callId, cancelable);
+        }
         const active = (): boolean => !session.stopping && !session.pausing && session.runId === runId &&
-          this.executable() && shellCall?.cancelled !== true;
+          this.executable() && cancelable?.cancelled !== true && (!browser || browserAllowed());
         const operation = async (): Promise<void> => {
           if (!active()) { await reply('', localized($r('app.string.agent_execution_stopped_408'))); return; }
-          if (!packet.toolCallId || !packet.name || !packet.args || (!shell && !this.tools)) {
+          if (!packet.toolCallId || !packet.name || !packet.args || (!shell && !browser && !this.tools)) {
             await reply('', localized($r('app.string.agent_invalid_app_tool_request_411'))); return;
           }
           const previous = session.record.receipts.find((r: LocalToolReceipt) => r.id === packet.toolCallId);
           if (previous && (previous.state === 'completed' || findCapabilityDefinition(packet.name)?.readOnly !== true)) {
             await reply(previous.result ?? '', previous.state === 'started' ? localized($r('app.string.agent_the_result_of_this_operation_is_unconfirmed_query_it_412')) : previous.error ? previous.result ?? localized($r('app.string.agent_tool_execution_failed_413')) : ''); return;
           }
+          if (browser && restoredBrowser && !restoredBrowser.inspected && request?.action !== 'snapshot') {
+            await reply('', 'Take a fresh snapshot of the original tab before continuing. Do not repeat earlier actions without checking the page.'); return;
+          }
           const receipt: LocalToolReceipt = previous ?? { id: packet.toolCallId, state: 'started' };
           if (!previous) session.record.receipts.push(receipt);
           this.store.save(session.record);
           try {
-            const result = shell ? await shell.execute(packet.args, active) :
+            const result = browser ? await this.executeBrowser(request!, active, session.browserContinuation, restoredBrowser?.tab) :
+              shell ? await shell.execute(packet.args, active) :
               await this.tools!(packet.name, packet.args, taskId, taskId + ':' + packet.toolCallId);
             if (result.length > 1024 * 1024) throw new Error(localized($r('app.string.agent_tool_result_is_too_large_narrow_the_query_and_414')));
             receipt.result = result; receipt.state = 'completed'; this.store.save(session.record);
+            if (browser && restoredBrowser && request?.action === 'snapshot' && active()) restoredBrowser.inspected = true;
             await reply(receipt.result);
           } catch (error) { await reply('', (error as Error).message); }
         };
-        const running = session.scheduler.submit(!shell && findCapabilityDefinition(packet.name ?? '')?.readOnly === true, operation);
+        const running = session.scheduler.submit(!shell && !browser && findCapabilityDefinition(packet.name ?? '')?.readOnly === true, operation);
         session.toolQueue = Promise.all([session.toolQueue.catch(() => {}), running]).then(() => {});
-        try { await running; } finally { if (shellCall) session.shellCalls.delete(callId); }
+        try { await running; } finally { if (cancelable) session.cancelableCalls.delete(callId); }
       } else if (packet.kind === 'mcp.http') {
         await this.mcpHttp.request(packet, (command: LocalAgentCommand) => { this.sendCommand(command).catch(() => {}); },
           (): boolean => !session.stopping && !session.pausing && this.executable() && session.runId === runId);

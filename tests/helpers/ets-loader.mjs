@@ -77,6 +77,9 @@ export function runEts(code, globals = {}) {
       return models.get(key);
     }
     if (/(?:^|\/)RemoteAgentMessages$/.test(name)) return loadEts('entry/src/main/ets/core/agent/RemoteAgentMessages.ets', {}, { __testLocaleState: state });
+    if (/(?:^|\/)LocalBrowserRuntime$/.test(name)) return loadEts('entry/src/main/ets/core/browser/LocalBrowserRuntime.ets', {
+      '@kit.ArkTS': { url: { URL } }, '@kit.BasicServicesKit': { deviceInfo: { deviceType: 'phone' } }
+    });
     if (name === '@kit.LocalizationKit') return native.kit;
     if (!globals.require) throw new Error('Unexpected dependency: ' + name);
     return globals.require(name);
