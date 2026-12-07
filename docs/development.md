@@ -52,7 +52,13 @@ node scripts/check-line-length.mjs
 
 ## 发布
 
-[HarmonyOS release](../.github/workflows/harmony-release.yml) 启用时，`main` 更新 Dev 预发布，`vX.Y.Z` 标签构建正式发布包。打标签前同步 [AppScope/app.json5](../AppScope/app.json5) 和 [CHANGELOG.md](../CHANGELOG.md) 的发布版本。应用市场送审和上架另行完成；付费下载、购买权益和加密分发以应用市场分发流程验证，不用侧载或 IAP 沙箱替代。Runtime 单独使用数字版本号，同一版本及平台的归档不可变。
+Dev 和正式版共用 `main` 的源码，应用市场限制只在正式构建生效。不为每个版本长期留分支。审核期间需要冻结候选或独立修复时，才从选定的提交开短期分支，例如 `release/1.2.5`；审核修复同步回 `main`，发布后可删除临时分支。
+
+1. 选定候选提交，在其上更新 [AppScope/app.json5](../AppScope/app.json5) 的 `versionName`、`versionCode` 和 [CHANGELOG.md](../CHANGELOG.md) 的版本段落。
+2. 从候选提交构建并验证正式包。应用市场送审时记录源码提交号、提交的 `versionName` / `versionCode` 和签名 `.app` 的 SHA-256；Dev HAP 和审核预览不能作为正式提交包。
+3. 用不可移动的 `vX.Y.Z` 标签标记实际发布的源码。如果审核需要改代码，用修正后的新候选重新构建和记录；线上紧急修复从正式标签切出，修完同步回 `main`。
+
+[HarmonyOS release](../.github/workflows/harmony-release.yml) 启用时，`main` 只更新 GitHub Dev 预发布，`vX.Y.Z` 标签构建 GitHub 正式发布包。应用市场送审和上架仍单独操作；付费下载、购买权益和加密分发以应用市场分发流程验证，不用侧载或 IAP 沙箱替代。Runtime 独立编号，同一版本及平台的归档不可变。
 
 ## 仓库地图
 
