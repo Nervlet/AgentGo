@@ -28,6 +28,7 @@ export struct ConversationListItem {
 
   @ObjectLink row: ConversationListRow;
   @Prop forkEnabled: boolean = false;
+  @Prop forkVisible: boolean = true;
   @Prop editVisible: boolean = false;
   @Prop editEnabled: boolean = false;
   @Prop recovery: boolean = false;
@@ -52,7 +53,8 @@ export struct ConversationListItem {
     Column() {
       if (this.row.kind === 'message') {
         ConversationMessage({ groupedSelection: this.groupedSelection, message: this.row.message,
-          editVisible: this.editVisible, editEnabled: this.editEnabled, onEdit: this.onEdit, forkEnabled: this.forkEnabled, onFork: () => this.onFork(),
+          editVisible: this.editVisible, editEnabled: this.editEnabled, onEdit: this.onEdit,
+          forkEnabled: this.forkEnabled, forkVisible: this.forkVisible, onFork: () => this.onFork(),
           taskId: this.taskId, feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
           onFeedback: this.onFeedback, onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
       } else if (this.row.kind === 'header') {

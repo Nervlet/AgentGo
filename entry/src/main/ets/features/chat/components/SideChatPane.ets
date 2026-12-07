@@ -1,43 +1,67 @@
-import { SideChatTurn } from '../../../core/agent/AgentProtocol';
 import { localized } from '../../../shared/i18n/Localization';
 import { FormFeedback } from '../../../shared/components/FormFeedback';
-import { IconButton } from '../../../shared/components/IconButton';
-import { PageHeader } from '../../../shared/components/PageHeader';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
-import { MarkdownMessage } from './MarkdownMessage';
-import { SideChatView, emptySideChat, SIDE_QUESTION_MAX } from '../model/SideChat';
+import { FrameUpdate } from '../../../shared/model/FrameUpdate';
+import { ComposerCard } from './ComposerCard';
+import { ComposerTextArea } from './ComposerTextArea';
+import { ComposerPrimaryAction } from './ComposerPrimaryAction';
+import { ConversationListItem } from './ConversationListItem';
+import { ConversationListData, ConversationListRow } from '../model/ConversationListData';
+import { ChatMessageState, updateChatMessages } from '../model/MarkdownPresentation';
+import { SideChatView, SideChatExchange, emptySideChat, sideChatTranscript, SIDE_CHAT_EDITOR_ID, SIDE_QUESTION_MAX } from '../model/SideChat';
 
 @Component
 export struct SideChatPane {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
-  @Prop @Watch('scrollToLatest') view: SideChatView = emptySideChat();
+  @Prop @Watch('viewChanged') view: SideChatView = emptySideChat();
+  @Prop @Watch('scheduleLatest') visible: boolean = false;
   @Prop available: boolean = false;
   @Prop unavailable: string = '';
+  @State private focused: boolean = false;
+  @State private composing: boolean = false;
   private scroller: Scroller = new Scroller();
-  private scrollTimer: number = -1;
-  private displayedAnswer: string = '';
-  private displayedCount: number = -1;
-  private displayedQuestion: string = '';
+  private scrollFrame: FrameUpdate = new FrameUpdate(true);
+  private scrollPending: boolean = false;
+  private transcriptKey: string = '';
+  private messages: ChatMessageState[] = [];
+  private listData: ConversationListData = new ConversationListData();
   onDraft: (text: string) => void = () => {};
   onSend: () => void = () => {};
   onStop: () => void = () => {};
-  onClose: () => void = () => {};
 
   private localize(resource: Resource): string {
     this.appLanguageRevision;
     return localized(resource);
   }
 
-  private scrollToLatest(): void {
-    const count = this.view.turns.length;
-    const answer = this.view.turns[count - 1]?.answer ?? '';
-    if (this.displayedCount === count && this.displayedAnswer === answer && this.displayedQuestion === this.view.question) return;
-    this.displayedCount = count; this.displayedAnswer = answer; this.displayedQuestion = this.view.question;
-    if (this.scrollTimer !== -1) clearTimeout(this.scrollTimer);
-    this.scrollTimer = setTimeout(() => { this.scrollTimer = -1; this.scroller.scrollEdge(Edge.Bottom); }, 50);
+  aboutToAppear(): void { this.viewChanged(); }
+  aboutToDisappear(): void { this.scrollFrame.cancel(); }
+
+  private viewChanged(): void {
+    const key = this.view.taskId + '|' + this.view.requestId + '|' + this.view.turns.map((turn: SideChatExchange): string => turn.id).join('|');
+    if (key === this.transcriptKey) return;
+    this.transcriptKey = key;
+    this.messages = updateChatMessages(this.messages, sideChatTranscript(this.view));
+    this.listData.update(this.view.taskId, this.messages);
+    this.scrollPending = this.messages.length > 0;
+    this.scheduleLatest();
   }
-  aboutToAppear(): void { this.scrollToLatest(); }
-  aboutToDisappear(): void { if (this.scrollTimer !== -1) clearTimeout(this.scrollTimer); }
+
+  private scheduleLatest(): void {
+    if (!this.visible) { this.scrollFrame.cancel(); return; }
+    if (!this.scrollPending) return;
+    this.scrollFrame.request(this.getUIContext(), (): void => {
+      if (!this.visible || !this.scrollPending) return;
+      this.scrollPending = false;
+      this.scroller.scrollEdge(Edge.Bottom);
+    });
+  }
+
+  private canSend(): boolean {
+    return this.visible && this.available && !this.view.requestId && !this.composing && !!this.view.draft.trim();
+  }
+
+  private submit(taskId: string): void { if (taskId === this.view.taskId && this.canSend()) this.onSend(); }
 
   private error(): string {
     switch (this.view.error) {
@@ -50,49 +74,51 @@ export struct SideChatPane {
     }
   }
 
-  @Builder private question(text: string) {
-    Text(text).fontSize(M.typeBody).lineHeight(M.lineBody).fontColor($r('app.color.text_primary'))
-      .width('100%').padding(M.spaceMd).borderRadius(M.controlRadius).backgroundColor($r('app.color.component_chip'))
-  }
-
   build() {
     Column() {
-      PageHeader({ level: 3, title: this.localize($r('app.string.side_chat_title')),
-        actionId: 'side-chat-close', actionIcon: 'close', actionLabel: this.localize($r('app.string.side_chat_close')), onAction: this.onClose })
-      Scroll(this.scroller) {
-        Column({ space: M.spaceMd }) {
-          if (this.view.turns.length === 0 && !this.view.question) {
+      List({ scroller: this.scroller }) {
+        if (!this.view.turns.length && !this.view.requestId) {
+          ListItem() {
             Text($r('app.string.side_chat_hint')).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
           }
-          ForEach(this.view.turns, (turn: SideChatTurn) => {
-            Column({ space: M.spaceSm }) {
-              this.question(turn.question)
-              MarkdownMessage({ source: turn.answer }).width('100%')
-            }.width('100%')
-          }, (turn: SideChatTurn, index: number) => index + ':' + turn.question + ':' + turn.answer)
-          if (this.view.question) {
-            this.question(this.view.question)
+        }
+        LazyForEach(this.listData, (row: ConversationListRow) => {
+          ListItem() {
+            ConversationListItem({ row: row, taskId: this.view.taskId, forkVisible: false })
+          }.id('conversation-row-' + row.id).width('100%')
+        }, (row: ConversationListRow): string => row.id)
+        if (this.view.requestId) {
+          ListItem() {
             FormFeedback({ message: this.localize($r('app.string.side_chat_waiting')), neutral: true })
-          }
-        }.width('100%').padding(M.spaceMd).alignItems(HorizontalAlign.Start)
-      }.layoutWeight(1).width('100%').align(Alignment.TopStart)
+          }.width('100%')
+        }
+      }.id('side-chat-transcript').cachedCount(3).maintainVisibleContentPosition(true)
+        .padding({ left: M.spaceLg, right: M.spaceLg, top: M.spaceSm }).width('100%').layoutWeight(1)
       Column({ space: M.spaceXs }) {
         if (this.error()) FormFeedback({ message: this.error(), error: true })
         else if (this.unavailable && !this.view.requestId) FormFeedback({ message: this.unavailable, neutral: true })
-        Row({ space: M.spaceXs }) {
-          TextArea({ text: this.view.draft, placeholder: this.localize($r('app.string.side_chat_placeholder')) })
-            .id('side-chat-question').accessibilityText(this.localize($r('app.string.side_chat_placeholder')))
-            .fontSize(M.typeBody).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.component_inset'))
-            .constraintSize({ minHeight: M.touchSize, maxHeight: M.touchSize * 2 }).layoutWeight(1)
-            .maxLength(SIDE_QUESTION_MAX).borderRadius(M.controlRadius).enabled(!this.view.requestId).onChange(this.onDraft)
-          if (this.view.requestId) {
-            IconButton({ buttonId: 'side-chat-stop', icon: 'stop', label: this.localize($r('app.string.side_chat_stop')), onAction: this.onStop })
-          } else {
-            IconButton({ buttonId: 'side-chat-send', icon: 'send', label: this.localize($r('app.string.side_chat_send')),
-              available: this.available && !!this.view.draft.trim(), onAction: this.onSend })
-          }
-        }.width('100%').alignItems(VerticalAlign.Bottom)
-      }.width('100%').padding(M.spaceSm)
-    }.id('side-chat-pane').width('100%').height('100%').backgroundColor($r('app.color.app_background'))
+        ComposerCard({ focused: this.focused, cardId: 'side-chat-composer' }) {
+          Row() {
+            ComposerTextArea({ taskId: this.view.taskId, value: this.view.draft, editorId: SIDE_CHAT_EDITOR_ID,
+              keyboardScope: 'side-composer', maxLength: SIDE_QUESTION_MAX, readOnly: !!this.view.requestId,
+              placeholder: this.localize($r('app.string.side_chat_placeholder')),
+              accessibilityLabel: this.localize($r('app.string.side_chat_placeholder')),
+              onDraft: (taskId: string, value: string): void => {
+                if (taskId === this.view.taskId && this.visible && !this.view.requestId) this.onDraft(value);
+              },
+              onFocusChanged: (taskId: string, focused: boolean): void => { if (taskId === this.view.taskId) this.focused = focused; },
+              onComposing: (taskId: string, composing: boolean): void => { if (taskId === this.view.taskId) this.composing = composing; },
+              onSubmit: (taskId: string): void => this.submit(taskId) }).layoutWeight(1)
+            if (this.view.requestId) {
+              ComposerPrimaryAction({ buttonId: 'side-chat-stop', icon: 'stop', available: this.visible,
+                label: this.localize($r('app.string.side_chat_stop')), onAction: () => { if (this.visible) this.onStop(); } })
+            } else {
+              ComposerPrimaryAction({ buttonId: 'side-chat-send', available: this.canSend(),
+                label: this.localize($r('app.string.side_chat_send')), onAction: () => this.submit(this.view.taskId) })
+            }
+          }.width('100%').alignItems(VerticalAlign.Bottom).padding({ right: 2, bottom: 2 })
+        }
+      }.width('100%').padding({ left: M.spaceMd, right: M.spaceMd, bottom: M.spaceSm })
+    }.id('side-chat-pane').width('100%').height('100%')
   }
 }

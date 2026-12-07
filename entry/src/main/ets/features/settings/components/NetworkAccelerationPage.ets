@@ -84,13 +84,9 @@ export struct NetworkAccelerationPage {
   aboutToAppear(): void {
     this.active = true;
     this.targetId = SettingsDrafts.get('proxy/target') ?? 'local';
-    this.targetKey = SettingsDrafts.get('proxy/target-key') ?? this.deviceKey(this.targetId);
-    this.restoreDraft();
+    this.targetKey = SettingsDrafts.get('proxy/target-key') ?? 'local';
     this.stopWatching = PluginService.subscribe((snapshot: PluginSnapshot): void => { this.observe(snapshot); });
-    this.hostsChanged();
-    if (!this.loaded) this.loadTarget(); else this.refreshStatus();
-    this.restorePageScroll();
-    this.reportEditorState();
+    void this.openTarget(this.targetExists() ? this.targetId : 'local');
   }
   aboutToDisappear(): void {
     this.keepDraft(); SettingsDrafts.flush();
@@ -128,8 +124,10 @@ export struct NetworkAccelerationPage {
   }
   private editorStatus(): EditorStatus {
     let dirty = this.dirty();
-    this.drafts.forEach((draft: ProxyEditorDraft, target: string): void => {
-      if (target !== this.targetId && (draft.subscriptionUrl.length > 0 || draft.subscriptionContent.length > 0)) dirty = true;
+    const available = new Set<string>(this.availableHosts().map((host: HostProfile): string => this.hostKey(host)));
+    available.add('local');
+    this.drafts.forEach((draft: ProxyEditorDraft, key: string): void => {
+      if (key !== this.targetKey && available.has(key) && (draft.subscriptionUrl.length > 0 || draft.subscriptionContent.length > 0)) dirty = true;
     });
     return { dirty, busy: false };
   }
@@ -142,7 +140,10 @@ export struct NetworkAccelerationPage {
     if (id > 0) this.onLeaveAllowed(id); else this.onClose();
   }
   private hostsChanged(): void {
-    if (!this.targetExists()) this.error = this.localized($r('app.string.settings_the_current_ssh_connection_was_removed_your_draft_is_preserved_re_230'));
+    if (!this.active || this.targetExists()) return;
+    // Keep the old draft under its original identity, not in the fallback device's editor.
+    this.keepDraft();
+    void this.openTarget('local');
   }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => host.removed !== true); }
   private targetExists(): boolean {
@@ -151,13 +152,11 @@ export struct NetworkAccelerationPage {
   private targetOptions(): string[] {
     const options: string[] = [this.localized($r('app.string.settings_this_device_187'))];
     this.availableHosts().forEach((host: HostProfile): void => { options.push(host.name); });
-    if (!this.targetExists()) options.push(this.localized($r('app.string.settings_connection_removed_231')));
     return options;
   }
   private targetIndex(): number {
-    if (this.targetId === 'local') return 0;
-    const index = this.availableHosts().findIndex((host: HostProfile): boolean => host.id === this.targetId);
-    return index >= 0 ? index + 1 : this.targetOptions().length - 1;
+    if (this.targetId === 'local' || !this.targetExists()) return 0;
+    return this.availableHosts().findIndex((host: HostProfile): boolean => host.id === this.targetId) + 1;
   }
   private scopeText(): string { return this.targetId === 'local' ? this.localized($r('app.string.settings_only_for_agentgo_network_requests_on_this_device_238')) : this.localized($r('app.string.settings_only_for_agent_requests_on_the_selected_device_239')); }
   private dirty(): boolean { return this.loaded && (this.subscriptionUrl.length > 0 || this.subscriptionContent.length > 0); }
@@ -165,17 +164,20 @@ export struct NetworkAccelerationPage {
   private deviceKey(id: string): string {
     if (id === 'local') return 'local';
     const host = this.hosts.find((item: HostProfile): boolean => item.id === id && !item.removed);
-    return host ? JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]) : 'missing:' + id;
+    return host ? this.hostKey(host) : 'missing:' + id;
+  }
+  private hostKey(host: HostProfile): string {
+    return JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]);
   }
   private draftKey(): string { return 'proxy/draft/' + this.targetKey; }
   private restoreDraft(): void {
     const draft = SettingsDrafts.read<ProxyEditorDraft>(this.draftKey());
-    if (!draft?.snapshot) return;
+    if (!draft?.snapshot || draft.snapshot.targetId !== this.targetId) return;
     this.restoringDraft = true;
     this.applySnapshot(draft.snapshot); this.editingSubscription = draft.editingSubscription;
     this.subscriptionUrl = draft.subscriptionUrl; this.subscriptionContent = draft.subscriptionContent; this.source = draft.source;
     this.revision = draft.revision; this.externalChanged = draft.externalChanged;
-    this.drafts.set(this.targetId, draft); this.restoringDraft = false;
+    this.drafts.set(this.targetKey, draft); this.restoringDraft = false;
   }
   private keepDraft(): void {
     if (!this.active || this.restoringDraft || !this.loaded) return;
@@ -183,8 +185,7 @@ export struct NetworkAccelerationPage {
     draft.editingSubscription = this.editingSubscription; draft.subscriptionUrl = this.subscriptionUrl;
     draft.subscriptionContent = this.subscriptionContent; draft.source = this.source; draft.revision = this.revision;
     draft.externalChanged = this.externalChanged; draft.snapshot = this.latestSnapshot;
-    this.drafts.set(this.targetId, draft);
-    SettingsDrafts.put('proxy/target', this.targetId); SettingsDrafts.put('proxy/target-key', this.targetKey);
+    this.drafts.set(this.targetKey, draft);
     if (this.dirty()) SettingsDrafts.put(this.draftKey(), JSON.stringify(draft)); else SettingsDrafts.remove(this.draftKey());
   }
   private applyPublic(snapshot: PluginSnapshot): void {
@@ -203,10 +204,11 @@ export struct NetworkAccelerationPage {
     if (!this.active || snapshot.pluginId !== 'network-proxy') return;
     this.observeLocal(snapshot);
     if (snapshot.targetId !== this.targetId) {
-      const draft = this.drafts.get(snapshot.targetId);
+      const draft = this.drafts.get(this.deviceKey(snapshot.targetId));
       if (draft) { draft.snapshot = snapshot; draft.externalChanged = draft.externalChanged || snapshot.revision !== draft.revision; }
       return;
     }
+    if (!this.targetExists()) return;
     this.currentStatus = snapshot.status; this.latestSnapshot = snapshot;
     if (this.busy) {
       if (this.loaded && snapshot.revision !== this.revision) this.applyPublic(snapshot);
@@ -220,14 +222,23 @@ export struct NetworkAccelerationPage {
     this.keepDraft();
   }
   private async selectTarget(index: number): Promise<void> {
-    if (this.editorStatus().busy) return;
+    if (this.busy) return;
     const id = index === 0 ? 'local' : this.availableHosts()[index - 1]?.id;
     if (!id || (id === this.targetId && this.targetExists())) return;
-    this.recordPageScroll(); this.keepDraft(); this.request++;
-    this.restoringDraft = true; this.targetId = id; this.targetKey = this.deviceKey(id);
+    this.recordPageScroll(); this.keepDraft();
+    await this.openTarget(id);
+  }
+  private async openTarget(id: string): Promise<void> {
+    this.request++;
+    this.restoringDraft = true;
+    this.targetId = id; this.targetKey = this.deviceKey(id);
+    // Save selection even if loading its settings fails.
+    SettingsDrafts.put('proxy/target', id); SettingsDrafts.put('proxy/target-key', this.targetKey);
     this.subscriptionDownloadMode = SettingsDrafts.get('proxy/download-mode/' + this.targetKey) === 'direct' ? 'direct' : 'current';
     this.error = ''; this.notice = ''; this.progress = '';
-    this.loaded = false; this.latestSnapshot = undefined;
+    this.busy = false; this.loading = false; this.loaded = false; this.latestSnapshot = undefined;
+    this.proxyEnabled = false; this.subscriptionConfigured = false; this.editingSubscription = false;
+    this.revision = '0'; this.mode = 'rule'; this.selectedNode = ''; this.source = 'url';
     this.subscriptionUrl = ''; this.subscriptionContent = ''; this.externalChanged = false;
     this.currentStatus = { state: 'disabled', message: '', node: '', version: '', updatedAt: 0, nodes: [] };
     this.restoreDraft(); this.restoringDraft = false;
@@ -236,10 +247,12 @@ export struct NetworkAccelerationPage {
   }
   private async readSavedSubscription(): Promise<string> {
     const target = this.targetId, key = this.targetKey, revision = this.revision;
-    if (key !== this.deviceKey(target)) throw new Error(this.localized($r('app.string.settings_device_connection_changed_241')));
+    if (!this.targetExists()) throw new Error(this.localized($r('app.string.settings_device_connection_changed_241')));
     const config = await NetworkProxyRuntime.load(target);
     try {
-      if (key !== this.deviceKey(target) || String(config.revision ?? 0) !== revision) throw new Error(this.localized($r('app.string.settings_configuration_changed_reload_it_242')));
+      if (key !== this.targetKey || !this.targetExists() || this.revision !== revision || String(config.revision ?? 0) !== revision) {
+        throw new Error(this.localized($r('app.string.settings_configuration_changed_reload_it_242')));
+      }
       return this.latestSnapshot?.config.hasSubscriptionUrl ? config.subscriptionUrl : config.subscriptionContent;
     } finally { config.subscriptionUrl = ''; config.subscriptionContent = ''; }
   }
@@ -322,7 +335,7 @@ export struct NetworkAccelerationPage {
     }
   }
   private async refreshStatus(): Promise<void> {
-    if (this.busy || this.loading || !this.loaded) return;
+    if (this.busy || this.loading || !this.loaded || !this.targetExists()) return;
     const request = ++this.request; const target = this.targetId;
     this.loading = true; this.error = ''; this.notice = ''; this.progress = this.localized($r('app.string.settings_refreshing_connection_status_254'));
     try {
@@ -339,8 +352,8 @@ export struct NetworkAccelerationPage {
     }
   }
   private async reloadLatest(): Promise<void> {
-    if (this.busy) return;
-    this.drafts.delete(this.targetId); SettingsDrafts.remove(this.draftKey()); await this.loadTarget();
+    if (this.busy || !this.targetExists()) return;
+    this.drafts.delete(this.targetKey); SettingsDrafts.remove(this.draftKey()); await this.loadTarget();
   }
   private stateColor(): ResourceColor {
     return this.currentStatus.state === 'running' ? $r('app.color.success_color') :
@@ -388,14 +401,19 @@ export struct NetworkAccelerationPage {
   private async changeEnabled(value: boolean): Promise<void> {
     if (!this.canChangeEnabled() || value === this.proxyEnabled) return;
     this.proxyEnabled = value;
-    if (!await this.perform('enabled', '', { enabled: value }) && this.active && this.proxyEnabled === value && this.latestSnapshot?.config.enabled !== value)
+    const change = this.perform('enabled', '', { enabled: value });
+    const request = this.request;
+    if (!await change && this.active && this.request === request && this.proxyEnabled === value && this.latestSnapshot?.config.enabled !== value) {
       this.proxyEnabled = !value;
+    }
   }
   private async changeMode(index: number): Promise<void> {
     const value = index === 0 ? 'rule' : 'global';
-    if (this.busy || this.editingSubscription || !this.loaded || value === this.mode) return;
+    if (this.busy || this.editingSubscription || !this.loaded || !this.targetExists() || value === this.mode) return;
     const previous = this.mode; this.mode = value;
-    if (!await this.perform('mode', '', { mode: value }) && this.active && this.mode === value) this.mode = previous;
+    const change = this.perform('mode', '', { mode: value });
+    const request = this.request;
+    if (!await change && this.active && this.request === request && this.mode === value) this.mode = previous;
   }
   private displayState(): string {
     if (!this.loaded) return this.localized($r('app.string.settings_reading_233'));

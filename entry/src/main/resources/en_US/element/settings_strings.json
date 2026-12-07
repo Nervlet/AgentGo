@@ -689,14 +689,6 @@
       "value": "AGENTS.md will be created when saved"
     },
     {
-      "name": "settings_the_current_ssh_connection_was_removed_your_draft_is_preserved_re_230",
-      "value": "The current SSH connection was removed. Your changes are kept. Select another device."
-    },
-    {
-      "name": "settings_connection_removed_231",
-      "value": "Removed device"
-    },
-    {
       "name": "settings_could_not_read_232",
       "value": "Could not read"
     },

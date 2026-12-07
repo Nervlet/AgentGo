@@ -773,6 +773,10 @@
       "value": "文件夹名称"
     },
     {
+      "name": "workspace_invalid_folder_name",
+      "value": "文件夹名称不能包含斜杠或控制字符，也不能是 . 或 ..。"
+    },
+    {
       "name": "workspace_follow_system",
       "value": "跟随系统"
     },

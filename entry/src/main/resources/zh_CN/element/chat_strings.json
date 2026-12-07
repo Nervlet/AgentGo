@@ -2017,10 +2017,6 @@
       "value": "旁聊"
     },
     {
-      "name": "side_chat_close",
-      "value": "关闭旁聊"
-    },
-    {
       "name": "side_chat_stop",
       "value": "停止旁聊回复"
     },

@@ -159,7 +159,8 @@ function validDeletion(value: TaskDeletion, global: boolean): boolean {
 
 function validTool(tool: ToolSession): boolean {
   return !!tool && typeof tool.id === 'string' && tool.id.length > 0 &&
-    (tool.kind === 'terminal' || tool.kind === 'diff' || tool.kind === 'git' || tool.kind === 'tree' || tool.kind === 'ports' || tool.kind === 'browser') &&
+    (tool.kind === 'terminal' || tool.kind === 'diff' || tool.kind === 'git' || tool.kind === 'tree' ||
+      tool.kind === 'ports' || tool.kind === 'browser' || tool.kind === 'side-chat') &&
     typeof tool.label === 'string';
 }
 

@@ -1,6 +1,6 @@
 import { KeyCode } from '@kit.InputKit';
 
-export type KeyboardScope = '' | 'composer' | 'terminal' | 'editor' | 'switcher';
+export type KeyboardScope = '' | 'composer' | 'side-composer' | 'terminal' | 'editor' | 'switcher';
 export type AppShortcut = '' | 'new' | 'global' | 'switch' | 'sidebar' | 'files' | 'terminal' | 'settings' | 'escape';
 
 /** Only the current focus owner may release its scope; late blur events must not clear a newer focus. */

@@ -36,7 +36,6 @@ export struct ComposerActions {
   onBeforeOpen: () => void = () => {};
   onAddFiles: () => void = () => {};
   onAddImages: () => void = () => {};
-  onSideChat: () => void = () => {};
   onSendWithBrowserContinuation: () => void = () => {};
   onResources: () => Promise<AgentResource[]> = async () => [];
   onCommand: (command: string) => void = () => {};
@@ -83,7 +82,6 @@ export struct ComposerActions {
     Column({ space: 2 }) {
       this.menuItem('image', this.localized($r('app.string.chat_photos_and_images')), () => this.onAddImages())
       this.menuItem('file', this.localized($r('app.string.chat_upload_file')), () => this.onAddFiles())
-      this.menuItem('chat', this.localized($r('app.string.side_chat_title')), () => this.onSideChat())
       if (this.sendWithBrowserContinuation) {
         this.menuItem('browser', this.localized(this.desktopBrowserContinuation ? $r('app.string.browser_send_continue_when_minimized') :
           $r('app.string.browser_send_continue_after_switch')), () => this.onSendWithBrowserContinuation())

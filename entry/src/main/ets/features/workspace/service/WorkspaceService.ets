@@ -5,7 +5,7 @@ import { SshCommandRunner } from '../../../core/ssh/SshCommandSession';
 import { WorkspaceFileSource } from './WorkspaceBackend';
 import { GitBranchChoice, GitBranchChoices, WorkspaceContext } from '../../../core/workspace/WorkspaceBranches';
 import { RemoteDirectorySource, RemoteDirectory, RemoteEntry, RemoteFile, GitStatus, GitHistory, GitChange, GitCommit, DiffScope,
-  parseStatus, parseCommitFiles, parseLog } from '../model/WorkspaceModels';
+  parseStatus, parseCommitFiles, parseLog, validDirectoryName } from '../model/WorkspaceModels';
 
 export { GitBranchChoice, GitBranchChoices } from '../../../core/workspace/WorkspaceBranches';
 export const FILE_PREVIEW_BYTES: number = 65536;
@@ -179,6 +179,14 @@ export class WorkspaceService implements RemoteDirectorySource {
     return { path: result.path, more: result.more, entries: result.entries.map((entry: RemoteEntry): RemoteEntry => ({
       name: entry.name, kind: entry.kind, path: (result.path === '/' ? '' : result.path) + '/' + entry.name
     })) };
+  }
+  async createDirectory(parent: string, name: string): Promise<string> {
+    if (!parent.startsWith('/') || /[\r\n\0]/.test(parent)) throw new Error(localized($r('app.string.workspace_invalid_remote_directory')));
+    if (!validDirectoryName(name)) throw new Error(localized($r('app.string.workspace_invalid_folder_name')));
+    const exists = shellQuote(localized($r('app.string.workspace_a_file_or_folder_with_this_name_already')));
+    await this.read(directoryPrelude(parent) + 'folder=' + shellQuote('./' + name) + '\n' +
+      'if [ -e "$folder" ] || [ -L "$folder" ]; then printf "%s\\n" ' + exists + ' >&2; exit 1; fi\nmkdir "$folder"\n');
+    return parent.replace(/\/+$/, '') + '/' + name;
   }
   private async image(path: string, size: number, current: () => boolean, confined: boolean): Promise<string> {
     if (!this.images) throw new Error(localized($r('app.string.workspace_image_preview_failed')));

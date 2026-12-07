@@ -2,7 +2,7 @@ import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { IconButton } from '../../../shared/components/IconButton';
-import { ToolKind, ToolRailEntry, toolRailEntries } from '../../../core/workspace/WorkbenchModels';
+import { ToolKind, ToolRailEntry, toolRailEntries, workbenchToolIcon } from '../../../core/workspace/WorkbenchModels';
 
 /** Tool switching stays in the conversation header; pane actions live with the tool. */
 @Component
@@ -24,7 +24,7 @@ export struct WorkbenchToolsMenu {
   }
   private entries(): ToolRailEntry[] {
     this.appLanguageRevision;
-    return toolRailEntries(this.browser).filter((entry: ToolRailEntry): boolean => this.remote || entry.kind === 'tree' || entry.kind === 'browser');
+    return toolRailEntries(this.browser, this.remote);
   }
   private label(entry: ToolRailEntry): string {
     if (entry.kind === 'tree') return this.localized($r('app.string.workspace_files_2'));
@@ -34,7 +34,7 @@ export struct WorkbenchToolsMenu {
   }
   @Builder private entryLabel(entry: ToolRailEntry) {
     Row({ space: M.spaceSm }) {
-      WorkbenchIcon({ name: entry.kind === 'ports' || entry.kind === 'browser' ? 'link' : entry.kind, iconSize: M.iconInline })
+      WorkbenchIcon({ name: workbenchToolIcon(entry.kind), iconSize: M.iconInline })
       Text(this.label(entry)).fontSize(M.typeBody).fontColor($r('app.color.text_primary'))
         .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       if (this.open && entry.kind === this.kind) WorkbenchIcon({ name: 'check', iconSize: M.iconInline, color: this.accent })

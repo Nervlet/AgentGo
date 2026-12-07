@@ -149,7 +149,15 @@ export function parseDiff(text: string): DiffLine[] {
   });
 }
 
-export interface RemoteDirectorySource { directories(path: string, limit: number): Promise<RemoteDirectory>; }
+export interface RemoteDirectorySource {
+  directories(path: string, limit: number): Promise<RemoteDirectory>;
+  createDirectory(parent: string, name: string): Promise<string>;
+}
+
+export const DIRECTORY_NAME_LIMIT: number = 255;
+export function validDirectoryName(name: string): boolean {
+  return !!name.trim() && name.length <= DIRECTORY_NAME_LIMIT && name !== '.' && name !== '..' && !/[\/\x00-\x1f\x7f]/.test(name);
+}
 
 const DIFF_CELL_LIMIT = 400000;
 function diffLine(kind: string, text: string, oldLine: number, newLine: number): DiffLine {

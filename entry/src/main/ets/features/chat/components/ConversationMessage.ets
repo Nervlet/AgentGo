@@ -26,6 +26,7 @@ export struct ConversationMessage {
 
   @ObjectLink message: ChatMessageState;
   @Prop forkEnabled: boolean = false;
+  @Prop forkVisible: boolean = true;
   @Prop editVisible: boolean = false;
   @Prop editEnabled: boolean = false;
   onEdit: () => void = () => {};
@@ -115,10 +116,12 @@ export struct ConversationMessage {
                 label: this.editEnabled ? this.localized($r('app.string.chat_edit_the_last_message_and_resend')) : this.localized($r('app.string.chat_finish_the_current_task_before_editing_the_last_message')),
                 onAction: () => { if (this.editEnabled) this.onEdit(); } })
             }
-            IconButton({ buttonId: 'message-fork-' + this.message.id, icon: 'fork', iconSize: ComponentMetrics.iconInline,
-              available: this.forkEnabled,
-              label: this.forkEnabled ? this.localized($r('app.string.chat_fork_from_this_message')) : this.localized($r('app.string.chat_fork_chat_currently_unavailable')),
-              onAction: () => { if (this.forkEnabled) this.onFork(); } })
+            if (this.forkVisible) {
+              IconButton({ buttonId: 'message-fork-' + this.message.id, icon: 'fork', iconSize: ComponentMetrics.iconInline,
+                available: this.forkEnabled,
+                label: this.forkEnabled ? this.localized($r('app.string.chat_fork_from_this_message')) : this.localized($r('app.string.chat_fork_chat_currently_unavailable')),
+                onAction: () => { if (this.forkEnabled) this.onFork(); } })
+            }
           }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
         }.width('84%').constraintSize({ maxWidth: 680 }).alignItems(HorizontalAlign.End)
       }.width('100%').justifyContent(FlexAlign.End)

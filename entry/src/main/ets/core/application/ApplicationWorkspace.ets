@@ -148,7 +148,7 @@ export class ApplicationWorkspace {
   async openTool(sessionId: string, kind: ToolKind, createNew: boolean = false): Promise<ProjectWorkspace> {
     const task = this.task(sessionId);
     if (kind === 'browser') throw new Error(localized($r('app.string.browser_unavailable')));
-    if (!task.hostId && kind !== 'tree') throw new Error(localized($r('app.string.workspace_ssh_required')));
+    if (!task.hostId && kind !== 'tree' && kind !== 'side-chat') throw new Error(localized($r('app.string.workspace_ssh_required')));
     if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first')));
     this.workspaceHost(task.hostId);
     const base = this.context.snapshot();

@@ -32,6 +32,42 @@ test('pagination stays in the requested folder and resets when navigating', asyn
   await state.open('/a'); await state.open('/a', true); await state.open('/b');
   assert.deepEqual(calls, [['/a', 500], ['/a', 1000], ['/b', 500]]);
 });
+test('creating one folder opens it for explicit selection and blocks another creation while waiting', async () => {
+  const calls = []; let finish;
+  const state = new DirectoryPickerState({
+    async directories(path) { calls.push(['read', path]); return result(path); },
+    createDirectory(parent, name) { calls.push(['create', parent, name]); return new Promise(resolve => { finish = resolve; }); }
+  }, () => {});
+  await state.open('/work');
+  const pending = state.create('project');
+  assert.equal(selectableDirectory(state.view), false);
+  assert.equal(await state.create('second'), false);
+  await state.open('/other');
+  finish('/work/project'); assert.equal(await pending, true);
+  assert.deepEqual(calls, [['read', '/work'], ['create', '/work', 'project'], ['read', '/work/project']]);
+  assert.equal(state.view.path, '/work/project');
+  assert.equal(selectableDirectory(state.view), true);
+});
+
+test('failed create stays in the current folder and closing the picker ignores a late completion', async () => {
+  let finish; const reads = [];
+  const state = new DirectoryPickerState({
+    async directories(path) { reads.push(path); return result(path); },
+    async createDirectory(_parent, name) {
+      if (name === 'duplicate') throw new Error('name exists');
+      return new Promise(resolve => { finish = resolve; });
+    }
+  }, () => {});
+  await state.open('/work');
+  assert.equal(await state.create('duplicate'), false);
+  assert.equal(state.view.path, '/work');
+  assert.equal(state.view.createError, 'name exists');
+  state.clearCreateError(); assert.equal(state.view.createError, '');
+  const pending = state.create('another'); state.cancel();
+  finish('/work/another'); assert.equal(await pending, false);
+  assert.deepEqual(reads, ['/work']);
+});
+
 test('parent navigation terminates at root and project-unsupported control characters cannot be selected', () => {
   assert.equal(directoryParent('/'), '/'); assert.equal(directoryParent('/a'), '/');
   assert.equal(directoryParent('/a/b/'), '/a'); assert.equal(directoryParent('~/a'), '~');

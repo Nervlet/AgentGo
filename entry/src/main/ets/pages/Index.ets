@@ -65,9 +65,7 @@ import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
 import { VoiceInputController, VoiceInputState, emptyVoiceInputState } from '../features/chat/service/VoiceInputController';
 import { ProjectSidebarHandle } from '../features/projects/components/ProjectSidebarHandle';
 import { ConversationPane } from '../features/chat/components/ConversationPane';
-import { SideChatPane } from '../features/chat/components/SideChatPane';
-import { SideChatFlow, SideChatView, SIDE_QUESTION_MAX, emptySideChat, sideChatCommand } from '../features/chat/model/SideChat';
-import { windowSizeClass } from '../shared/model/WindowLayout';
+import { SideChatFlow, SideChatView, SIDE_CHAT_EDITOR_ID, SIDE_QUESTION_MAX, emptySideChat, sideChatCommand, sideChatContextTurns } from '../features/chat/model/SideChat';
 import { projectAgentConversation } from '../core/workspace/AgentConversationProjection';
 import { SessionActivityEntry, updateSessionActivity } from '../core/workspace/SessionActivity';
 import { ChatTextSelection } from '../features/chat/service/ChatTextSelection';
@@ -171,10 +169,9 @@ struct Index {
   private createAfterProject: boolean = false;
   @State @Watch('updateKeyboardAvoidMode') private workspaces: ProjectWorkspace[] = [];
   @State @Watch('onSelectedTaskChanged') private selectedTaskId: string = '';
-  @State private sideChatOpenId: string = '';
   @State private sideChatView: SideChatView = emptySideChat();
   private sideChats: SideChatFlow = new SideChatFlow((view: SideChatView) => {
-    if (view.taskId === this.sideChatOpenId) this.sideChatView = view;
+    if (view.taskId === this.selectedTaskId) this.sideChatView = view;
   });
   @State private ready: boolean = false;
   @State private loadError: string = '';
@@ -345,10 +342,11 @@ struct Index {
     this.shortcutFrame.request(this.getUIContext(), (): void => {
       if (taskId !== this.selectedTaskId || this.quickSwitchOpen || !this.workbenchForeground) return;
       if (scope === 'terminal' && this.workspaceVisible()) { this.requestTerminalFocus(); return; }
-      if (scope === 'composer' && (!this.conversationVisible() ||
-        AppKeyboardFocus.scope() === 'terminal' || AppKeyboardFocus.scope() === 'editor')) return;
+      if (scope === 'composer' && (!this.conversationVisible() || ['terminal', 'editor', 'side-composer'].includes(AppKeyboardFocus.scope()))) return;
+      if (scope === 'side-composer' && (!this.workspaceVisible() || !this.toolsOpen || this.activeToolKind() !== 'side-chat')) return;
       if (!scope || scope === 'switcher') return;
-      try { this.getUIContext().getFocusController().requestFocus(scope === 'editor' ? 'remote-file-editor' : 'session-draft-input'); } catch { }
+      const editorId = scope === 'side-composer' ? SIDE_CHAT_EDITOR_ID : scope === 'editor' ? 'remote-file-editor' : 'session-draft-input';
+      try { this.getUIContext().getFocusController().requestFocus(editorId); } catch { }
     });
   }
   private closeQuickSwitcher(restoreFocus: boolean = true): void {
@@ -446,7 +444,7 @@ struct Index {
 
   aboutToDisappear(): void {
     this.detachBrowserPresenter?.(); this.detachBrowserPresenter = undefined;
-    this.closeSideChat(); this.sideChats.retain([]);
+    this.sideChats.retain([]);
     this.cancelSendIdentity(); this.identitySendFailure = '';
     this.shortcutKeys.clear(); this.shortcutFrame.cancel();
     if (this.configurationRequestTimer !== -1) clearTimeout(this.configurationRequestTimer);
@@ -510,13 +508,12 @@ struct Index {
     if (this.setupOpen) { this.setupBack(); return true; }
     if (this.settingsPages.length > 0) { this.returnFromSettingsPage(); return true; }
     if (this.projectPageOpen) { this.closeProjectPage(); return true; }
-    if (this.sideChatShown()) { this.closeSideChat(); return true; }
     if (this.agentNeedsInteraction()) { this.cancelAgentConnection(); return true; }
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
     if (this.toolsOpen && !isGlobalTask(this.task()) && this.activeToolKind() === 'ports') { this.portForwardDrafts.backRequest++; return true; }
-    if (this.toolsOpen && this.activeToolKind() !== 'browser' &&
+    if (this.toolsOpen && !['browser', 'side-chat'].includes(this.activeToolKind()) &&
       WorkspaceRuntime.back(this.workspaceHost(), this.workspace().id, this.workspace().directory, this.activeToolKind())) { this.dismissKeyboard(); return true; }
     // System edge-back dismisses the workspace after its current detail and transient surfaces.
     if (this.toolsOpen) {
@@ -644,6 +641,7 @@ struct Index {
     this.hosts = next.hosts; this.projects = next.projects; this.tasks = next.tasks; this.workspaces = next.workspaces;
     this.setProjectNavigation(cleanProjectNavigation(next.projectNavigation ?? this.navigationSnapshot(), this.hosts, this.projects));
     this.selectedTaskId = next.selectedTaskId;
+    this.syncSideChats();
     if (this.ensureTaskWorkspace()) this.saveSoon();
     this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
     if (changedSelection) this.restoreTaskTools();
@@ -1494,11 +1492,10 @@ struct Index {
     }.width('100%').height('100%').backgroundColor($r('app.color.app_background'))
   }
 
-  private sideChatShown(): boolean {
-    return !!this.sideChatOpenId && this.sideChatOpenId === this.selectedTaskId && this.conversationVisible();
+  private syncSideChats(): void {
+    this.sideChats.retain(this.tasks.filter((task: TaskSession) => !task.archived && !task.deletion).map((task: TaskSession) => task.id));
+    this.sideChatView = this.sideChats.view(this.selectedTaskId);
   }
-
-  private sideChatWide(): boolean { return windowSizeClass(this.chatWidth()) === 'expanded'; }
 
   private sideChatUnavailable(task: TaskSession): string {
     if (task.archived || task.deletion || sessionDeletionPending(task.id) || this.sessionContextChanging(task) ||
@@ -1511,32 +1508,24 @@ struct Index {
     return '';
   }
 
-  private closeSideChat(): void {
-    if (!this.sideChatOpenId) return;
-    this.sideChatOpenId = ''; this.sideChatView = emptySideChat(); this.dismissKeyboard();
-  }
-
-  private openSideChat(fromComposer: boolean = false): void {
-    const task = this.task();
-    if (!task || !this.conversationVisible()) return;
-    this.sideChats.retain(this.tasks.filter((item: TaskSession) => !item.archived && !item.deletion).map((item: TaskSession) => item.id));
-    this.sideChatOpenId = task.id;
-    this.sideChatView = this.sideChats.view(task.id);
-    if (!fromComposer) return;
-    const question = sideChatCommand(task.draft);
-    if (question === undefined) return;
-    if (task.attachments?.length) { this.sideChats.error(task.id, 'attachments'); return; }
+  private async sendSideCommand(task: TaskSession, question: string): Promise<void> {
+    if (!this.conversationVisible()) return;
+    await this.openTool('side-chat');
+    const current = this.task();
+    if (current?.id !== task.id || current.draft !== task.draft || !this.toolsOpen || this.activeToolKind() !== 'side-chat') return;
+    if (current.attachments?.length) { this.sideChats.error(task.id, 'attachments'); return; }
     if (!question) { this.setDraft('', task.id); return; }
-    if (this.sideChatView.requestId || this.sideChatView.draft.trim()) { this.sideChats.error(task.id, 'existing_draft'); return; }
+    const view = this.sideChats.view(task.id);
+    if (view.requestId || view.draft.trim()) { this.sideChats.error(task.id, 'existing_draft'); return; }
     if (question.length > SIDE_QUESTION_MAX || question.includes('\u0000')) { this.sideChats.error(task.id, 'length'); return; }
     this.sideChats.draft(task.id, question);
     this.setDraft('', task.id);
-    if (!this.sideChatUnavailable(task)) this.askSideChat();
+    if (!this.sideChatUnavailable(current)) void this.askSideChat(task.id);
   }
 
-  private async askSideChat(): Promise<void> {
+  private async askSideChat(taskId: string): Promise<void> {
     const task = this.task();
-    if (!task || !this.sideChatShown() || this.sideChatUnavailable(task)) return;
+    if (task?.id !== taskId || !this.toolsOpen || !this.workspaceVisible() || this.activeToolKind() !== 'side-chat' || this.sideChatUnavailable(task)) return;
     const view = this.sideChats.view(task.id);
     const requestId = 'side-' + util.generateRandomUUID();
     const runtime = isGlobalTask(task) ? LocalAgentRuntime.manager() : AgentRuntime.manager();
@@ -1548,14 +1537,15 @@ struct Index {
     let error = 'failed';
     try {
       if (!AppIdentityRuntime.signedIn() && await AppIdentityRuntime.restoreForSend() !== 'ready') { error = 'identity'; return; }
-      if (current()) answer = await runtime.askSideChat(task, requestId, view.draft, view.turns.slice(-4), current);
+      if (current()) answer = await runtime.askSideChat(task, requestId, view.draft, sideChatContextTurns(view), current);
     } catch (_) {} finally { this.sideChats.finish(task.id, requestId, current() ? answer : null, error); }
   }
 
   private async enqueueAgent(mode: 'steer' | 'followUp'): Promise<void> {
     if (this.voiceInput.busy) return;
     const task = this.task(); const host = this.host(); if (!task || !host) return;
-    if (sideChatCommand(task.draft) !== undefined) { this.openSideChat(true); return; }
+    const question = sideChatCommand(task.draft);
+    if (question !== undefined) { await this.sendSideCommand(task, question); return; }
     if (this.sessionContextChanging(task) || this.identitySendTask) return;
     if (!AppIdentityRuntime.signedIn() && !(await this.waitForSendIdentity(task))) return;
     const generation = this.restoreGeneration;
@@ -1624,7 +1614,8 @@ struct Index {
 
   private async send(continueBrowser: boolean = false): Promise<void> {
     const task = this.task(); if (!task || this.forkBusy || this.voiceInput.busy) return;
-    if (sideChatCommand(task.draft) !== undefined) { this.openSideChat(true); return; }
+    const question = sideChatCommand(task.draft);
+    if (question !== undefined) { await this.sendSideCommand(task, question); return; }
     if (this.sessionContextChanging(task) || this.identitySendTask || ApplicationRuntime.forks().busy(task.id)) return;
     const browserContinuation = continueBrowser && !task.forkDraft ? LocalBrowserRuntime.continueAfterSwitch(task.hostId, task.id) : undefined;
     if (continueBrowser && !browserContinuation) return;
@@ -1648,7 +1639,7 @@ struct Index {
       this.browserScopeTaskId = this.selectedTaskId;
       this.browserSelectionEpoch++;
     }
-    if (this.sideChatOpenId && this.sideChatOpenId !== this.selectedTaskId) this.closeSideChat();
+    this.sideChatView = this.sideChats.view(this.selectedTaskId);
     if (this.voiceInput.taskId && this.voiceInput.taskId !== this.selectedTaskId) this.voiceController?.cancel();
     if (this.splitDragTaskId && this.splitDragTaskId !== this.selectedTaskId) this.resetSplitResize();
     this.onFocusLayoutChanged();
@@ -2265,15 +2256,13 @@ struct Index {
   private applyState(next: PersistedWorkbench): void {
     const selectionChanged = this.selectedTaskId !== next.selectedTaskId;
     this.hosts = next.hosts; this.projects = next.projects; this.tasks = next.tasks; this.workspaces = next.workspaces;
-    const sideIds = this.tasks.filter((item: TaskSession) => !item.archived && !item.deletion).map((item: TaskSession) => item.id);
-    this.sideChats.retain(sideIds);
-    if (this.sideChatOpenId && !sideIds.includes(this.sideChatOpenId)) this.closeSideChat();
     this.setProjectNavigation(cleanProjectNavigation(next.projectNavigation ?? this.navigationSnapshot(), this.hosts, this.projects));
     if (selectionChanged) {
       const task = next.tasks.find((item: TaskSession) => item.id === next.selectedTaskId);
       if (task) this.revealProject(task.projectId, task.id);
     }
     this.selectedTaskId = next.selectedTaskId; this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
+    this.syncSideChats();
     if (this.ensureTaskWorkspace()) this.saveSoon();
     this.restoreTaskTools();
   }
@@ -2358,8 +2347,7 @@ struct Index {
         }.width('100%').padding({ left: 12, right: 8 })
       }
       Row() {
-        Flex({ direction: this.sideChatWide() ? FlexDirection.Row : FlexDirection.Column, alignItems: ItemAlign.Stretch }) {
-          Column() {
+        Column() {
             ConversationPane({ history: this.agentView.snapshot?.history,
             onHistory: (taskId: string, direction: 'before' | 'after' | 'latest' | 'around', entryId?: string) => ApplicationRuntime.sessions().loadHistory(taskId, direction, entryId),
             onNavigation: (taskId: string) => ApplicationRuntime.sessions().navigation(taskId),
@@ -2415,7 +2403,6 @@ struct Index {
             toolKind: this.activeToolKind(),
             onToggleTools: () => this.toggleWorkspace(),
             onDraft: (value: string, taskId: string) => this.setDraft(value, taskId), onSend: (continueBrowser?: boolean) => this.send(continueBrowser),
-            onSideChat: (fromComposer: boolean) => this.openSideChat(fromComposer),
             onOpenTool: (kind: ToolKind) => this.openTool(kind),
             attachmentsBusy: this.attachmentsBusy(),
             onAddAttachments: () => this.addAttachments(), onAddImages: () => this.addAttachments(true),
@@ -2429,17 +2416,6 @@ struct Index {
             .bindSheet(this.uploads.authOpen, this.attachmentAuthentication, { height: SheetSize.LARGE,
               onDisappear: () => { if (this.uploads.state.requiresInteraction) this.cancelAttachmentUploads(); } })
             if (this.agentNeedsInteraction()) this.agentAuthentication()
-          }.layoutWeight(1)
-          if (this.sideChatShown()) {
-            Column() {
-              SideChatPane({ view: this.sideChatView, unavailable: this.sideChatUnavailable(this.task()),
-                available: !this.sideChatUnavailable(this.task()), onClose: () => this.closeSideChat(),
-                onSend: () => { this.askSideChat(); },
-                onStop: () => this.sideChats.stop(this.sideChatOpenId),
-                onDraft: (text: string) => this.sideChats.draft(this.sideChatOpenId, text) })
-            }.width(this.sideChatWide() ? 340 : '100%').height(this.sideChatWide() ? '100%' : '55%')
-              .flexShrink(0).border({ width: this.sideChatWide() ? { left: 1 } : { top: 1 }, color: $r('app.color.divider_color') })
-          }
         }.id('workbench-chat-pane').width(this.chatVisible() ? this.chatWidth() : 0).height('100%')
           .visibility(this.chatVisible() ? Visibility.Visible : Visibility.None)
           if (this.toolsOpen && this.chatVisible()) {
@@ -2456,7 +2432,11 @@ struct Index {
               onReadChanges: (taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, turnId, path),
               credentials: this.credentials, portForwardDrafts: this.portForwardDrafts,
               paneVisible: this.toolsOpen && this.workspaceVisible(), browserSelected: this.selectedBrowserTab() !== undefined,
-               browserPaneVisible: this.browserPaneVisible(), browserTabs: this.browserTabs,
+              browserPaneVisible: this.browserPaneVisible(), browserTabs: this.browserTabs,
+              sideChatView: this.sideChatView, sideChatUnavailable: this.sideChatUnavailable(this.task()),
+              onSideChatDraft: (taskId: string, text: string): void => { if (taskId === this.selectedTaskId) this.sideChats.draft(taskId, text); },
+              onSideChatSend: (taskId: string): void => { void this.askSideChat(taskId); },
+              onSideChatStop: (taskId: string): void => { if (taskId === this.selectedTaskId) this.sideChats.stop(taskId); },
               terminalFocusTarget: this.terminalFocusTarget, terminalFocusRequest: this.terminalFocusRequest,
               onTerminalFocusHandled: (id: string, request: number) => {
                 if (this.terminalFocusTarget === id && this.terminalFocusRequest === request) this.terminalFocusTarget = '';

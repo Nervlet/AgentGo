@@ -1,4 +1,4 @@
-import { AppKeyboardFocus, ShortcutKeyLatch, acceptSuggestionShortcut, submitShortcut } from '../../../shared/model/AppKeyboard';
+import { AppKeyboardFocus, KeyboardScope, ShortcutKeyLatch, acceptSuggestionShortcut, submitShortcut } from '../../../shared/model/AppKeyboard';
 import { localized } from '../../../shared/i18n/Localization';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
@@ -20,6 +20,10 @@ export struct ComposerTextArea {
   @Prop taskId: string = '';
   @Prop @Watch('onValueChanged') value: string = '';
   @Prop placeholder: string = '';
+  @Prop editorId: string = 'session-draft-input';
+  @Prop accessibilityLabel: string = '';
+  @Prop keyboardScope: KeyboardScope = 'composer';
+  @Prop maxLength: number = -1;
   @Prop readOnly: boolean = false;
   @Prop suggestion: string = '';
   onAcceptSuggestion: (taskId: string, text: string) => void = (): void => {};
@@ -94,7 +98,7 @@ export struct ComposerTextArea {
   private nativePlaceholder(): string { return this.showSuggestion() ? '' : this.placeholder; }
 
   private focusEditor(): void {
-    try { this.getUIContext().getFocusController().requestFocus('session-draft-input'); } catch (_) {}
+    try { this.getUIContext().getFocusController().requestFocus(this.editorId); } catch (_) {}
   }
 
   private acceptSuggestion(focus: boolean = false): void {
@@ -117,7 +121,7 @@ export struct ComposerTextArea {
       .backgroundColor(Color.Transparent)
       .borderRadius(12)
       .align(Alignment.TopStart)
-      .enterKeyType(EnterKeyType.NEW_LINE)
+      .enterKeyType(EnterKeyType.NEW_LINE).maxLength(this.maxLength)
       .keyboardAppearance(this.appearance.theme === 'dark' ? KeyboardAppearance.DARK_IMMERSIVE :
         this.appearance.theme === 'light' ? KeyboardAppearance.LIGHT_IMMERSIVE : KeyboardAppearance.NONE_IMMERSIVE)
       .enableKeyboardOnFocus(!this.readOnly)
@@ -130,10 +134,10 @@ export struct ComposerTextArea {
         if (oldSize.width !== newSize.width) this.measure();
       })
       .onEditChange((): void => this.measure())
-      .onFocus(() => { AppKeyboardFocus.claim(this.keyboardOwner, 'composer'); this.onFocusChanged(this.taskId, true); })
+      .onFocus(() => { AppKeyboardFocus.claim(this.keyboardOwner, this.keyboardScope); this.onFocusChanged(this.taskId, true); })
       .onBlur(() => { AppKeyboardFocus.release(this.keyboardOwner); this.keyboardKeys.clear(); this.onFocusChanged(this.taskId, false); })
       .onKeyPreIme((event: KeyEvent): boolean => this.handleKey(event))
-      .id('session-draft-input').accessibilityText(this.localized($r('app.string.chat_agent_task_input')))
+      .id(this.editorId).accessibilityText(this.accessibilityLabel || this.localized($r('app.string.chat_agent_task_input')))
   }
 
   build() {

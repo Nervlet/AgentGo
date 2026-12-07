@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile, mkdir, rm, symlink, stat, realpath, truncate } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile, mkdir, rm, symlink, stat, realpath, truncate } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
@@ -22,6 +22,26 @@ async function git(dir,...args){return (await exec('/usr/bin/git',['-c','core.ho
 async function repo(t){const dir=await fixture(t);await git(dir,'init','-b','main','--template=');await git(dir,'config','user.name','Test');await git(dir,'config','user.email','test@example.invalid');return dir;}
 async function commit(dir,message){await git(dir,'add','--all');await git(dir,'commit','-m',message);return git(dir,'rev-parse','HEAD');}
 const plain = value=>JSON.parse(JSON.stringify(value));
+test('remote folder creation creates a single literal child and never replaces existing entries', async t => {
+ const dir = await realpath(await fixture(t));
+ const service = new api.WorkspaceService(runner, '/');
+ const name = "-中文 dir's \$(literal)";
+ assert.equal(await service.createDirectory(dir, name), join(dir, name));
+ assert.equal((await stat(join(dir, name))).isDirectory(), true);
+ assert.equal((await service.directories(dir, 10)).entries[0].name, name);
+ await assert.rejects(service.createDirectory(dir, name), /同名/);
+ await writeFile(join(dir, 'existing'), 'keep');
+ await symlink('missing-target', join(dir, 'link'));
+ for (const collision of ['existing', 'link']) await assert.rejects(service.createDirectory(dir, collision), /同名/);
+ for (const invalid of ['', ' ', '.', '..', 'x/y', '/absolute', 'one\nline']) {
+  await assert.rejects(service.createDirectory(dir, invalid), /文件夹名称/);
+ }
+ await assert.rejects(service.createDirectory('~', 'project'));
+ await assert.rejects(service.createDirectory(join(dir, 'missing'), 'project'));
+ await assert.rejects(stat(join(dir, 'x')));
+ assert.equal(await readFile(join(dir, 'existing'), 'utf8'), 'keep');
+});
+
 test('document assets and clicked file links stay in the workspace, including on retry', async t => {
  const parent=await fixture(t), root=join(parent,'project'), other=join(parent,'project-other');
  await mkdir(root); await mkdir(other); await mkdir(join(root,'docs'));

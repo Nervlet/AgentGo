@@ -31,7 +31,7 @@ import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { WorkspaceView } from '../../workspace/service/WorkspaceController';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import {
-  ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask, taskDisplayTitle
+  ChatMessage, TaskSession, ProjectProfile, ToolKind, workspaceKey, isGlobalTask, taskDisplayTitle, workbenchToolIcon
 } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { FormAction } from '../../../shared/components/FormAction';
@@ -47,6 +47,8 @@ import { AgentConnectionPane } from './AgentConnectionPane';
 import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
 import { ModelPickerCard } from './ModelPickerCard';
 import { ComposerTextArea } from './ComposerTextArea';
+import { ComposerCard } from './ComposerCard';
+import { ComposerPrimaryAction } from './ComposerPrimaryAction';
 import { VoiceInputState } from '../service/VoiceInputController';
 import { VoiceInputWaveform } from './VoiceInputWaveform';
 import { emptyVoiceLevels, voiceElapsedLabel, voiceInputStatusLabel } from '../model/VoiceInputWaveform';
@@ -172,7 +174,6 @@ export struct ConversationPane {
   onSteerQueued: (requestId: string) => Promise<void> = async () => {};
   onCompact: () => void = () => {};
   onFork: (messageId: string) => void = () => {};
-  onSideChat: (fromComposer: boolean) => void = () => {};
   onEdit: (messageId: string) => void = () => {};
   onContinue: () => Promise<void> = async () => {};
   @State private recoveryError: string = '';
@@ -1155,7 +1156,7 @@ export struct ConversationPane {
   private send(continueBrowser: boolean = false): void {
     if (continueBrowser && !this.canSendWithBrowserContinuation()) return;
     if (this.isSideCommand()) {
-      if (!this.voiceActive() && !this.composerComposing) this.onSideChat(true);
+      if (!this.voiceActive() && !this.composerComposing) this.onSend();
       return;
     }
     if (!this.canSend()) return;
@@ -1447,7 +1448,7 @@ export struct ConversationPane {
             onSelect: (kind: ToolKind): void => this.onOpenTool(kind) })
         } else if (!this.toolsVisible) {
           Button({ type: ButtonType.Normal, stateEffect: false }) {
-            Stack() { WorkbenchIcon({ name: this.toolKind, iconSize: 18 }) }
+            Stack() { WorkbenchIcon({ name: workbenchToolIcon(this.toolKind), iconSize: 18 }) }
               .width(34).height(34).borderRadius(ComponentMetrics.controlRadius)
               .backgroundColor($r('app.color.component_chip'))
               .border({ width: 0.5, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius })
@@ -1658,7 +1659,7 @@ export struct ConversationPane {
           error: !this.identitySendPending, neutral: this.identitySendPending })
           .padding({ left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
       }
-      Column({ space: 0 }) {
+      ComposerCard({ focused: this.composerFocused }) {
         if (this.inForkPreview()) {
           Row({ space: 7 }) {
             WorkbenchIcon({ name: this.task.forkDraft?.editing ? 'edit' : 'fork', iconSize: 16, color: this.accent })
@@ -1694,9 +1695,9 @@ export struct ConversationPane {
               availableWidth: this.historyWidth, availableHeight: this.viewportHeight,
               onBeforeOpen: () => { ChatTextSelection.dismiss(); this.modelPickerOpen = false; this.queueModeOpen = false; },
               onAddFiles: () => this.onAddAttachments(), onAddImages: () => this.onAddImages(),
-               sendWithBrowserContinuation: this.canSendWithBrowserContinuation(), desktopBrowserContinuation: desktopArkWebAvailable(),
-               onSendWithBrowserContinuation: (): void => { if (taskId === this.task.id) this.send(true); },
-              onResources: () => this.onResources(), onCommand: (command: string) => this.useCommand(command), onSideChat: () => this.onSideChat(false) })
+              sendWithBrowserContinuation: this.canSendWithBrowserContinuation(), desktopBrowserContinuation: desktopArkWebAvailable(),
+              onSendWithBrowserContinuation: (): void => { if (taskId === this.task.id) this.send(true); },
+              onResources: () => this.onResources(), onCommand: (command: string) => this.useCommand(command) })
           }, (taskId: string) => taskId)
           if (this.showSessionControl()) {
             ForEach([this.task.id], (taskId: string) => {
@@ -1731,10 +1732,9 @@ export struct ConversationPane {
                 onStateChange: (event) => { if (!event.isVisible) this.modelPickerOpen = false; } })
           }.layoutWeight(1).justifyContent(FlexAlign.End)
           if (this.running() && !this.hasComposerContent()) {
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Rect().width(12).height(12).radius(3).fill(Color.Transparent).stroke($r('app.color.text_secondary')).strokeWidth(1.5)
-            }.id('agent-stop').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent)
-              .enabled(this.agentConnected && !this.agentBusy).accessibilityText(this.globalSession() ? this.localized($r('app.string.chat_stop_phone_agent')) : this.localized($r('app.string.chat_stop_current_remote_task'))).onClick(() => this.stopRun())
+            ComposerPrimaryAction({ buttonId: 'agent-stop', icon: 'stop', available: this.agentConnected && !this.agentBusy,
+              label: this.localized(this.globalSession() ? $r('app.string.chat_stop_phone_agent') : $r('app.string.chat_stop_current_remote_task')),
+              onAction: () => this.stopRun() })
           } else if (this.voiceActive() || !this.hasComposerContent()) {
             IconButton({ buttonId: 'composer-voice', icon: 'mic', color: this.voiceActive() ? this.accent : $r('app.color.text_secondary'),
               available: !(this.inForkPreview() && this.agentBusy),
@@ -1742,31 +1742,22 @@ export struct ConversationPane {
               onAction: () => { if (this.voiceActive()) this.onVoiceFinish(); else this.onVoice(); } })
           }
           if (!(this.running() && !this.hasComposerContent())) {
-          Row({ space: 0 }) {
-            Button({ type: ButtonType.Normal, stateEffect: false }) {
-              Row() {
-                WorkbenchIcon({ name: this.primaryContinue() ? 'play' : 'send', iconSize: 17, color: this.primaryCanSend() ? $r('app.color.text_primary') : $r('app.color.text_muted') })
-              }.justifyContent(FlexAlign.Center).height(32).width(32).borderRadius(16)
-                .backgroundColor(this.primaryCanSend() ? $r('app.color.component_chip') : $r('app.color.component_inset'))
-                .border({ width: 0.5, color: $r('app.color.component_border') })
-            }.id('agent-send').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0)
-              .backgroundColor(Color.Transparent).enabled(this.primaryCanSend())
-              .accessibilityText(this.isSideCommand() ? this.localized($r('app.string.side_chat_send')) :
-                this.primaryContinue() ? this.localized($r('app.string.chat_continue_the_unfinished_task')) :
-                (this.running() ? this.localized($r('app.string.chat_add_to_queue')) : (this.inForkPreview() ? this.localized($r('app.string.chat_create_fork_and_send')) : this.globalSession() ? this.localized($r('app.string.chat_send_to_global_assistant')) : this.localized($r('app.string.chat_send_to_remote_agent')))))
-              .onClick(() => this.primarySend())
-              .gesture(LongPressGesture({ repeat: false }).onAction(() => {
-                if (!this.isSideCommand() && this.running() && this.agentConnected) this.stopRun();
-              }))
-          }.width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).backgroundColor(Color.Transparent)
+            ComposerPrimaryAction({ buttonId: 'agent-send', icon: this.primaryContinue() ? 'play' : 'send', available: this.primaryCanSend(),
+              label: this.primaryActionLabel(), onAction: () => this.primarySend(),
+              onLongPress: () => { if (!this.isSideCommand() && this.running() && this.agentConnected) this.stopRun(); } })
           }
         }.width('100%').padding({ left: 2, right: 2, bottom: 2 })
-      }.width('100%').id('composer-input-card').borderRadius(18)
-        .backgroundColor($r('app.color.composer_background'))
-        .border({ width: 0.75, color: this.composerFocused ? this.accent : $r('app.color.component_border'), radius: 18 })
-        .shadow({ radius: 18, color: $r('app.color.component_shadow'), offsetY: 4 })
+      }
     }.width('100%').padding({ left: 12, right: 12, top: 0, bottom: 8 }).backgroundColor($r('app.color.app_background'))
       .clip(false).overlay(this.voiceInputOverlay, { align: Alignment.Top })
+  }
+
+  private primaryActionLabel(): string {
+    if (this.isSideCommand()) return this.localized($r('app.string.side_chat_send'));
+    if (this.primaryContinue()) return this.localized($r('app.string.chat_continue_the_unfinished_task'));
+    if (this.running()) return this.localized($r('app.string.chat_add_to_queue'));
+    if (this.inForkPreview()) return this.localized($r('app.string.chat_create_fork_and_send'));
+    return this.localized(this.globalSession() ? $r('app.string.chat_send_to_global_assistant') : $r('app.string.chat_send_to_remote_agent'));
   }
 
   @Builder private historyEdge(direction: 'before' | 'after') {

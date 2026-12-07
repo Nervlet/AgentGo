@@ -2017,10 +2017,6 @@
       "value": "Side Chat"
     },
     {
-      "name": "side_chat_close",
-      "value": "Close Side Chat"
-    },
-    {
       "name": "side_chat_stop",
       "value": "Stop the side reply"
     },

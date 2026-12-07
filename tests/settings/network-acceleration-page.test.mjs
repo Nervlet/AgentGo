@@ -60,14 +60,86 @@ test('folding preserves scroll positions and temporary layout resets cannot repl
  assert.equal(page.pageScroller.offset,0);assert.equal(page.scrollTimer,-1);
 });
 
-test('host removal preserves its draft and identity and explains how to continue',async()=>{
- const h=harness();await h.page.selectTarget(1);
- h.page.changeUrl('unsaved removed host');
- h.page.hosts=[];h.service.setHosts([]);h.page.hostsChanged();await tick();
- assert.equal(h.page.targetId,'ssh-1');assert.equal(h.page.targetIndex(),1);assert.deepEqual([...h.page.targetOptions()],['本机','已删除的设备']);
- assert.match(h.page.error,/请选择其他设备/);
- assert.equal(h.page.subscriptionUrl,'unsaved removed host');assert.equal(h.page.canSubmitSubscription(),false);
- h.page.aboutToDisappear();
+test('removing the selected connection returns to 本机 and never moves its draft to another device', async () => {
+ const { page, service, drafts } = harness();
+ await page.loadTarget(); page.changeUrl('local draft');
+ await page.selectTarget(1); page.changeUrl('unsaved removed host');
+ const removedDraft = page.draftKey();
+ page.hosts = [{ ...page.hosts[0], removed: true }]; service.setHosts(page.hosts);
+ page.hostsChanged(); await tick();
+ assert.equal(page.targetId, 'local'); assert.equal(page.targetIndex(), 0);
+ assert.deepEqual([...page.targetOptions()], ['本机']);
+ assert.equal(page.loaded, true); assert.equal(page.loading, false); assert.equal(page.error, '');
+ assert.equal(page.subscriptionUrl, 'local draft');
+ assert.equal(drafts.read(removedDraft).subscriptionUrl, 'unsaved removed host');
+ assert.equal(drafts.get('proxy/target'), 'local'); assert.equal(drafts.get('proxy/target-key'), 'local');
+ page.aboutToDisappear();
+});
+
+test('opening with a deleted saved selection reads 本机 even if the old device had no draft', async () => {
+ const { page, service, drafts } = harness();
+ await page.selectTarget(1); page.aboutToDisappear();
+ assert.equal(drafts.get('proxy/target'), 'ssh-1'); assert.equal(drafts.keys('proxy/draft/').length, 0);
+ const resumed = new page.constructor(); service.setHosts([]);
+ const get = service.get.bind(service), read = [];
+ service.get = async (...args) => { read.push(args[1]); throw new Error('local read failed'); };
+ resumed.aboutToAppear(); await tick();
+ assert.equal(resumed.targetId, 'local'); assert.deepEqual([...resumed.targetOptions()], ['本机']);
+ assert.deepEqual(read, ['local']); assert.equal(resumed.loading, false); assert.equal(resumed.error, 'local read failed');
+ assert.equal(drafts.get('proxy/target'), 'local');
+ service.get = get; await resumed.loadTarget(); assert.equal(resumed.loaded, true);
+ resumed.aboutToDisappear();
+});
+
+test('a changed SSH identity remains selectable but no longer owns the previous subscription draft', async () => {
+ const { page, service, drafts } = harness();
+ await page.selectTarget(1); page.changeUrl('old-identity draft'); const oldKey = page.draftKey();
+ page.hosts = [{ ...page.hosts[0], hostname: 'new-host' }]; service.setHosts(page.hosts);
+ page.hostsChanged(); await tick();
+ assert.equal(page.targetId, 'local'); assert.deepEqual([...page.targetOptions()], ['本机', 'Server']);
+ assert.equal(page.editorStatus().dirty, false);
+ await page.selectTarget(1);
+ assert.notEqual(page.draftKey(), oldKey); assert.equal(page.subscriptionUrl, '');
+ assert.equal(drafts.read(oldKey).subscriptionUrl, 'old-identity draft');
+ page.aboutToDisappear();
+});
+
+test('an in-flight read for a removed connection cannot replace the new local selection', async () => {
+ const { page, service } = harness({ 'ssh-1': enabled({ revision: 9 }) });
+ const get = service.get.bind(service); let release, signal;
+ const entered = new Promise(resolve => { signal = resolve; });
+ service.get = async (...args) => {
+  const snapshot = await get(...args);
+  if (args[1] === 'ssh-1') await new Promise(resolve => { release = resolve; signal(); });
+  return snapshot;
+ };
+ const pending = page.selectTarget(1); await entered;
+ page.hosts = []; service.setHosts([]); page.hostsChanged(); await tick();
+ assert.equal(page.targetId, 'local'); assert.equal(page.loaded, true);
+ release(); await pending;
+ assert.equal(page.latestSnapshot.targetId, 'local'); assert.equal(page.revision, '0');
+ assert.equal(page.error, ''); assert.equal(page.loading, false);
+ page.aboutToDisappear();
+});
+
+test('a failed remote toggle does not change the local switch while the fallback is loading', async () => {
+ const { page, service } = harness({ 'ssh-1': enabled({ revision: 4 }) });
+ await page.selectTarget(1);
+ let failWrite, finishRead;
+ service.setEnabled = async () => await new Promise((_resolve, reject) => { failWrite = reject; });
+ const write = page.changeEnabled(false);
+ assert.equal(page.busy, true);
+ const get = service.get.bind(service);
+ service.get = async (...args) => {
+  if (args[1] === 'local' && !args[2]) await new Promise(resolve => { finishRead = resolve; });
+  return get(...args);
+ };
+ page.hosts = []; service.setHosts([]); page.hostsChanged();
+ assert.equal(page.targetId, 'local'); assert.equal(page.busy, false); assert.equal(page.loading, true);
+ failWrite(new Error('remote no longer available')); await write;
+ assert.equal(page.proxyEnabled, false); assert.equal(page.error, '');
+ finishRead(); await tick(); assert.equal(page.loaded, true);
+ page.aboutToDisappear();
 });
 
 test('opening the page reads saved settings without starting proxy or contacting SSH',async()=>{

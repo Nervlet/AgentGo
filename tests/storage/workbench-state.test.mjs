@@ -478,7 +478,7 @@ test('new sessions use the built-in pi identity and retired agent identities are
 
 
 
-test('the rail keeps four permanent destinations while all terminal sessions retain their own data', () => {
+test('the rail keeps permanent destinations while all terminal sessions retain their own data', () => {
   const { model } = harness();
   let workspace = model.currentWorkbench().workspaces[0];
   for (let i = 0; i < 4; i += 1) workspace = model.addTool(workspace, 'terminal');
@@ -489,7 +489,19 @@ test('the rail keeps four permanent destinations while all terminal sessions ret
   assert.equal(rail.at(-1).label, '终端');
   assert.equal(workspace.tabs.filter(tab => tab.kind === 'terminal').length, 6);
   assert.deepEqual(normalize(workspace.tabs), original);
-  assert.deepEqual(normalize(rail.map(entry => entry.kind)), ['tree', 'diff', 'git', 'ports', 'terminal']);
+  assert.deepEqual(normalize(rail.map(entry => entry.kind)), ['tree', 'side-chat', 'diff', 'git', 'ports', 'terminal']);
+});
+
+test('the normal workbench store restores the selected side chat tab without storing its contents', async () => {
+  const h = harness();
+  const state = h.model.currentWorkbench();
+  const workspace = h.model.addTool(state.workspaces[0], 'side-chat');
+  state.workspaces = [workspace];
+  await h.store.save(state);
+  const restored = await h.restart().load();
+  const tab = h.model.activeWorkspaceTool(restored.workspaces[0]);
+  assert.equal(tab.kind, 'side-chat');
+  assert.deepEqual(Object.keys(tab).sort(), ['id', 'kind', 'label']);
 });
 
 test('returning to the terminal group restores the last terminal after other tools and restart', async () => {

@@ -689,14 +689,6 @@
       "value": "保存后创建 AGENTS.md"
     },
     {
-      "name": "settings_the_current_ssh_connection_was_removed_your_draft_is_preserved_re_230",
-      "value": "当前 SSH 连接已删除，你的修改仍在。请选择其他设备。"
-    },
-    {
-      "name": "settings_connection_removed_231",
-      "value": "已删除的设备"
-    },
-    {
       "name": "settings_could_not_read_232",
       "value": "读取失败"
     },

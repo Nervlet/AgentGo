@@ -6,7 +6,7 @@ import { AgentContentBlock, AgentMessageStatus, AgentImageInput, AgentTurnChange
 
 export const CURRENT_WORKBENCH_VERSION: number = 5;
 export type TaskStatus = 'idle' | 'running' | 'waiting' | 'completed';
-export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'ports' | 'browser';
+export type ToolKind = 'terminal' | 'diff' | 'git' | 'tree' | 'ports' | 'browser' | 'side-chat';
 
 export interface ChatMessage {
   turnChanges?: AgentTurnChanges;
@@ -316,6 +316,7 @@ export function newProjectTask(project: ProjectProfile, location: ProjectLocatio
 
 function toolLabel(kind: ToolKind): string {
   if (kind === 'browser') return localized($r('app.string.browser_title'));
+  if (kind === 'side-chat') return localized($r('app.string.side_chat_title'));
   if (kind === 'ports') return localized($r('app.string.workspace_ports'));
   if (kind === 'diff') {
     return localized($r('app.string.workspace_changes'));
@@ -330,16 +331,23 @@ function toolLabel(kind: ToolKind): string {
 }
 
 /** Permanent tool destinations are independent of the sessions opened inside them. */
-export function toolRailEntries(browser: boolean = false): ToolRailEntry[] {
+export function toolRailEntries(browser: boolean = false, remote: boolean = true): ToolRailEntry[] {
   const entries: ToolRailEntry[] = [
     { id: 'tree-group', kind: 'tree', label: localized($r('app.string.workspace_file_browser')) },
+    { id: 'side-chat-group', kind: 'side-chat', label: toolLabel('side-chat') },
     { id: 'diff-group', kind: 'diff', label: localized($r('app.string.workspace_changes')) },
     { id: 'git-group', kind: 'git', label: localized($r('app.string.workspace_git_graph')) },
     { id: 'ports-group', kind: 'ports', label: localized($r('app.string.workspace_ports')) },
     { id: TERMINAL_GROUP_ID, kind: 'terminal', label: localized($r('app.string.workspace_terminal_2')) }
   ];
   if (browser) entries.push({ id: 'browser-group', kind: 'browser', label: toolLabel('browser') });
-  return entries;
+  return remote ? entries : entries.filter((entry: ToolRailEntry): boolean =>
+    entry.kind === 'tree' || entry.kind === 'browser' || entry.kind === 'side-chat');
+}
+
+export function workbenchToolIcon(kind: ToolKind): string {
+  if (kind === 'ports' || kind === 'browser') return 'link';
+  return kind === 'side-chat' ? 'chat' : kind;
 }
 
 /** The displayed tool and its launcher must resolve the same saved selection. */

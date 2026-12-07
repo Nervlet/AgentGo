@@ -773,6 +773,10 @@
       "value": "Folder name"
     },
     {
+      "name": "workspace_invalid_folder_name",
+      "value": "Folder names cannot contain slashes or control characters, or be . or .."
+    },
+    {
       "name": "workspace_follow_system",
       "value": "Follow system"
     },

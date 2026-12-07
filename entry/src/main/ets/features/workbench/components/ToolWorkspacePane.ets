@@ -11,7 +11,8 @@ import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { TerminalPane } from '../../terminal/components/TerminalPane';
 import { TerminalActionsMenu } from '../../terminal/components/TerminalActionsMenu';
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ProjectWorkspace, TaskSession, ToolKind, ToolSession, ToolRailEntry, toolRailEntries, TERMINAL_GROUP_ID, rememberedTerminalId, activeWorkspaceTool, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
+import { ProjectWorkspace, TaskSession, ToolKind, ToolSession, ToolRailEntry, toolRailEntries, workbenchToolIcon,
+  TERMINAL_GROUP_ID, rememberedTerminalId, activeWorkspaceTool, isGlobalTask } from '../../../core/workspace/WorkbenchModels';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { FormAction } from '../../../shared/components/FormAction';
 import { IconButton } from '../../../shared/components/IconButton';
@@ -23,6 +24,8 @@ import { AgentTurnChanges } from '../../../core/agent/AgentProtocol';
 import { workspaceArkWebAvailable } from '../../../core/browser/LocalBrowserRuntime';
 import { LocalBrowserPane } from './LocalBrowserPane';
 import { SessionBrowserTab } from '../../../core/browser/SessionBrowserTabs';
+import { SideChatPane } from '../../chat/components/SideChatPane';
+import { SideChatView, emptySideChat } from '../../chat/model/SideChat';
 
 // Layout and tabs only. TerminalRuntime owns connections independently of views.
 @Component
@@ -47,6 +50,8 @@ export struct ToolWorkspacePane {
   @Prop @Watch('onWorkspaceChanged') browserSelected: boolean = false;
   @Prop browserPaneVisible: boolean = false;
   @Prop browserTabs: SessionBrowserTab[] = [];
+  @Prop sideChatView: SideChatView = emptySideChat();
+  @Prop sideChatUnavailable: string = '';
   @Prop terminalFocusTarget: string = '';
   @Prop terminalFocusRequest: number = 0;
   onTerminalFocusHandled: (id: string, request: number) => void = (_id: string, _request: number): void => {};
@@ -62,6 +67,9 @@ export struct ToolWorkspacePane {
   onAdd: (kind: ToolKind) => void = (_kind: ToolKind): void => {};
   onClose: (id: string) => void = (_id: string): void => {};
   onReturnChat: () => void = (): void => {};
+  onSideChatDraft: (taskId: string, text: string) => void = (_taskId: string, _text: string): void => {};
+  onSideChatSend: (taskId: string) => void = (_taskId: string): void => {};
+  onSideChatStop: (taskId: string) => void = (_taskId: string): void => {};
   onMaximize: () => void = (): void => {};
   onManageWorkspaceCredentials: () => void = (): void => {};
   onManageCredentials: (sessionId: string, generation: number) => void = (_sessionId: string, _generation: number): void => {};
@@ -123,7 +131,7 @@ export struct ToolWorkspacePane {
 
   private activeTool(): ToolSession | undefined {
     const active = activeWorkspaceTool(this.workspace);
-    if (active?.kind !== 'browser' && (this.host || active?.kind === 'tree')) return active;
+    if (active?.kind !== 'browser' && (this.host || active?.kind === 'tree' || active?.kind === 'side-chat')) return active;
     return this.workspace.tabs.find((tab: ToolSession) => tab.kind === 'tree');
   }
 
@@ -136,17 +144,9 @@ export struct ToolWorkspacePane {
     return this.browserPaneVisible && this.task.id === tab.taskId && (this.host?.id ?? '') === tab.hostId;
   }
 
-  private fileToolVisible(): boolean { return !['terminal', 'ports', 'browser'].includes(this.activeKind()); }
+  private sideChatVisible(): boolean { return this.paneVisible && this.activeKind() === 'side-chat'; }
 
-  private toolIcon(kind: ToolKind): string {
-    if (kind === 'ports' || kind === 'browser') return 'link';
-    if (kind === 'diff') return 'diff';
-    if (kind === 'git') return 'git';
-    if (kind === 'tree') {
-      return 'tree';
-    }
-    return 'terminal';
-  }
+  private fileToolVisible(): boolean { return !['terminal', 'ports', 'browser', 'side-chat'].includes(this.activeKind()); }
 
   private sessionLabel(tab: ToolSession): string {
     this.appLanguageRevision;
@@ -168,7 +168,7 @@ export struct ToolWorkspacePane {
 
   private railEntries(): ToolRailEntry[] {
     this.appLanguageRevision;
-    return toolRailEntries(this.browserAvailable()).filter((entry: ToolRailEntry) => !!this.host || entry.kind === 'tree' || entry.kind === 'browser');
+    return toolRailEntries(this.browserAvailable(), !!this.host);
   }
   private toolRailVisible(): boolean { return !this.windowChrome.enabled && !this.fullscreen && !this.railHidden; }
   private headerActionsWidth(): number {
@@ -367,7 +367,7 @@ export struct ToolWorkspacePane {
   private toolTab(tab: ToolRailEntry) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 5 }) {
-        WorkbenchIcon({ name: this.toolIcon(tab.kind), iconSize: 18,
+        WorkbenchIcon({ name: workbenchToolIcon(tab.kind), iconSize: 18,
           color: this.railEntrySelected(tab) ? this.accent : $r('app.color.text_secondary') })
         if (this.paneWidth >= 440) {
           Text(this.toolLabel(tab)).fontSize(M.typeCaption)
@@ -417,10 +417,22 @@ export struct ToolWorkspacePane {
           Column() { this.terminalContent() }.width('100%').height('100%')
             .visibility(this.activeKind() === 'terminal' ? Visibility.Visible : Visibility.Hidden)
           WorkspacePane({ workspaceId: this.workspace.id, directory: this.workspace.directory, host: this.host, taskId: this.task.id, onReadChanges: this.onReadChanges,
-            kind: this.activeKind() === 'browser' ? 'tree' : this.activeKind(), visible: this.paneVisible && this.fileToolVisible(),
+            kind: this.fileToolVisible() ? this.activeKind() : 'tree', visible: this.paneVisible && this.fileToolVisible(),
             topReserved: this.headerActionsWidth(),
             onManageCredentials: this.onManageWorkspaceCredentials })
             .width('100%').height('100%').visibility(this.fileToolVisible() ? Visibility.Visible : Visibility.Hidden)
+          if (this.workspace.tabs.some((tab: ToolSession): boolean => tab.kind === 'side-chat')) {
+            ForEach([this.task.id], (taskId: string): void => {
+              SideChatPane({ view: this.sideChatView.taskId === taskId ? this.sideChatView : emptySideChat(taskId),
+                visible: this.sideChatVisible(), available: !this.sideChatUnavailable, unavailable: this.sideChatUnavailable,
+                onDraft: (text: string): void => this.onSideChatDraft(taskId, text),
+                onSend: (): void => this.onSideChatSend(taskId), onStop: (): void => this.onSideChatStop(taskId) })
+                .padding({ top: this.headerActionsWidth() > 0 ? M.touchSize + M.spaceXs : 0 })
+                .width('100%').height('100%')
+                .visibility(this.sideChatVisible() ? Visibility.Visible : Visibility.Hidden)
+                .accessibilityLevel(this.sideChatVisible() ? 'auto' : 'no-hide-descendants')
+            }, (taskId: string): string => taskId)
+          }
           // Selection, resizing and changing tools hide a resident tab without destroying its WebView.
           ForEach(this.browserTabs.filter((tab: SessionBrowserTab): boolean => tab.resident), (tab: SessionBrowserTab): void => {
             LocalBrowserPane({ taskId: tab.taskId, hostId: tab.hostId, released: tab.released, visible: this.browserTabVisible(tab) })
