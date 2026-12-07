@@ -2,6 +2,7 @@ import { remoteErrorMessage } from './RemoteAgentMessages';
 import { localized } from '../../shared/i18n/Localization';
 import { AgentParams, AgentResult, AgentEnvelope, AgentEvent, AgentRequest } from './AgentProtocol';
 import { SshTextWriter } from '../ssh/SshTextWriter';
+import { modelChoiceAvailable, modelServiceUnavailable } from './AgentProviderPolicy';
 import { LocalBrowserReply, LocalBrowserRequest, LocalBrowserResult, validLocalBrowserRequest } from '../browser/LocalBrowserRuntime';
 /** A well-formed server rejection is distinct from an unconfirmed send/timeout/disconnect. */
 export class AgentRemoteError extends Error {
@@ -75,6 +76,7 @@ export class AgentRpcClient {
     if (this.closed) return Promise.reject(new Error(localized($r('app.string.agent_remote_connection_closed_114'))));
     if (typeof method !== 'string' || !method || method.length > 100 || !params || typeof params !== 'object' ||
       Array.isArray(params) || !Number.isFinite(timeout) || timeout <= 0) return Promise.reject(new Error(localized($r('app.string.agent_invalid_remote_request_parameters_115'))));
+    if (params.model && !modelChoiceAvailable(params.model)) return Promise.reject(modelServiceUnavailable());
     const id = 'rpc-' + Date.now() + '-' + (++this.nextId);
     const request: AgentRequest = { v: 3, id, method, params };
     let frame: string;

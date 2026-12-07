@@ -45,6 +45,7 @@ export interface LocalAgentCommand extends LocalViewQuery {
   kind: string; taskId: string; runId: string; prompt?: string; context?: string; selection?: AgentModel; sideTurns?: SideChatTurn[];
   mcpServers?: McpServerInfo[]; title?: string; suggestPrompt?: boolean; credentialReference?: string; machineInstructions?: string; resume?: boolean;
   localShellAvailable?: boolean; localBrowserAvailable?: boolean; restoredBrowser?: boolean;
+  allowedModelProviders?: string[];
   requestId?: string; abortPrevious?: boolean; accountId?: string; receiptIds?: string[];
   id?: string; result?: string; error?: string; status?: number; headers?: Record<string, string>; data?: string;
 }

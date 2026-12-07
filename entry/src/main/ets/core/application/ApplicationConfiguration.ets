@@ -1,4 +1,5 @@
 import { localized } from '../../shared/i18n/Localization';
+import { CODEX_SERVICE_AVAILABLE, modelProviderAvailable, modelServiceUnavailable } from '../agent/AgentProviderPolicy';
 import { CredentialInfo, CredentialSecret } from '../credentials/Credential';
 import { CredentialVault } from '../credentials/CredentialVault';
 import { AgentAccountStore } from '../agent/AgentAccountStore';
@@ -190,10 +191,14 @@ export class ApplicationConfiguration {
     if (!['credentialImport', 'credentialPassword', 'credentialUnlock', 'modelAccount', 'modelLogin'].includes(request.kind))
       throw new Error(localized($r('app.string.application_invalid_configuration_interaction_type')));
     if (request.provider && !validAgentProvider(request.provider)) throw new Error(localized($r('app.string.application_invalid_model_provider')));
+    if ((request.kind === 'modelLogin' && !CODEX_SERVICE_AVAILABLE) || (request.provider && !modelProviderAvailable(request.provider))) {
+      throw modelServiceUnavailable();
+    }
     return this.context.requestInteraction(request);
   }
   private config(args: ConfigurationArgs, existing?: AgentAccountInfo): AgentAccountInput {
     const provider = args.provider ?? existing?.provider;
+    if (provider && validAgentProvider(provider) && !modelProviderAvailable(provider)) throw modelServiceUnavailable();
     if (!provider || !validAgentProvider(provider) || provider === 'openai-codex') throw new Error(localized($r('app.string.application_choose_an_api_key_provider_use_the_native_sign_in_flow_for_chatgp')));
     let config: AgentProviderConfig | undefined = existing?.config ?? defaultAgentProviderConfig(provider as AgentProvider);
     if (args.configJson !== undefined) {
@@ -202,8 +207,9 @@ export class ApplicationConfiguration {
         !['region', 'azureDeployment', 'azureApiVersion', 'cloudflareAccountId', 'cloudflareGatewayId'].includes(key)))
         throw new Error(localized($r('app.string.application_only_public_model_provider_configuration_fields_are_allowed')));
     }
-    return { id: args.accountId ?? 'provider-' + provider, provider: provider as AgentProvider,
-      baseUrl: normalizeAgentAccountBaseUrl(provider as AgentProvider, args.baseUrl ?? existing?.baseUrl ?? defaultAgentBaseUrl(provider as AgentProvider)),
+    const baseUrl = normalizeAgentAccountBaseUrl(provider as AgentProvider,
+      args.baseUrl ?? existing?.baseUrl ?? defaultAgentBaseUrl(provider as AgentProvider));
+    return { id: args.accountId ?? 'provider-' + provider, provider: provider as AgentProvider, baseUrl,
       config: normalizeAgentProviderConfig(provider as AgentProvider, config) };
   }
   async execute(name: string, args: ConfigurationArgs): Promise<string> {

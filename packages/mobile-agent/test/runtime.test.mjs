@@ -37,6 +37,22 @@ test('native Fetch preserves non-2xx errors and abort cancels native work', asyn
 const model={id:'fake',name:'Fake',provider:'test',api:'openai-completions',baseUrl:'https://model.example/v1',reasoning:false,input:['text'],cost:{input:0,output:0,cacheRead:0,cacheWrite:0},contextWindow:32000,maxTokens:1000};
 function answer(content,stopReason='stop') {return {role:'assistant',content,api:model.api,provider:model.provider,model:model.id,stopReason,timestamp:Date.now(),usage:{input:1,output:1,cacheRead:0,cacheWrite:0,totalTokens:2,cost:{input:0,output:0,cacheRead:0,cacheWrite:0,total:0}}};}
 function stream(message) { const s=new AssistantMessageEventStream(); queueMicrotask(()=>{s.push({type:'start',partial:message});s.push({type:'done',reason:message.stopReason,message});s.end(message);});return s; }
+test('the release allowlist blocks local execution, Durable resume, and side questions before model lookup', async () => {
+  const packets = [];
+  const runtime = createPhoneRuntime(packet => packets.push(packet), {
+    models: { getModel: () => assert.fail('blocked provider must not be resolved') }
+  });
+  const command = { ...scope, prompt: 'Fixture', selection: { provider: 'anthropic', modelId: 'fixture' },
+    allowedModelProviders: ['deepseek'] };
+  runtime.receive({ ...command, kind: 'start', runId: 'blocked-start' });
+  runtime.receive({ ...command, kind: 'start', runId: 'blocked-resume', resume: true });
+  runtime.receive({ ...command, kind: 'name', runId: 'blocked-side', sideTurns: [] });
+  await tick();
+  assert.deepEqual(packets.map(packet => [packet.runId, packet.type ?? packet.kind]),
+    [['blocked-start', 'run.failed'], ['blocked-resume', 'run.failed'], ['blocked-side', 'side.result']]);
+  assert.match(packets[0].data.message, /not available in this build/);
+  assert.equal(packets[2].sideAnswer, null);
+});
 test('global Codemode discovers curated MCP tools and reads durable screenshot jobs through native receipts', { timeout: 15000 }, async () => {
   const packets = [], scripts = [
     'await tool_search({query:"discover_plugin_tools"}); text(await tools.discover_plugin_tools({targetId:"ssh-fixture",pluginId:"agent-browser"}));',

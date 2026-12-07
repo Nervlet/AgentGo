@@ -1,4 +1,5 @@
 import { AppIdentityRuntime } from '../identity/AppIdentityRuntime';
+import { modelChoiceAvailable, requireAvailableModel } from './AgentProviderPolicy';
 import { AgentModelPreferences } from './AgentModelPreferences';
 import { accountForModel, modelForAccount, validModelChoice } from './AgentModelChoice';
 import { remoteErrorMessage, remoteAuthoredMessage } from './RemoteAgentMessages';
@@ -194,11 +195,13 @@ export class AgentRuntime {
   }
   view(taskId: string): AgentView {
     const session = this.session(taskId);
-    const model = (session.snapshot?.activeRunId ? session.snapshot?.activeModel : undefined) ?? session.snapshot?.model;
+    const selected = (session.snapshot?.activeRunId ? session.snapshot?.activeModel : undefined) ?? session.snapshot?.model;
+    const allowed = !selected || modelChoiceAvailable(selected);
+    const model = allowed ? selected : undefined;
     return { taskId, model, connected: session.connected, busy: session.busy || session.sending,
       status: session.statusResource ? localized(session.statusResource) : session.status,
       error: this.errorMessage(session) || remoteErrorMessage(session.snapshot?.lastError?.code ?? '', session.snapshot?.lastError?.message ?? ''), connectionError: this.errorMessage(session),
-      errorKind: session.errorKind, accountId: session.accountId, modelId: model?.modelId ?? session.modelId,
+      errorKind: session.errorKind, accountId: allowed ? session.accountId : '', modelId: allowed ? model?.modelId ?? session.modelId : '',
       thinkingLevel: model ? agentModelThinkingLevel(model.provider as AgentProvider, model.modelId, model.thinkingLevel) : session.thinkingLevel,
       fastMode: model ? model.fastMode === true : session.fastMode, acceptedEditEntryId: session.acceptedEditEntryId, acceptedPrompt: session.acceptedPrompt || undefined, snapshot: session.snapshot, sshState: session.sshState, tools: session.tools, capabilities: session.capabilities.slice(),
       queue: this.queueView(session), usage: session.snapshot?.usage, activity: session.snapshot?.activity, forkDraft: session.forkDraft,
@@ -934,6 +937,7 @@ export class AgentRuntime {
       const configuredModel: AgentModel = choice ?? modelForAccount(account,
         agentSessionModelId(account, session.modelId), session.thinkingLevel, session.fastMode);
       const model: AgentModel = local.pending?.model ?? configuredModel;
+      requireAvailableModel(model);
       if (!local.pending && !agentAccountModels(account).some((item) => item.id === model.modelId))
         throw new Error(localized($r('app.string.agent_the_selected_model_is_not_in_the_supported_catalog_196')));
       if (local.pending && (local.pending.model.provider !== account.provider || local.pending.model.baseUrl !== account.baseUrl ||
@@ -1037,6 +1041,7 @@ export class AgentRuntime {
   async enqueue(task: TaskSession, host: HostProfile, mode: AgentQueueMode): Promise<void> {
     const session = this.session(task.id);
     this.requireCapability(session, 'runs.queue');
+    requireAvailableModel(session.snapshot?.activeModel ?? session.snapshot?.model);
     if (session.target !== this.target(task, host)) throw new Error(localized($r('app.string.agent_connection_changed_reconnect_first_208')));
     if (session.busy || session.sending) throw new Error(localized($r('app.string.agent_processing_the_previous_operation_please_wait_209')));
     if (mode !== 'steer' && mode !== 'followUp') throw new Error(localized($r('app.string.agent_select_steer_or_follow_up_210')));
@@ -1103,6 +1108,7 @@ export class AgentRuntime {
   }
   async steerQueued(taskId: string, requestId: string): Promise<void> {
     const session = this.session(taskId); this.requireCapability(session, 'runs.queue.steer');
+    requireAvailableModel(session.snapshot?.activeModel ?? session.snapshot?.model);
     if (session.busy || session.sending) throw new Error(localized($r('app.string.agent_processing_the_previous_operation_please_wait_209')));
     const entry = session.snapshot?.queue?.find((item: AgentQueuedMessage) => item.requestId === requestId);
     if (!entry || entry.status !== 'queued' || entry.runId !== session.snapshot?.activeRunId)

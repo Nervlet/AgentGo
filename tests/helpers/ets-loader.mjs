@@ -52,6 +52,8 @@ export function runEts(code, globals = {}) {
   return runInNewContext(code, { $r: native.resource, KeyType, ...globals, require(name) {
     if (globals.__nativeDependencies && name in globals.__nativeDependencies) return globals.__nativeDependencies[name];
     if (/(?:^|\/)Localization$/.test(name)) return native.localization;
+    if (name === 'BuildProfile') return { PRODUCT_NAME: 'dev', BUILD_MODE_NAME: 'debug' };
+    if (/(?:^|\/)AgentProviderPolicy$/.test(name)) return agentModel(name);
     if (/(?:^|\/)AppIdentityRuntime$/.test(name)) return { AppIdentityRuntime: { access: () => () => {}, signedIn: () => true,
       configure() {}, foreground() {}, dispose() {}, cancelSignIn() {}, requestSignIn() {}, subscribe: () => () => {} } };
     if (/(?:^|\/)HuaweiIdentity$/.test(name)) return loadEts('entry/src/main/ets/core/identity/HuaweiIdentity.ets');

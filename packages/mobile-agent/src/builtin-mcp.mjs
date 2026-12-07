@@ -4,6 +4,23 @@ import { toMcpToolDefinitions } from '../../application/tool-definitions.mjs';
 import { validateToolArguments } from '@earendil-works/pi-ai';
 
 const definitions = toMcpToolDefinitions(manifest);
+
+/** The allowlist comes from the native build, not from a conversation or tool argument. */
+export function modelPolicyTools(allowedModelProviders) {
+  if (!allowedModelProviders) return definitions;
+  const disableLogin = !allowedModelProviders.includes('openai-codex');
+  return definitions.filter(tool => !disableLogin || tool.name !== 'set_model_account_hosts').map(tool => {
+    if (!['configure_model_account', 'request_configuration'].includes(tool.name)) return tool;
+    const inputSchema = structuredClone(tool.inputSchema);
+    const fields = inputSchema.properties;
+    if (fields.provider?.enum) fields.provider.enum = fields.provider.enum.filter(provider => allowedModelProviders.includes(provider));
+    if (disableLogin && fields.kind?.enum) fields.kind.enum = fields.kind.enum.filter(kind => kind !== 'modelLogin');
+    const description = disableLogin && tool.name === 'configure_model_account' ?
+      'Create or update an available API-key model service. Specify an existing accountId or a listed provider. Reference a saved credentialId or use the native credential form; never ask for or pass API keys in chat. Carry expectedUpdatedAt for updates.' :
+      tool.description;
+    return { ...tool, inputSchema, description };
+  });
+}
 export const LOCAL_SHELL_TOOL = 'local_shell';
 export const DEVICE_BROWSER_TOOL = 'device_browser';
 const browser = {
@@ -38,9 +55,9 @@ const shell = {
 export class BuiltinMcpTransport {
   #messages = new Set(); #errors = new Set(); #closes = new Set(); #calls = new Map();
   #state = 'idle'; #invoke; #definitions;
-  constructor(invoke, { localShell = false, deviceBrowser = false } = {}) {
+  constructor(invoke, { localShell = false, deviceBrowser = false, allowedModelProviders } = {}) {
     this.#invoke = invoke;
-    this.#definitions = [...definitions, ...(localShell === true ? [shell] : []), ...(deviceBrowser === true ? [browser] : [])];
+    this.#definitions = [...modelPolicyTools(allowedModelProviders), ...(localShell === true ? [shell] : []), ...(deviceBrowser === true ? [browser] : [])];
   }
   onMessage(listener) { this.#messages.add(listener); return () => this.#messages.delete(listener); }
   onError(listener) { this.#errors.add(listener); return () => this.#errors.delete(listener); }

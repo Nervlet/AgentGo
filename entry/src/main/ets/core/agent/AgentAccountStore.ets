@@ -7,7 +7,7 @@ import {
 import { CredentialVault } from '../credentials/CredentialVault';
 import { OAuthCredential, OAuthSecretStorage, copyOAuthCredential, clearOAuthCredential } from './oauth/OAuthCredential';
 import { AgentSignInRequiredError } from './AgentErrorKind';
-import { selectableAccounts } from './AgentProviderPolicy';
+import { CODEX_SERVICE_AVAILABLE, modelProviderAvailable, modelServiceUnavailable, selectableAccounts } from './AgentProviderPolicy';
 
 /** Serializes metadata and vault changes; replacing a key never overwrites the old credential in place. */
 export class AgentAccountStore {
@@ -94,6 +94,7 @@ export class AgentAccountStore {
       typeof apiKey !== 'string' || apiKey.length > 16384 || /[\u0000-\u0020\u007f]/.test(apiKey)) {
       throw new Error(localized($r('app.string.agent_check_the_provider_and_api_key_30')));
     }
+    if (!modelProviderAvailable(input.provider)) throw modelServiceUnavailable();
     const baseUrl = normalizeAgentAccountBaseUrl(input.provider, input.baseUrl);
     if (savedCredentialId !== undefined && (!/^[a-zA-Z0-9-]{1,100}$/.test(savedCredentialId) || apiKey))
       throw new Error(localized($r('app.string.agent_select_an_existing_api_key_credential_or_enter_a_31')));
@@ -180,6 +181,7 @@ export class AgentAccountStore {
     await this.serial.catch(() => {});
     const account = (await this.records()).find((item: AgentAccountInfo) => item.id === id);
     if (!account) throw new Error(localized($r('app.string.agent_model_configuration_was_deleted_select_it_again_39')));
+    if (!modelProviderAvailable(account.provider)) throw modelServiceUnavailable();
     if (account.authType === 'oauth') throw new Error(localized($r('app.string.agent_this_account_uses_sign_in_authorization_read_it_through_40')));
     const value = management ? await this.vault.read(account.credentialId, 'apiKey', unlock) :
       await this.vault.readForConnection(account.credentialId, 'apiKey');
@@ -189,6 +191,7 @@ export class AgentAccountStore {
 
   /** A login is staged under a new immutable secret id, then the public reference commits atomically. */
   async saveOAuth(value: OAuthCredential, active: () => boolean = (): boolean => true): Promise<AgentAccountInfo> {
+    if (!CODEX_SERVICE_AVAILABLE) throw modelServiceUnavailable();
     const token = copyOAuthCredential(value); const provider = 'openai-codex'; let result: AgentAccountInfo | undefined = undefined;
     try {
       await this.change(async (): Promise<void> => {
@@ -222,6 +225,7 @@ export class AgentAccountStore {
   }
 
   async setAllowedHosts(id: string, hostIds: string[], expectedUpdatedAt?: number): Promise<AgentAccountInfo> {
+    if (!CODEX_SERVICE_AVAILABLE) throw modelServiceUnavailable();
     if (!Array.isArray(hostIds) || hostIds.length > 100 || hostIds.some((host: string): boolean =>
       typeof host !== 'string' || !/^[a-zA-Z0-9-]{1,100}$/.test(host) || host === 'local')) throw new Error(localized($r('app.string.agent_invalid_authorized_machine_44')));
     const hosts = Array.from(new Set<string>(hostIds)); let result: AgentAccountInfo | undefined = undefined;
@@ -238,6 +242,7 @@ export class AgentAccountStore {
   }
 
   private authorized(account: AgentAccountInfo, hostId?: string): void {
+    if (!modelProviderAvailable(account.provider)) throw modelServiceUnavailable();
     if (hostId !== undefined && (!hostId || account.authType === 'oauth' && !account.oauth?.allowedHostIds.includes(hostId)))
       throw new Error(localized($r('app.string.agent_this_machine_is_not_authorized_for_chatgpt_select_allowed_48')));
   }

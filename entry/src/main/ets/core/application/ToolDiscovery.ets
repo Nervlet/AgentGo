@@ -1,5 +1,6 @@
 import { CAPABILITY_DEFINITIONS, CapabilityDefinition } from './CapabilityDefinitions';
 import { AppToolArgs } from '../agent/local/LocalAgentProtocol';
+import { CODEX_SERVICE_AVAILABLE } from '../agent/AgentProviderPolicy';
 interface ToolGroup { id: string; description: string; keywords: string; }
 interface DiscoveredTool { name: string; description: string; }
 const GROUPS: ToolGroup[] = [
@@ -16,9 +17,12 @@ export function discoverTools(args: AppToolArgs): string {
   const query=(args.query??'').trim().toLowerCase();
   const selected=GROUPS.filter((group: ToolGroup): boolean => args.group ? group.id===args.group :
     !!query && group.keywords.split(' ').some((word: string): boolean => query.includes(word) || word.includes(query))).slice(0,2);
-  const tools=CAPABILITY_DEFINITIONS.filter((tool: CapabilityDefinition): boolean => selected.some((group: ToolGroup): boolean => group.id===tool.group));
+  const tools=CAPABILITY_DEFINITIONS.filter((tool: CapabilityDefinition): boolean =>
+    (CODEX_SERVICE_AVAILABLE || tool.name !== 'set_model_account_hosts') && selected.some((group: ToolGroup): boolean => group.id===tool.group));
   return JSON.stringify({groups:GROUPS.map((group: ToolGroup): DiscoveredTool => ({name:group.id,description:group.description})),
     matchedGroups:selected.map((group: ToolGroup): string => group.id),toolNames:tools.map((tool: CapabilityDefinition): string => tool.name),
-    tools:tools.map((tool: CapabilityDefinition): DiscoveredTool => ({name:tool.name,description:tool.description})),
+    tools:tools.map((tool: CapabilityDefinition): DiscoveredTool => ({name:tool.name,
+      description:!CODEX_SERVICE_AVAILABLE && tool.name === 'configure_model_account' ?
+        'Configure an available API-key model service. Use a credential reference or the native secure form.' : tool.description})),
     message:tools.length>0?'Tool catalog found. Inspect parameters with tool_search inside Codemode, then invoke tools.name.':'Select a group or supply relevant Chinese or English query keywords.'});
 }

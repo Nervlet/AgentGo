@@ -1,6 +1,7 @@
 import { AgentAccountInfo, AgentProvider, agentModelThinkingLevel, agentSupportsFastMode, validAgentProvider, normalizeAgentProviderConfig,
   normalizeAgentBaseUrl } from './AgentAccount';
 import { AgentModel } from './AgentProtocol';
+import { modelChoiceAvailable } from './AgentProviderPolicy';
 import { cryptoFramework } from '@kit.CryptoArchitectureKit';
 export function oauthAccountSubject(accountId: string): string {
   const data = new Uint8Array(accountId.length);
@@ -17,6 +18,7 @@ export function modelForAccount(account: AgentAccountInfo, modelId: string,
     fastMode: fastMode && agentSupportsFastMode(account.provider, modelId) };
 }
 export function accountForModel(accounts: AgentAccountInfo[], model: AgentModel): AgentAccountInfo | undefined {
+  if (!modelChoiceAvailable(model)) return undefined;
   return accounts.find((account: AgentAccountInfo) => account.provider === model.provider && (account.baseUrl ?? '') === (model.baseUrl ?? '') &&
     JSON.stringify(account.config ?? {}) === JSON.stringify(model.config ?? {}) &&
     (!model.accountSubject || account.authType === 'oauth' && !!account.oauth?.accountId &&

@@ -24,7 +24,7 @@ import {
   normalizeAgentAccountBaseUrl, normalizeAgentProviderConfig
 } from '../../../core/agent/AgentAccount';
 import { agentProviderProfiles, AgentProviderProfile, AgentProviderConfigField } from '../../../core/agent/AgentProviderCatalog';
-import { CODEX_SERVICE_AVAILABLE, selectableAccounts } from '../../../core/agent/AgentProviderPolicy';
+import { CODEX_SERVICE_AVAILABLE, modelProviderAvailable, modelServiceUnavailable, selectableAccounts } from '../../../core/agent/AgentProviderPolicy';
 import { EditorStatus } from '../../../shared/model/EditorStatus';
 import { AgentAccountRuntime } from '../../../core/agent/AgentAccountRuntime';
 import { ApplicationConfiguration, ConfigurationInteraction } from '../../../core/application/ApplicationConfiguration';
@@ -124,10 +124,12 @@ export struct AgentAccountsPage {
       const provider = request.provider ?? account?.provider;
       if (request.accountId && !account && !provider) throw new Error(this.localized($r('app.string.settings_model_settings_changed_select_the_provider_again_123')));
       if (request.kind === 'modelLogin') {
+        if (!CODEX_SERVICE_AVAILABLE) throw modelServiceUnavailable();
         if (provider && provider !== 'openai-codex') throw new Error(this.localized($r('app.string.settings_select_a_provider_that_supports_chatgpt_sign_in_124')));
         this.open('openai-codex');
       } else if (provider) {
         if (!validAgentProvider(provider) || provider === 'openai-codex') throw new Error(this.localized($r('app.string.settings_select_an_api_key_provider_125')));
+        if (!modelProviderAvailable(provider)) throw modelServiceUnavailable();
         this.open(provider, account?.id);
         this.selectedId = request.accountId ?? this.selectedId;
         if (request.baseUrl !== undefined) this.baseUrl = request.baseUrl;
@@ -148,7 +150,7 @@ export struct AgentAccountsPage {
     this.appLanguageRevision;
     const query = this.search.trim().toLowerCase();
     return agentProviderProfiles().filter((profile: AgentProviderProfile) =>
-      profile.id !== 'openai-codex' &&
+      profile.id !== 'openai-codex' && modelProviderAvailable(profile.id) &&
       (!query || (profile.id + ' ' + profile.label).toLowerCase().includes(query)))
       .sort((a: AgentProviderProfile, b: AgentProviderProfile) => Number(this.configured(b.id) !== undefined) - Number(this.configured(a.id) !== undefined));
   }
@@ -213,7 +215,7 @@ export struct AgentAccountsPage {
     this.page = this.page === 'catalog' ? 'list' : this.detailOrigin; this.selectedId = ''; this.apiKey = '';
     this.error = ''; this.notice = ''; this.deleting = false; this.restoringDraft = false; this.reportEditorState();
   }
-  /** Reviewed AppGallery builds omit the Codex service, so it never reaches a selectable account. */
+  /** Keep stale or imported accounts outside the release’s selectable model services. */
   private async accountList(): Promise<AgentAccountInfo[]> {
     const items = await ApplicationConfiguration.manager().listAccounts();
     return selectableAccounts(items);
@@ -235,7 +237,7 @@ export struct AgentAccountsPage {
     if (target === 'openai-codex') {
       if (!CODEX_SERVICE_AVAILABLE) return;
       this.page = 'codex'; this.apiKey = ''; this.error = ''; this.notice = ''; this.reportEditorState(); return; }
-    if (!validAgentProvider(target)) return;
+    if (!validAgentProvider(target) || !modelProviderAvailable(target)) return;
     const provider = target as AgentProvider;
     const changedProvider = this.page !== 'list' && provider !== this.provider;
     const item = accountId ? this.items.find((account: AgentAccountInfo) => account.id === accountId && account.provider === provider) : this.configured(provider);

@@ -56,7 +56,7 @@ function harness(initial = [], policy = policyFor('debug')) {
     '../../../core/agent/AgentAccountRuntime': { AgentAccountRuntime: { configure() {}, codexLoginStatus: () => ({ status: 'idle', verificationUri: '', userCode: '', expiresAt: 0, message: '', accountId: '' }), subscribe: () => () => {}, subscribeCodexLogin: () => () => {}, store: () => store, newId: () => 'new-' + ++nextId } }
   };
   const result = { exports: {} };
-  runEts(compiled, { exports: result.exports, Scroller: class { scrollEdge() {} }, Edge: { Top: 'top' }, require(name) {
+  runEts(compiled, { exports: result.exports, __nativeDependencies: dependencies, Scroller: class { scrollEdge() {} }, Edge: { Top: 'top' }, require(name) {
     assert.ok(name in dependencies, 'Unexpected runtime dependency: ' + name); return dependencies[name];
   } });
   const page = new result.exports.AgentAccountsPage();
@@ -100,6 +100,12 @@ test('reviewed builds list no Codex account, row or login page', async () => {
   const { page } = harness([saved, { ...account(), id: 'saved-codex', provider: 'openai-codex' }], release);
   page.page = 'catalog';
   assert.equal(page.showCodexCard(), false);
+  const expected = catalog.agentProviderProfiles().filter(item => release.modelProviderAvailable(item.id));
+  assert.deepEqual(Array.from(page.visibleProfiles(), item => item.id).sort(), Array.from(expected, item => item.id).sort());
+  for (const blocked of ['meta', 'anthropic', 'amazon-bedrock', 'azure', 'opencode']) {
+    page.open(blocked); assert.equal(page.page, 'catalog');
+  }
+  page.open('opencode-go'); assert.equal(page.page, 'detail'); assert.equal(page.provider, 'opencode-go');
   page.page = 'list'; const provider = page.provider; page.open('openai-codex');
   assert.equal(page.page, 'list'); assert.equal(page.provider, provider);
   await page.initialize();

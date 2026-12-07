@@ -1,4 +1,5 @@
 import { AppIdentityRuntime } from '../../identity/AppIdentityRuntime';
+import { modelChoiceAvailable, requireAvailableModel, allowedModelProviders } from '../AgentProviderPolicy';
 import { AgentModelPreferences } from '../AgentModelPreferences';
 import { accountForModel } from '../AgentModelChoice';
 import { agentSupportsFastMode } from '../AgentAccount';
@@ -60,7 +61,7 @@ class LocalSession {
   snapshot: AgentSnapshot; runId: string = ''; sideMessages: SideChatPassage[] = [];
   execution: LocalExecutionState = { status: 'idle' };
   accessQueue: Promise<void> = Promise.resolve();
-  accountId: string = ''; modelId: string = ''; thinkingLevel: string = ''; fastMode: boolean = false;
+  accountId: string = ''; modelId: string = ''; thinkingLevel: string = ''; fastMode: boolean = false; provider: string = '';
   loaded: boolean = false; loading?: Promise<void>;
   constructor(record: LocalAgentRecord, task: TaskSession) {
     this.record = record; this.loaded = !record.durableReady;
@@ -133,6 +134,7 @@ export class LocalAgentRuntime {
       if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
       const account=(await AgentAccountRuntime.store().list()).find((value: AgentAccountInfo)=>value.id===session.accountId);
       if(!account)throw new Error(localized($r('app.string.agent_select_a_model_service_again_before_restoring_the_task_355')));
+      requireAvailableModel({ provider: account.provider, modelId: session.modelId, baseUrl: account.baseUrl });
       const credential=await AgentAccountRuntime.credentialForConnection(account.id);credential.apiKey='';
       const instructions=await MachineInstructionsRuntime.read(resolveInstructionsTarget([],'local'));
       if(!session.record.resume?.paused||!this.foreground||!this.engineReady||!this.executable())return;
@@ -221,10 +223,11 @@ export class LocalAgentRuntime {
   view(taskId: string): AgentView {
     const session = this.sessions.get(taskId); const record = session?.record;
     const error = session?.errorResource ? localized(session.errorResource) : session?.error ?? '';
+    const allowed = !session?.provider || modelChoiceAvailable({ provider: session.provider, modelId: session.modelId });
     return { taskId, connected: this.engineReady, busy: (session?.busy ?? false) || !!session?.loading,
       status: session?.loading ? localized($r('app.string.agent_loading_session_360')) : session?.stopping ? localized($r('app.string.agent_stopping_361')) : session?.pausing ? localized($r('app.string.agent_saving_background_progress_362')) : record?.resume?.paused ? (session?.error ? localized($r('app.string.agent_recovery_blocked_check_the_reason_363')) : this.foreground ? localized($r('app.string.agent_restoring_task_364')) : localized($r('app.string.agent_paused_return_to_the_app_to_continue_365'))) : session?.runId ? (this.foreground ? localized($r('app.string.agent_running_on_device_366')) : localized($r('app.string.agent_running_in_background_367'))) : this.engineReady ? localized($r('app.string.agent_on_device_agent_ready_368')) : localized($r('app.string.agent_preparing_on_device_agent_369')),
       error: error || session?.snapshot.lastError?.message || '', connectionError: error,
-      accountId: session?.accountId ?? '', modelId: session?.modelId ?? '', thinkingLevel: session?.thinkingLevel ?? '', fastMode: session?.fastMode ?? false,
+      accountId: allowed ? session?.accountId ?? '' : '', modelId: allowed ? session?.modelId ?? '' : '', thinkingLevel: session?.thinkingLevel ?? '', fastMode: session?.fastMode ?? false,
       snapshot: session && (session.loaded || session.snapshot.messages.length > 0) ? session.snapshot : undefined, tools: [], capabilities: ['app.tools', 'session.edit', 'runs.recover'], queue: [],
       paused: session?.pausing === true || record?.resume?.paused === true,
       sshState: { phase: 'idle', message: '', fingerprint: '', previousFingerprint: '', keyType: '', generation: 0 } };
@@ -239,6 +242,8 @@ export class LocalAgentRuntime {
   }
   private async sendCommand(command: LocalAgentCommand): Promise<void> {
     if (!this.sender || !this.engineReady) throw new Error(localized($r('app.string.agent_on_device_agent_is_not_ready_try_again_later_370')));
+    requireAvailableModel(command.selection);
+    if (command.selection) command.allowedModelProviders = allowedModelProviders();
     if (command.kind === 'start' && this.localShell?.available()) command.localShellAvailable = true;
     await this.sender(command);
   }
@@ -258,6 +263,7 @@ export class LocalAgentRuntime {
     try { await pending; } finally { session.loading = undefined; this.publish(session); }
   }
   private applyView(session: LocalSession, value: LocalDurableView, direction: 'before' | 'after' | 'latest' | 'around' | 'refresh' = 'latest'): void {
+    session.provider = value.provider;
     session.accountId = value.accountId; session.modelId = value.modelId; session.thinkingLevel = value.thinkingLevel; session.fastMode = value.fastMode === true;
     if (value.messages && value.history) {
       const previous = session.snapshot;

@@ -16,6 +16,9 @@ import { uiContent, plain } from './durable-projection.mjs';
 import { createPhoneMcp } from './mcp.mjs';
 
 export const unsupportedProviders = ['amazon-bedrock', 'github-copilot', 'google-vertex', 'radius'];
+function requireModelProvider(provider, allowedModelProviders) {
+  if (allowedModelProviders && !allowedModelProviders.includes(provider)) throw Error('This model service is not available in this build.');
+}
 const PHONE_AGENT_INSTRUCTIONS = [
   "You are the AgentGo global assistant running on the user's HarmonyOS device. Your session is not bound to a machine or project. Respond in the user's language unless they request otherwise. Perform only user-authorized actions.",
   ARTIFACT_INSTRUCTIONS,
@@ -76,6 +79,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
     const side=command.sideTurns!==undefined;
     const key=side?'side:'+taskId:command.suggestPrompt?'suggestion:'+taskId:taskId;
     if(naming.has(key)||(!side&&runs.has(taskId)))throw new Error('会话仍在执行');
+    requireModelProvider(selection.provider, command.allowedModelProviders);
     if(unsupportedProviders.includes(selection.provider))throw new Error('模型不支持手机命名');
     if(selection.provider==='openai-codex'&&(!command.credentialReference?.endsWith('.agentgo-reference')||
       (selection.baseUrl&&selection.baseUrl!=='https://chatgpt.com/backend-api')))throw new Error('Codex 授权无效');
@@ -138,6 +142,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
     const { taskId, runId, selection } = command; const scope = { taskId, runId };
     cancelName(taskId); cancelName('suggestion:'+taskId);
     if (runs.has(taskId) || viewers.has(taskId)) throw new Error('全局会话正在运行或读取');
+    requireModelProvider(selection.provider, command.allowedModelProviders);
     if (unsupportedProviders.includes(selection.provider)) throw new Error('该供应商暂不支持手机执行，请选择其他模型服务');
     if (selection.provider === 'openai-codex' && (!command.credentialReference?.endsWith('.agentgo-reference') ||
       (selection.baseUrl && selection.baseUrl !== 'https://chatgpt.com/backend-api'))) throw new Error('请在模型服务中登录 OpenAI Codex');
@@ -159,7 +164,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
       const builtin = await createBuiltinMcp((toolCallId, name, args, signal) => {
         if (signal?.aborted || execution.paused || execution.stopped) throw Error('执行已暂停或停止');
         return request(scope, 'tool', { toolCallId, name, args }, name === LOCAL_SHELL_TOOL || name === DEVICE_BROWSER_TOOL ? signal : undefined);
-      }, { localShell: command.localShellAvailable === true, deviceBrowser });
+      }, { localShell: command.localShellAvailable === true, deviceBrowser, allowedModelProviders: command.allowedModelProviders });
       run.builtin = builtin;
       // The builtin MCP catalog is available inside Codemode, never as model tools.
       const internal = builtin.tools.map(tool => ({ name: tool.name, description: tool.description, parameters: tool.inputSchema,
@@ -207,6 +212,7 @@ export function createPhoneRuntime(send, { models = builtinModels(), namingTimeo
         return result;
       };
       const streamSimple = (m, modelContext, options) => {
+        requireModelProvider(m.provider, command.allowedModelProviders);
         const scoped = fastModeOptions(m, selection.fastMode, { ...options, apiKey: token, env: environment(selection), transport: 'sse' });
         scoped.fetch = transport.fetch;
         let context = modelContext;

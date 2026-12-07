@@ -1,6 +1,7 @@
 import { localized } from '../../shared/i18n/Localization';
 import { agentProviderProfiles, AgentProviderModel, AgentProviderConfigKey } from './AgentProviderCatalog';
 import { AgentModelConfig, AgentCredential } from './AgentProtocol';
+import { modelProviderAvailable } from './AgentProviderPolicy';
 
 export type AgentProvider =
   | "meta"
@@ -79,6 +80,7 @@ export interface AgentAccountStorage {
 }
 
 export function agentProviderLabel(provider: AgentProvider): string {
+  if (!modelProviderAvailable(provider)) return localized($r('app.string.agent_model_service_not_available'));
   return agentProviderProfiles().find((item) => item.id === provider)?.label ?? localized($r('app.string.agent_unknown_provider_0'));
 }
 
@@ -91,7 +93,7 @@ export function defaultAgentModel(provider: AgentProvider): string {
 }
 
 export function agentProviderModels(provider: AgentProvider): AgentProviderModel[] {
-  return agentProviderProfiles().find((item) => item.id === provider)?.models ?? [];
+  return modelProviderAvailable(provider) ? agentProviderProfiles().find((item) => item.id === provider)?.models ?? [] : [];
 }
 
 export function agentAccountModels(account: AgentAccountInfo): AgentProviderModel[] {
