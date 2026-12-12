@@ -62,7 +62,8 @@ text(page.title);`;
   const httpServer = http.createServer(async (req, res) => {
     const chunks = [];for await (const chunk of req) chunks.push(chunk);
     const body = JSON.parse(Buffer.concat(chunks));
-    advertised ||= JSON.stringify(body.tools).includes('device_browser');
+    // Pi 1.10 lists Codemode APIs in the system prompt, not the tool description.
+    advertised ||= JSON.stringify(body.messages.filter(message => message.role === 'system')).includes('device_browser');
     scriptCompleted ||= JSON.stringify(body.messages).includes('Synthetic page');
     turns++;
     res.writeHead(200, { 'content-type': 'text/event-stream' });

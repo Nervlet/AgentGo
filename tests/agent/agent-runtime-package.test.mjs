@@ -191,7 +191,7 @@ for (const platform of ['darwin-arm64', 'linux-x64', 'linux-arm64']) test('targe
     const relative=prefix+name;await fs.mkdir(path.join(dir,relative),{recursive:true});await fs.writeFile(path.join(dir,relative,'payload'),'fixture');
     lock.packages['node_modules/'+relative]={version:name.startsWith('@esbuild/')?'0.28.1':'0.3.9',optional:true};
   }
-  const tui=prefix+'@earendil-works/pi-tui';lock.packages['node_modules/'+tui]={version:'1.6.1'};
+  const tui=prefix+'@earendil-works/pi-tui';lock.packages['node_modules/'+tui]={version:'1.10.0'};
   for(const p of ['darwin-arm64','darwin-x64','win32-arm64','win32-x64','linux-arm64','linux-x64']) await fs.mkdir(path.join(dir,tui,'native',p.split('-')[0],'prebuilds',p),{recursive:true});
   await fs.writeFile(path.join(dir,'unrelated'),'keep');
   await prepareTargetDependencies(dir,platform,lock);

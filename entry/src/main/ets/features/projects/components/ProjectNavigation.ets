@@ -214,10 +214,10 @@ export struct ProjectNavigation {
   }
 
   private hostActionLabel(host: HostProfile, unread: number): string {
-    const scope = host.localEnvironment ? ', ' + this.localized($r('app.string.settings_only_this_device')) : '';
+    const status = host.removed ? ', ' + this.localized($r('app.string.chat_removed_391')) : '';
     const disclosure = this.navigation.collapsedHostIds.includes(host.id) ? $r('app.string.chat_collapsed_tap_to_expand_projects') :
       $r('app.string.chat_expanded_tap_to_collapse_projects');
-    return host.name + scope + this.unreadDescription(unread) + this.localized(disclosure) +
+    return host.name + status + this.unreadDescription(unread) + this.localized(disclosure) +
       this.localized($r('app.string.chat_long_press_for_more_actions'));
   }
 
@@ -227,8 +227,7 @@ export struct ProjectNavigation {
         WorkbenchIcon({ name: 'server', iconSize: 16, strokeWidth: 1.6, color: $r('app.color.text_muted') })
         Text(host.name).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
           .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-        if (host.removed) Text($r('app.string.chat_removed_391')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-        else if (host.localEnvironment) Text($r('app.string.settings_only_this_device')).fontSize(ComponentMetrics.typeCaption)
+        if (host.removed) Text(this.localized($r('app.string.chat_removed_391'))).fontSize(ComponentMetrics.typeCaption)
           .fontColor($r('app.color.text_muted'))
         if (unread > 0) this.unreadPill(unread)
         WorkbenchIcon({ name: this.navigation.collapsedHostIds.includes(host.id) ? 'chevron-right' : 'chevron-down',

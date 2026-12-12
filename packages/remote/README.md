@@ -27,9 +27,9 @@ Runtime archives are built in `.agent-runtime-cache/releases/` and copied into t
 
 Bootstrap first identifies the SSH host and uses an installed Node as a built-in-only, non-bootstrapping socket transport. A running identical release, or a newer release with compatible application API and capabilities, is reused without opening or uploading the App archive. If no daemon is running, an eligible current/newer installation can be started directly. A genuinely older service triggers preparation of the bundled release: check its exact content-addressed installation first, then upload only missing bytes with resumable transfer and SHA-256 verification. Only installation requires macOS 12+ or Linux kernel 4.18+, glibc 2.28+, tar/xz and a SHA-256 tool. Atomic publication waits for another installer without removing its lock. Preparing a package never stops the service.
 
-Pi dependencies are exactly pinned to 1.6.1 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v1.6.1 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
+Pi dependencies are exactly pinned to 1.10.0 in package.json. Installed package identities and versions are checked before running. The adapter was checked against the immutable upstream v1.10.0 source, including ModelRuntime, in-memory CredentialStore, resource loading, message persistence, and tool-call hooks. Source references:
 
-- https://github.com/earendil-works/pi/tree/v1.6.1/packages/coding-agent
+- https://github.com/earendil-works/pi/tree/v1.10.0/packages/coding-agent
 - https://pi.dev/docs/latest/sdk
 - https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 

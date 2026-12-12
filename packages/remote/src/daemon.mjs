@@ -20,7 +20,7 @@ import { API_VERSION } from './protocol.mjs';
 import { compareRuntimeVersions, parseRuntimeVersion } from './runtime-version.mjs';
 import { RuntimeUpdateGate } from './runtime-update.mjs';
 import { DeviceBrowserConnection } from './device-browser.mjs';
-export const VERSION = '0.1.53';
+export const VERSION = '0.1.55';
 export async function startDaemon({dataDir,environment='stable',runOptions={},pluginOptions={},check=checkCredentials}={}) {
   process.umask(0o077);
   const runtimeSha256 = runtimeArchiveSha256();

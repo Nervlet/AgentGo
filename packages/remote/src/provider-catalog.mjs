@@ -1,4 +1,4 @@
-// Providers from pinned Pi 1.6.1. Codex accepts brokered OAuth access tokens only.
+// Providers from pinned Pi 1.10.0. Codex accepts brokered OAuth access tokens only.
 // Blank endpoints retain each model’s native API route; provider credentials stay separate.
 export const AGENT_PROVIDERS = [
 {
@@ -138,7 +138,7 @@ export const AGENT_PROVIDERS = [
     "id": "ant-ling",
     "label": "蚂蚁百灵",
     "baseUrl": "https://api.ant-ling.com/v1",
-    "defaultModel": "Ling-2.6-1T",
+    "defaultModel": "Ling-3.2-flash",
     "keyHint": "使用蚂蚁百灵开放平台 API Token。",
     "modelsPath": "",
     "validationApi": "none",
@@ -209,7 +209,7 @@ export const AGENT_PROVIDERS = [
     "id": "baseten",
     "label": "Baseten",
     "baseUrl": "https://inference.baseten.co/v1",
-    "defaultModel": "deepseek-ai/DeepSeek-V4-Flash-0731",
+    "defaultModel": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
     "keyHint": "使用 Baseten 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",
@@ -260,7 +260,7 @@ export const AGENT_PROVIDERS = [
     "id": "cloudflare-workers-ai",
     "label": "Cloudflare Workers AI",
     "baseUrl": "",
-    "defaultModel": "@cf/deepseek-ai/deepseek-v4-flash-0731",
+    "defaultModel": "@cf/deepseek-ai/deepseek-v4.1-flash-1017",
     "keyHint": "使用具有 Workers AI 权限的 Cloudflare API Token，并填写 Account ID。",
     "modelsPath": "",
     "validationApi": "none",
@@ -316,7 +316,7 @@ export const AGENT_PROVIDERS = [
     "id": "google-vertex",
     "label": "Google Vertex AI",
     "baseUrl": "",
-    "defaultModel": "gemini-2.5-flash",
+    "defaultModel": "gemini-3.5-flash",
     "keyHint": "填写 Google Cloud Vertex AI Express 模式 API Key；此入口不需要 ADC、服务账号文件或项目/地域配置。",
     "modelsPath": "",
     "validationApi": "none",
@@ -340,7 +340,7 @@ export const AGENT_PROVIDERS = [
     "id": "huggingface",
     "label": "Hugging Face",
     "baseUrl": "https://router.huggingface.co/v1",
-    "defaultModel": "MiniMaxAI/MiniMax-M2",
+    "defaultModel": "deepseek-ai/DeepSeek-V4-Flash",
     "keyHint": "使用 Hugging Face 的 API Key；按对应账号权限及额度计费。",
     "modelsPath": "",
     "validationApi": "none",

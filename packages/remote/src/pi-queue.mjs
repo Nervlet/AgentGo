@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
-// Pi 1.6.1 has no public operation to edit a pending queue entry. Keep access to its
+// Pi 1.10.0 has no public operation to edit a pending queue entry. Keep access to its
 // two native queues here, and edit only if the native messages and labels still agree.
 export function bindPiQueue(session) {
   const context = new AsyncLocalStorage();

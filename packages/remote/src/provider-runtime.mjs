@@ -99,8 +99,11 @@ export async function prepareProviderRuntime(selection, apiKey, sdk, ai, credent
         await options.onResponse?.(metadata,requestModel);
       };
     }
-    const fetchImpl=options.fetch ?? globalThis.fetch;
-    scoped.fetch=(input,init)=>fetchImpl(input,{...init,redirect:'error'});
+    // Bedrock uses the AWS SDK's own proxy-aware, non-redirecting HTTP handler.
+    if (requestModel.api !== 'bedrock-converse-stream') {
+      const fetchImpl=options.fetch ?? globalThis.fetch;
+      scoped.fetch=(input,init)=>fetchImpl(input,{...init,redirect:'error'});
+    }
     return nativeStreamSimple(requestModel,context,fastModeOptions(requestModel,selection.fastMode,scoped));
   };
   return {modelRuntime,model,thinkingLevel};

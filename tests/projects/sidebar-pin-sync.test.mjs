@@ -13,9 +13,9 @@ const { ApplicationWorkbench } = loadEts('entry/src/main/ets/core/application/Ap
 const source = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectNavigation.ets', import.meta.url), 'utf8');
 const code = compileArkUIController(source, 'ProjectNavigation');
 const tick = () => new Promise(setImmediate);
-function harness() {
+function harness(locale = { language: 'zh-CN' }) {
   const calls = [], result = { exports: {} };
-  runEts(code, { exports: result.exports, ListScroller: class { closeAllSwipeActions() { calls.push(['closeSwipe']); } },
+  runEts(code, { __testLocaleState: locale, exports: result.exports, ListScroller: class { closeAllSwipeActions() { calls.push(['closeSwipe']); } },
     require(name) {
       if (name === '../../../core/workspace/WorkbenchModels') return models;
       if (name === '../../../shared/model/ComponentMetrics') return metrics;
@@ -42,6 +42,19 @@ function harness() {
   const binding = id => ({ id, get row() { return view.currentRow(id); } });
   return { view, state, apply, binding, calls };
 }
+
+test('sidebar host rows omit the device-only badge but retain saved names and removed status', () => {
+  const locale = { language: 'zh-CN' }, { view, state } = harness(locale);
+  const host = { ...state.hosts[0], name: '融合开发引擎', localEnvironment: 'linux' };
+  const ordinary = { ...host, localEnvironment: undefined };
+  for (const language of ['zh-CN', 'en']) {
+    locale.language = language; view.appLanguageRevision++;
+    assert.equal(view.hostActionLabel(host, 0), view.hostActionLabel(ordinary, 0));
+    assert.ok(view.hostActionLabel(host, 0).startsWith(host.name));
+    assert.notEqual(view.hostActionLabel({ ...host, removed: true }, 0), view.hostActionLabel(host, 0));
+  }
+  assert.doesNotMatch(source, /settings_only_this_device/);
+});
 
 test('retained recent/project/global row bindings follow immutable pin/unpin updates without changing their keys', () => {
   const h = harness(); let state = h.state;

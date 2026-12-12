@@ -85,7 +85,7 @@ export class CodemodeSandbox {
         };
         stage = 'Initializing script Worker';
         worker.postMessage({ code, tools: this.options.tools.map(tool => ({ name: tool.name, jsName: tool.name.replace(/[^A-Za-z0-9_$]/g, '_'), description: tool.description })),
-          globals: this.options.globals.map(tool => ({ name: tool.name, spread: !!tool.spread })), wasm,
+          globals: this.options.globals.map(tool => ({ name: tool.name, spread: !!tool.spread })), pendingNamespaces: [], wasm,
           memoryLimitBytes: this.options.memoryLimitBytes, interrupt: new ArrayBuffer(4),
           store: Object.fromEntries(Object.entries(store).map(([key, value]) => [key, JSON.stringify(value)])) });
       }).catch(error => fail(`${stage} failed: ${describeError(error)}`));

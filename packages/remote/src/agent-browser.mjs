@@ -4,9 +4,18 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { workerEnvironment } from './environment.mjs';
-import { fail } from './errors.mjs';
+import { RemoteError, fail } from './errors.mjs';
 
 const exec = promisify(execFile);
+function invokeBrowser(binary, args, options, input) {
+  const task = exec(binary,args,options);
+  if (input !== undefined) {
+    // A rejected or exited helper may close the pipe before consuming the input.
+    task.child.stdin.on('error',()=>{});
+    task.child.stdin.end(input);
+  }
+  return task;
+}
 const maxUploadBytes = 1024 * 1024 * 1024;
 const tabId = { type: 'string', description: 'Exact tabId from browser_list_tabs or browser_navigate.' };
 const ref = { type: 'string', description: 'Element reference such as e12 from the latest snapshot for this tab and frame.' };
@@ -37,6 +46,23 @@ const tools = [
 ];
 const toolsByName = new Map(tools.map(item => [item.name, item]));
 const result = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
+
+class BrowserToolError extends RemoteError {
+  constructor(error, dispatched) {
+    const known = error instanceof RemoteError;
+    const reason = known ? error.message : 'The browser tool could not finish the request.';
+    super(known ? error.code : 'BROWSER_INTERNAL_ERROR', dispatched
+      ? reason + ' Inspect the current page before repeating any action.' : reason);
+    this.outcome = dispatched ? 'unconfirmed' : 'not_started';
+  }
+}
+
+export function browserToolErrorResult(error) {
+  if (!(error instanceof BrowserToolError)) return undefined;
+  const details = { code:error.code, outcome:error.outcome, message:error.message };
+  return { ...result(details), isError:true, structuredContent:details };
+}
+
 const hash = value => createHash('sha256').update(value).digest('hex').slice(0,24);
 
 export function agentBrowserExecutable(directory, platform = process.platform + '-' + process.arch) {
@@ -66,7 +92,8 @@ function validated(name, input) {
   for (const [key,value] of Object.entries(input)) {
     const rule = schema.properties[key];
     if (rule.type === 'string' && (typeof value !== 'string' || (key !== 'value' && !value.trim()) || value.includes('\0') ||
-        value.length > (key === 'value' ? 32000 : key === 'url' ? 4096 : 500) || (rule.enum && !rule.enum.includes(value))))
+        value.length > (key === 'value' ? 32000 : key === 'url' ? 4096 : 500) || (rule.enum && !rule.enum.includes(value)) ||
+        (key === 'value' && !value.isWellFormed())))
       fail('BROWSER_ARGUMENTS_INVALID', `Invalid browser argument: ${key}.`);
   }
   if (input.tabId !== undefined && !/^[a-fA-F0-9]{32}$/.test(input.tabId)) fail('BROWSER_ARGUMENTS_INVALID', 'Use the exact tabId from browser_list_tabs.');
@@ -100,7 +127,7 @@ async function authorizedFiles(directory, names) {
   return entries;
 }
 
-export async function openAgentBrowser({ directory, data, chrome, noSandbox = false, environment = {}, invoke = exec }) {
+export async function openAgentBrowser({ directory, data, chrome, noSandbox = false, environment = {}, invoke = invokeBrowser }) {
   await fs.mkdir(data,{recursive:true,mode:0o700});
   data = await fs.realpath(data);
   const profile = path.join(data,'profile'), downloads = path.join(data,'downloads'), uploads = path.join(data,'uploads');
@@ -124,19 +151,22 @@ export async function openAgentBrowser({ directory, data, chrome, noSandbox = fa
   const env = { ...workerEnvironment(), AGENTGO_CHROME_REAL: chrome, AGENTGO_BROWSER_NO_SANDBOX: noSandbox?'1':'0',
     ...(proxy ? { AGENT_BROWSER_PROXY: proxy, AGENT_BROWSER_PROXY_BYPASS: 'localhost,127.0.0.1,::1' } : {}) };
   let lastSnapshot, used = false;
-  async function run(args, timeout = 25000) {
+  async function run(args, { timeout = 25000, batch = false } = {}) {
     used = true;
     let output;
-    try { output = await invoke(binary,[...options,...args],{cwd:data,env,timeout,maxBuffer:512*1024}); }
+    // One fixed command, with literal operands on stdin instead of exposing fill values in argv.
+    const argv = [...options,...(batch ? ['batch'] : args)];
+    try { output = await invoke(binary,argv,{cwd:data,env,timeout,maxBuffer:512*1024},batch ? JSON.stringify([args]) : undefined); }
     catch (error) { output = error; }
     let response;
     try { response = JSON.parse(output?.stdout ?? ''); } catch {}
-    if (!response?.success) {
-      const reason = typeof response?.error === 'string' ? response.error.slice(0,900)
-        .replace(/(https?:\/\/)[^\s/]+@/gi,'$1[redacted]@').replace(/(https?:\/\/[^\s?#]+)[?#][^\s]*/gi,'$1') : '';
-      fail('BROWSER_COMMAND_FAILED', reason || 'The browser did not confirm the action. Inspect the tab before trying again.');
+    const reply = batch ? (Array.isArray(response) && response.length === 1 ? response[0] : undefined) : response;
+    if (reply?.success !== true) {
+      // Neither upstream error text nor execFile errors are public: both can quote inputs or local paths.
+      if (output?.killed && output.signal === 'SIGTERM') fail('BROWSER_COMMAND_TIMEOUT','The browser helper timed out.');
+      fail('BROWSER_COMMAND_FAILED','The browser helper did not confirm the command.');
     }
-    return response.data ?? {};
+    return (batch ? reply.result : reply.data) ?? {};
   }
   async function tabs() {
     const state = await run(['tab','list']);
@@ -156,12 +186,17 @@ export async function openAgentBrowser({ directory, data, chrome, noSandbox = fa
     }
   }
   async function snapshot(id, iframe) {
+    lastSnapshot = undefined;
     const d = await run(['snapshot','--compact']);
     const page = String(d.snapshot??'').slice(0,36000);
-    lastSnapshot = { id, iframe, refs:new Set([...page.matchAll(/\[ref=(e\d+)\]/g)].map(match=>match[1])) };
+    // A ref can share the attribute block with state or a URL. Ignore lookalikes in page text
+    // and refs outside the returned (bounded) snapshot by intersecting with the CLI's ref map.
+    const rows = /^[ \t]*- [^ \t\r\n]+(?: "(?:[^"\\\r\n]|\\[^\r\n])*")? \[(?:[^,\]\r\n]+, )*?ref=(e\d+)(?:, url=[^\r\n]*)?\]/gm;
+    const visible = [...page.matchAll(rows)].map(match=>match[1]);
+    lastSnapshot = { id, iframe, refs:new Set(visible.filter(ref=>Object.hasOwn(d.refs ?? {},ref))) };
     return result({ tabId:id, frame:iframe, snapshot:page });
   }
-  async function callTool(name, raw = {}) {
+  async function executeTool(name, raw, dispatch) {
     const p = validated(name,raw);
     if (name === 'browser_list_tabs') return result({tabs:await tabs()});
     if (name === 'browser_upload_directory') return result({directory:uploads});
@@ -172,37 +207,38 @@ export async function openAgentBrowser({ directory, data, chrome, noSandbox = fa
     if (name === 'browser_navigate') {
       const url = webUrl(p.url).href;
       if (p.tabId) await target(p.tabId);
-      await run(p.tabId?['open',url]:['tab','new',url]);
-      lastSnapshot = undefined;
+      await dispatch(p.tabId?['open',url]:['tab','new',url]);
       const updated = await tabs();
       return result({tabId:p.tabId ?? updated.find(tab=>tab.active)?.tabId,tabs:updated});
     }
     if (name === 'browser_close_tab') {
       if (!(await tabs()).some(tab=>tab.tabId===p.tabId)) fail('BROWSER_TAB_GONE','That tab is no longer open.');
-      await run(['tab','close',p.tabId]); lastSnapshot = undefined;
+      await dispatch(['tab','close',p.tabId]);
       return result({closed:true,tabId:p.tabId});
     }
     if (name === 'browser_click' || name === 'browser_type') {
       const match = /^@?(e\d+)$/.exec(p.ref);
       if (!match || lastSnapshot?.id !== p.tabId || !lastSnapshot.refs.has(match[1]))
         fail('BROWSER_SNAPSHOT_REQUIRED','Read a fresh snapshot of the target tab or iframe first.');
-      await target(p.tabId,lastSnapshot.iframe,true);
-      if (name === 'browser_click') await run(['click','--','@'+match[1]]);
-      else await run(['fill','--','@'+match[1],p.value]);
+      const { iframe } = lastSnapshot;
       lastSnapshot = undefined;
+      await target(p.tabId,iframe,true);
+      const selector = '@'+match[1];
+      if (name === 'browser_click') await dispatch(['click',selector]);
+      else await dispatch(['fill',selector,'--',p.value],{batch:true});
       return result({applied:true,tabId:p.tabId});
     }
     await target(p.tabId, p.frame, ['browser_press','browser_scroll','browser_upload'].includes(name));
     if (name === 'browser_get_state') return snapshot(p.tabId,p.frame);
     if (name === 'browser_wait') {
       if (!p.frame && !p.contains.startsWith('-')) {
-        await run(['wait','--text',p.contains,'--timeout','10000'],13000);
+        await run(['wait','--text',p.contains,'--timeout','10000'],{timeout:13000});
         return snapshot(p.tabId,p.frame);
       }
       // The CLI's text waiter operates on the top document. Keep a frame wait in its selected document.
       const deadline = Date.now()+10000;
       while(Date.now()<deadline){
-        const state = await run(['get','text','body'],Math.max(1000,deadline-Date.now()));
+        const state = await run(['get','text','body'],{timeout:Math.max(1000,deadline-Date.now())});
         if(String(state.text??'').includes(p.contains))return snapshot(p.tabId,p.frame);
         await new Promise(resolve=>setTimeout(resolve,350));
       }
@@ -218,9 +254,9 @@ export async function openAgentBrowser({ directory, data, chrome, noSandbox = fa
     }
     if (name === 'browser_press') {
       if (!/^(Enter|Escape|Tab|ArrowUp|ArrowDown|ArrowLeft|ArrowRight)$/.test(p.key)) fail('BROWSER_ARGUMENTS_INVALID','Unsupported key.');
-      await run(['press',p.key]);
-    } else if (name === 'browser_scroll') await run(['scroll',p.direction]);
-    else if (name === 'browser_go_back') await run(['back']);
+      await dispatch(['press',p.key]);
+    } else if (name === 'browser_scroll') await dispatch(['scroll',p.direction]);
+    else if (name === 'browser_go_back') await dispatch(['back']);
     else if (name === 'browser_upload') {
       const origin = webUrl(p.origin);
       const loopback = ['127.0.0.1','localhost','[::1]'].includes(origin.hostname);
@@ -229,12 +265,20 @@ export async function openAgentBrowser({ directory, data, chrome, noSandbox = fa
       const files = await authorizedFiles(uploads,p.files);
       const current = await run(['eval','location.origin']); // Fixed internal observation; no arbitrary code is exposed.
       if (current.result!==origin.origin) fail('BROWSER_UPLOAD_ORIGIN','The selected document is not on the expected origin.');
-      const attached = await run(['upload','--',p.input,...files]);
-      lastSnapshot = undefined;
+      const attached = await dispatch(['upload','--',p.input,...files]);
       return result({attached:attached.uploaded,tabId:p.tabId,checkPage:true});
     } else fail('TOOL_NOT_FOUND','Unknown browser operation.');
-    lastSnapshot = undefined;
     return result({applied:true,tabId:p.tabId});
   }
-  return { listTools: async()=>tools, callTool, close: async()=>{ if(used)await run(['close'],12000); } };
+  async function callTool(name, raw = {}) {
+    let dispatched = false;
+    const dispatch = (args, options) => {
+      lastSnapshot = undefined;
+      dispatched = true;
+      return run(args,options);
+    };
+    try { return await executeTool(name,raw,dispatch); }
+    catch (error) { throw new BrowserToolError(error,dispatched); }
+  }
+  return { listTools: async()=>tools, callTool, close: async()=>{ if(used)await run(['close'],{timeout:12000}); } };
 }

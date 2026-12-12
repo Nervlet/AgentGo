@@ -54,7 +54,9 @@ test('chat offers only the selected model reasoning levels without changing scro
  pane.agentBusy=true;pane.chooseThinkingLevel('low');assert.equal(choices.length,1);pane.agentBusy=false;
  pane.task.status='running'; pane.agentRunning=true;pane.chooseThinkingLevel('low');assert.equal(choices.length,1);pane.task.status='idle';
  pane.selectedAccountId='b';pane.selectedModelId='Ling-2.6-1T';
- assert.deepEqual(Array.from(pane.thinkingOptions()),['off']);assert.equal(pane.composerModelLabel(),'Ling-2.6-1T');
+ assert.deepEqual(Array.from(pane.thinkingOptions()),[]);assert.equal(pane.selectedModelId,'Ling-2.6-1T');
+ pane.selectedModelId='Ling-3.2-flash';
+ assert.deepEqual(Array.from(pane.thinkingOptions()),['off','high']);assert.equal(pane.activeModelId(),'Ling-3.2-flash');
  assert.deepEqual(h.calls.scroll,[]);
 });
 
@@ -79,7 +81,7 @@ test('model picker lists configured providers only, searches API and display nam
   picker.query = 'unknown'; assert.equal(picker.groups().length, 0);
   picker.query = ''; picker.onSelectModel = (...args) => selections.push(args);
   picker.selectModel('a', 'deepseek-v4-pro'); assert.deepEqual(selections, [['a', 'deepseek-v4-pro']]);
-  picker.selectionEnabled = false; picker.selectModel('b', 'Ling-2.6-1T'); assert.equal(selections.length, 1);
+  picker.selectionEnabled = false; picker.selectModel('b', 'Ling-3.2-flash'); assert.equal(selections.length, 1);
 });
 
 test('resizing model picker keeps search and selection while task navigation dismisses stale popover', () => {

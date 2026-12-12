@@ -208,7 +208,7 @@ test('selected reasoning effort reaches the installed Pi session and the provide
 
 test('a model cannot silently accept unsupported reasoning effort',{timeout:20000},async t=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nervlet-thinking-invalid-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
- for(const [provider,modelId,thinkingLevel] of [['deepseek','deepseek-flash','medium'],['ant-ling','Ling-2.6-1T','high']]){
+ for(const [provider,modelId,thinkingLevel] of [['deepseek','deepseek-flash','medium'],['ant-ling','Ling-3.2-flash','medium']]){
   await assert.rejects(()=>createPiRun({sessionDir:root,cwd:root,prompt:'unused',model:{provider,modelId,thinkingLevel},credential:{apiKey:'unused-fixture'}},{onEvent:()=>{}}),{code:'INVALID_MODEL'});
  }
 });

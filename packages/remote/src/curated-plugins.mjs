@@ -7,7 +7,7 @@ import { PLUGIN_IDS, embeddedCatalog, validateCatalog, releaseKey, releaseDigest
 import { atomicJson, installRelease } from './curated-install.mjs';
 import { fail } from './errors.mjs';
 import { workerEnvironment } from './environment.mjs';
-import { openAgentBrowser } from './agent-browser.mjs';
+import { browserToolErrorResult, openAgentBrowser } from './agent-browser.mjs';
 import { curatedErrorMessage, curatedFailure, CURATED_FAILURE_STAGES } from './curated-diagnostics.mjs';
 
 const stateMessages = { downloading: '正在准备插件', installing: '正在安装依赖', verifying: '正在检查启动', waiting: '正在启用插件', interrupted: '上次操作被中断，请核对后重试' };
@@ -286,7 +286,12 @@ export class CuratedPluginService {
         const client = await backend.ready;
         const tools = await this.tools(id, sessionId, backend.directoryKey);
         if (!tools.some(tool => tool.name === name)) fail('TOOL_NOT_FOUND', '插件不支持此工具');
-        const result = await client.callTool(name, args, { timeoutMs: 90000 });
+        let result;
+        try { result = await client.callTool(name, args, { timeoutMs: 90000 }); }
+        catch (error) {
+          result = id === 'agent-browser' ? browserToolErrorResult(error) : undefined;
+          if (!result) throw error;
+        }
         if (JSON.stringify({ resultJson: JSON.stringify(result) }).length > 900000) fail('PLUGIN_RESULT_TOO_LARGE', '返回过大，请缩小查询或截图范围；不要重复修改');
         return result;
       });
