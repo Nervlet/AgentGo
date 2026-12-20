@@ -1,6 +1,42 @@
 {
   "string": [
     {
+      "name": "settings_account_group",
+      "value": "Account & Sync"
+    },
+    {
+      "name": "settings_find",
+      "value": "Search settings"
+    },
+    {
+      "name": "settings_find_empty",
+      "value": "No matching settings"
+    },
+    {
+      "name": "settings_find_clear",
+      "value": "Clear search"
+    },
+    {
+      "name": "settings_title_search",
+      "value": "Chat titles"
+    },
+    {
+      "name": "settings_proxy_search",
+      "value": "Proxy"
+    },
+    {
+      "name": "settings_theme_search",
+      "value": "Theme"
+    },
+    {
+      "name": "settings_font_size_search",
+      "value": "Font size"
+    },
+    {
+      "name": "settings_interface_group",
+      "value": "Interface"
+    },
+    {
       "name": "settings_device_credential_requires_local_ssh",
       "value": "This credential is only available to local development environments."
     },

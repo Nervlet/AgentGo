@@ -25,6 +25,33 @@ function fixture(registerImmediately = true) {
 const message = (id, text, role = 'assistant') => new presentationModel.ChatMessageState({ id, role, text, content: [{ type: 'text', text }], time: '12:00' });
 const rows = data => Array.from({ length: data.totalCount() }, (_, i) => data.getData(i));
 
+test('only adjacent, settled process and file disclosures share a connector as the same rows update', () => {
+  const { data } = fixture();
+  const turn = new presentationModel.ChatMessageState({
+    id: 'run', kind: 'process', role: 'assistant', text: '', time: '',
+    items: [{ id: 'item', block: { type: 'text', text: 'Read the project' }, time: '' }], turnChanges: { turnId: 't', fileCount: 2 }
+  });
+  const linkedKinds = () => {
+    data.update('task', [turn]);
+    return rows(data).filter(row => row.linkedStep).map(row => row.kind);
+  };
+  assert.deepEqual(linkedKinds(), ['process', 'changedFiles']);
+  const first = rows(data)[1];
+  turn.expanded = true;
+  assert.deepEqual(linkedKinds(), []);
+  turn.expanded = false;
+  turn.running = true;
+  assert.deepEqual(linkedKinds(), []);
+  turn.running = false;
+  assert.deepEqual(linkedKinds(), ['process', 'changedFiles']);
+  assert.equal(rows(data)[1], first);
+  turn.changeCount = 0;
+  assert.deepEqual(linkedKinds(), []);
+  turn.changeCount = 1;
+  turn.items = [];
+  assert.deepEqual(linkedKinds(), []);
+});
+
 test('recovery shares the partial answer footer and removes the duplicate interruption notice', () => {
   const h = fixture(), answer = message('stopped', 'Partial answer'); answer.status = 'interrupted';
   h.data.update('task', [answer], answer.id);
@@ -42,7 +69,7 @@ test('recovery remains available without answer text and disappears when that tu
     new presentationModel.ChatMessageState({ id: 'failure', role: 'assistant', text: '', time: '', error: 'Unavailable', content: [] }),
     new presentationModel.ChatMessageState({ id: 'tools', role: 'assistant', kind: 'process', text: '', time: '', items: [] })]) {
     h.data.update('task', [tail], tail.id);
-    assert.equal(rows(h.data).at(-1).kind, 'replyActions');
+    assert.equal(rows(h.data).at(-1).kind, tail.error ? 'error' : 'replyActions');
     assert.equal(rows(h.data).at(-1).message, tail);
     assert.equal(presentationModel.assistantReplyText(tail), '', 'no empty copy action is presented');
     h.data.update('task', [tail]);

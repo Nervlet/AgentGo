@@ -315,11 +315,12 @@ export struct McpPage {
   }
   build() {
     Column() {
-      PageHeader({ title: this.editing ? this.serverId ? this.localized($r('app.string.settings_edit_mcp_service_522')) : this.localized($r('app.string.settings_add_mcp_service_521')) : this.localized($r('app.string.settings_mcp_services_55')),
+      PageHeader({ settingsStyle: true,
+        title: this.editing ? this.serverId ? this.localized($r('app.string.settings_edit_mcp_service_522')) : this.localized($r('app.string.settings_add_mcp_service_521')) : this.localized($r('app.string.settings_mcp_services_55')),
         level: this.editing ? 3 : 2,
         backVisible: this.editing || this.rootBackVisible, backLabel: this.editing ? this.localized($r('app.string.settings_mcp_services_55')) : this.localized($r('app.string.settings_settings_184')),
         actionLabel: this.addVisible() ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'mcp-add',
-        actionEnabled: !this.busy, onBack: () => this.leave(), onAction: () => this.open() })
+        actionEnabled: !this.busy, onBack: () => this.leave(), onAction: () => this.open() }).margin({ bottom: ComponentMetrics.spaceLg })
       this.targetPicker()
 
       Scroll(this.pageScroller) {

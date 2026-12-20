@@ -19,6 +19,116 @@ test('sidebar pin commands preserve explicit intent rather than toggling a possi
   assert.equal(h.calls.applicationCommands.length, count);
 });
 
+test('session actions address the clicked task, including its project root, without selecting it', async () => {
+  const h = harness();
+  const state = h.open();
+  const target = state.tasks[1];
+  target.projectDirectory = '/repo';
+  target.directory = '/repo/.worktrees/topic';
+  target.title = 'Other session';
+  target.titleSource = 'manual';
+  target.messages = [{ id: 'finished', role: 'assistant', text: 'done', status: 'completed' }];
+  for (const command of ['copy-id', 'copy-title', 'copy-path']) await h.index.sessionCommand(target.id, command);
+  assert.deepEqual(h.calls.copied.map(data => data.value), [target.id, 'Other session', '/repo']);
+  await h.index.sessionCommand(target.id, 'unread');
+  assert.equal(h.index.tasks[1].unreadReplyId, 'finished');
+  await h.index.sessionCommand(target.id, 'read');
+  assert.equal(h.index.tasks[1].unreadReplyId, undefined);
+  await h.index.sessionCommand(target.id, 'rename');
+  assert.equal(h.index.managedId, target.id);
+  assert.equal(h.index.renameOnly, true);
+  assert.equal(h.index.managedName, target.title);
+  h.index.finishManagement();
+  h.index.openManagement('task', state.selectedTaskId);
+  assert.equal(h.index.renameOnly, false);
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  assert.deepEqual(h.calls.connects, []);
+});
+
+test('manual unread survives the visible reply timer until a new answer or another explicit visit', async () => {
+  const h = harness();
+  const state = h.open();
+  const id = state.selectedTaskId;
+  h.index.task().messages = [{ id: 'old', role: 'assistant', text: 'done', status: 'completed' }];
+  await h.index.sessionCommand(id, 'unread');
+  h.index.acknowledgeReply(id, 'old');
+  assert.equal(h.index.task().unreadReplyId, 'old');
+  h.index.selectTask(h.index.task());
+  assert.equal(h.index.task().unreadReplyId, undefined);
+  await h.index.sessionCommand(id, 'unread');
+  h.index.task().unreadReplyId = 'later';
+  h.index.acknowledgeReply(id, 'later');
+  assert.equal(h.index.task().unreadReplyId, undefined);
+  h.index.task().messages = [{ id: 'pending', role: 'assistant', text: 'still running', status: 'streaming' }];
+  await h.index.sessionCommand(id, 'unread');
+  assert.equal(h.index.task().unreadReplyId, undefined);
+});
+
+test('a fork with further messages can open a valid origin but cannot resurrect a hidden one', async () => {
+  const h = harness();
+  const state = h.open();
+  const [fork, source] = state.tasks;
+  fork.forkOrigin = { sourceTaskId: source.id, contextReady: true };
+  fork.lastSentOrder = 3;
+  source.archived = true;
+  await h.index.sessionCommand(fork.id, 'source');
+  assert.equal(h.index.selectedTaskId, fork.id);
+  source.archived = false;
+  await h.index.sessionCommand(fork.id, 'source');
+  assert.equal(h.index.selectedTaskId, source.id);
+});
+
+test('sidebar and management confirm a regenerated title identical to the original without retrying', async () => {
+  const h = harness();
+  const state = h.open();
+  const target = state.tasks[1];
+  const messages = [], ids = [];
+  h.index.toast = value => messages.push(value);
+  h.agentManager.regenerateTitle = async id => { ids.push(id); return target.title; };
+  await h.index.sessionCommand(target.id, 'regenerate');
+  h.index.openManagement('task', target.id);
+  await h.index.regenerateSessionTitle();
+  assert.deepEqual(messages, Array(2).fill(zh('session_title_unchanged')));
+  assert.deepEqual(ids, [target.id, target.id]);
+  assert.equal(h.index.sessionActionError, '');
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+});
+
+test('sidebar regeneration failure stays inline without switching or erasing the previous title', async () => {
+  const h = harness();
+  const state = h.open();
+  const other = state.tasks[1];
+  const oldTitle = other.title;
+  const requested = [];
+  h.agentManager.regenerateTitle = async id => { requested.push(id); throw Error('not connected'); };
+  await h.index.sessionCommand(other.id, 'regenerate');
+  assert.deepEqual(requested, [other.id]);
+  assert.equal(h.index.sessionActionError, 'not connected');
+  assert.equal(h.index.generatingTitle, false);
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  assert.equal(h.index.tasks[1].title, oldTitle);
+});
+
+test('undo targets only the last archived row, restores its pin and expires with no extra writes', async () => {
+  const h = harness();
+  const state = h.open();
+  const other = state.tasks[1];
+  other.pinned = true;
+  await h.index.changeSessionOrganization(other.id, 'archive');
+  assert.equal(h.index.undoArchiveId, other.id);
+  h.index.tasks[1] = { ...other, archived: true, pinned: false };
+  await h.index.undoSidebarArchive();
+  assert.deepEqual(h.calls.applicationCommands.slice(-2), [
+    [[other.id], false], ['pin_session', { sessionId: other.id, pinned: true }, '']
+  ]);
+  assert.equal(h.index.undoArchiveId, '');
+  assert.equal(h.index.selectedTaskId, state.selectedTaskId);
+  h.index.offerArchiveUndo(other);
+  h.flushTimers();
+  await h.index.undoSidebarArchive();
+  assert.equal(h.calls.applicationCommands.length, 3);
+});
+
 test('closing the project chooser does not create a session or require a discard prompt', () => {
   const h = harness(); const state = h.open(); h.index.selectedTaskId = ''; h.index.openNewTask();
   assert.equal(h.index.newTaskPageOpen, true); h.index.closeCreationDialog();
@@ -81,7 +191,7 @@ test('project editing and saving return to its originating list after a fold cha
       if (save) await h.index.saveProject(state.projects[0]);
       else { h.index.closeProjectPage(); h.index.finishPendingNavigation(); }
       assert.equal(h.index.projectPageOpen, false);
-      assert.equal(to >= 832 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
+      assert.equal(to >= 830 ? h.index.pinnedProjectsVisible() : h.index.taskDrawerVisible(), true);
       assert.equal(h.index.selectedTaskId, state.selectedTaskId);
       assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
     }
@@ -285,6 +395,7 @@ test('restore and explicit session selection reveal the project but foreground e
   h.behavior.load = async () => state; await h.index.restore();
   assert.ok(!h.index.collapsedHostIds.includes(state.hosts[0].id));
   assert.ok(!h.index.collapsedProjectIds.includes(state.projects[0].id)); assert.ok(h.index.collapsedProjectIds.includes(state.projects[1].id));
+  h.index.sidebarScope = 'tree';
   h.index.toggleProject(state.projects[0].id); h.index.workbenchForeground = true; h.index.onForegroundChanged();
   assert.ok(h.index.collapsedProjectIds.includes(state.projects[0].id));
   h.index.selectTask(state.tasks[1]);
@@ -297,7 +408,7 @@ test('pinned disclosure preserves the tree, current work and layout while saving
     const h = harness(); const state = h.open(); h.index.viewportWidth = width;
     h.index.openTaskDrawer(); h.index.restoreWorkspace(); h.index.setDraft('unfinished request');
     h.index.collapsedHostIds = [state.hosts[0].id]; h.index.collapsedProjectIds = [state.projects[1].id];
-    h.index.splitRatio = 0.43; h.index.railHidden = true;
+    h.index.splitRatio = 0.43; const tools = plain(h.index.toolIds);
     const before = plain(h.index.snapshot());
     const tree = plain(h.index.navigationRows().filter(row => !row.kind.startsWith('pinned')));
     for (const collapsed of [true, false]) {
@@ -308,7 +419,7 @@ test('pinned disclosure preserves the tree, current work and layout while saving
       assert.deepEqual(plain(h.index.snapshot()), expected);
       assert.deepEqual(plain(h.index.navigationRows().filter(row => !row.kind.startsWith('pinned'))), tree);
       assert.equal(h.index.toolsOpen, true); assert.equal(h.index.wideToolsMaximized, false);
-      assert.equal(h.index.splitRatio, 0.43); assert.equal(h.index.railHidden, true);
+      assert.equal(h.index.splitRatio, 0.43); assert.deepEqual(plain(h.index.toolIds), tools);
       h.index.updateViewportWidth(width === 400 ? 940 : 400); h.index.updateViewportWidth(width);
       assert.equal(h.index.pinnedCollapsed, collapsed); assert.deepEqual(plain(h.index.snapshot()), expected);
       h.flushTimers(); assert.equal(h.calls.saves.at(-1).projectNavigation.pinnedCollapsed, collapsed);
@@ -388,8 +499,8 @@ test('settings exit preserves pinned disclosure and sidebar visibility across ne
       }
       assert.equal(h.index.settingsPages.length, 0); assert.equal(h.index.pinnedCollapsed, collapsed);
       assert.equal(h.index.pinnedProjectsVisible() || h.index.taskDrawerVisible(), visible);
-      assert.equal(h.index.pinnedProjectsVisible(), visible && to >= 832);
-      assert.equal(h.index.taskDrawerVisible(), visible && to < 832);
+      assert.equal(h.index.pinnedProjectsVisible(), visible && to >= 830);
+      assert.equal(h.index.taskDrawerVisible(), visible && to < 830);
       assert.equal(h.index.toolsOpen, true); assert.equal(h.index.wideToolsMaximized, false);
       assert.deepEqual(plain(h.index.snapshot()), before);
       assert.deepEqual(h.calls.connects, []); assert.deepEqual(h.calls.closes, []);
@@ -433,11 +544,11 @@ test('background activity stays on existing session rows and completion does not
   const before = h.index.tasks;
   h.index.onAgentView({ ...view, snapshot: undefined, connected: false, status: 'Disconnected' });
   assert.equal(h.index.tasks, before); assert.equal(h.index.sessionActivities.find(entry => entry.taskId === id).state, 'syncing');
-  assert.ok(h.index.navigationRows().some(row => row.id === 'task-' + id));
+  assert.ok(h.index.navigationRows().some(row => row.id === 'recent-task-' + id));
   assert.equal(h.index.navigationRows().some(row => row.kind === 'active' || row.kind === 'active-task'), false);
   h.index.onAgentView(agentViewFixture(id));
   assert.equal(h.index.tasks.find(task => task.id === id).unreadReplyId, 'agent-reply');
-  assert.ok(h.index.navigationRows().some(row => row.id === 'task-' + id));
+  assert.ok(h.index.navigationRows().some(row => row.id === 'recent-task-' + id));
   assert.equal(h.index.selectedTaskId, state.tasks[0].id); assert.deepEqual(plain(h.index.recentTaskIds), recent);
 });
 
@@ -530,7 +641,8 @@ test('first global send publishes a recent shortcut once and old records seed on
   assert.deepEqual(plain(h.index.recentTaskIds), [state.selectedTaskId]);
   assert.equal(h.index.navigationRevealId, 'recent-task-' + state.selectedTaskId);
   h.index.openGlobalTask(); await settleCommands(); const global = h.index.task(); h.index.setDraft('Global question');
-  assert.ok(!h.index.navigationRows().some(row => row.kind === 'recent-task' && row.task.id === global.id));
+  assert.equal(h.index.navigationRows().filter(row => row.task?.id === global.id).length, 1);
+  assert.ok(!h.index.recentTaskIds.includes(global.id), 'visible draft has no recorded visit until first send');
   const view = agentViewFixture(global.id); h.index.onAgentView(view); h.index.onAgentView(view);
   assert.equal(h.index.recentTaskIds[0], global.id); assert.equal(h.index.recentTaskIds.filter(id => id === global.id).length, 1);
   assert.equal(h.index.tasks.filter(task => task.id === global.id).length, 1);

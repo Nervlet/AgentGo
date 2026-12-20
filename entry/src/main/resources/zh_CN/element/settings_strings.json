@@ -1,6 +1,42 @@
 {
   "string": [
     {
+      "name": "settings_account_group",
+      "value": "账号与同步"
+    },
+    {
+      "name": "settings_find",
+      "value": "搜索设置"
+    },
+    {
+      "name": "settings_find_empty",
+      "value": "没有找到匹配的设置"
+    },
+    {
+      "name": "settings_find_clear",
+      "value": "清除搜索"
+    },
+    {
+      "name": "settings_title_search",
+      "value": "会话标题"
+    },
+    {
+      "name": "settings_proxy_search",
+      "value": "代理"
+    },
+    {
+      "name": "settings_theme_search",
+      "value": "主题"
+    },
+    {
+      "name": "settings_font_size_search",
+      "value": "字号"
+    },
+    {
+      "name": "settings_interface_group",
+      "value": "界面"
+    },
+    {
       "name": "settings_device_credential_requires_local_ssh",
       "value": "此凭据仅可用于本机开发环境。"
     },

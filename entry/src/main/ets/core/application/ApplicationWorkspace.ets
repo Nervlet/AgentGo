@@ -146,6 +146,14 @@ export class ApplicationWorkspace {
     return value;
   }
   async openTool(sessionId: string, kind: ToolKind, createNew: boolean = false): Promise<ProjectWorkspace> {
+    return this.changeTool(sessionId, kind, createNew, false);
+  }
+  /** A docked terminal must not select a tab or reveal the tools pane. Its view binds SSH when visible. */
+  async createDockTerminal(sessionId: string): Promise<string> {
+    const next = await this.changeTool(sessionId, 'terminal', true, true);
+    return next.tabs[next.tabs.length - 1].id;
+  }
+  private async changeTool(sessionId: string, kind: ToolKind, createNew: boolean, docked: boolean): Promise<ProjectWorkspace> {
     const task = this.task(sessionId);
     if (kind === 'browser') throw new Error(localized($r('app.string.browser_unavailable')));
     if (!task.hostId && kind !== 'tree' && kind !== 'side-chat') throw new Error(localized($r('app.string.workspace_ssh_required')));
@@ -158,7 +166,10 @@ export class ApplicationWorkspace {
     const existing = current.tabs.find((item: ToolSession) => item.kind === kind);
     if (existing && !createNew) next = activateTool(current, kind === 'terminal' ? TERMINAL_GROUP_ID : existing.id);
     else next = addTool(current, kind);
-    next.toolsVisible = true;
+    if (docked) {
+      next.activeTabId = current.activeTabId;
+      next.activeTerminalId = current.activeTerminalId;
+    } else next.toolsVisible = true;
     const state = this.context.snapshot(); state.workspaces = state.workspaces.filter((item: ProjectWorkspace) => item.id !== id).concat([next]);
     await this.context.commit(base, state);
     return next;

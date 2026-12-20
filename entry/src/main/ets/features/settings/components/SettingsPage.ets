@@ -6,7 +6,6 @@ import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { McpPage } from './McpPage';
 import { AboutPage } from './AboutPage';
 import { SettingsRow } from './SettingsRow';
-import { SettingsAboutRow } from './SettingsAboutRow';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { ProjectProfile, TaskSession } from '../../../core/workspace/WorkbenchModels';
@@ -30,7 +29,7 @@ import { CredentialsPage } from './CredentialsPage';
 import { AgentAccountsPage } from './AgentAccountsPage';
 import { SettingsSidebar } from './SettingsSidebar';
 import { settingsContentKind, settingsContentMaxWidth, settingsContentWidth } from '../model/SettingsLayout';
-import { SettingsPageRoute, SettingsCategory, isFeaturePage, settingsGroups, SettingsNavigationGroup, SettingsNavigationItem, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
+import { SettingsPageRoute, SettingsCategory, isFeaturePage, settingsCategory, settingsUseSplit, settingsSidebarWidth, settingsRootDetail } from '../model/SettingsNavigation';
 
 /** Owns the stable settings detail tree; routing decisions remain with the workbench. */
 @Component
@@ -40,19 +39,7 @@ export struct SettingsPage {
     this.appLanguageRevision;
     return localized(resource, ...args);
   }
-  private navigationGroups(): SettingsNavigationGroup[] { this.appLanguageRevision; return settingsGroups(this.canAddLocalEnvironment()); }
-  private navigationTitle(category: SettingsCategory): string {
-    this.appLanguageRevision;
-    for (const group of this.navigationGroups()) {
-      const entry = group.items.find((item: SettingsNavigationItem): boolean => item.category === category);
-      if (entry) return entry.title;
-    }
-    return '';
-  }
-  private navigationGroupTitle(category: SettingsCategory): string {
-    this.appLanguageRevision;
-    return this.navigationGroups().find((group: SettingsNavigationGroup): boolean => group.items[0].category === category)?.title ?? '';
-  }
+  @State private settingsQuery: string = '';
 
   @Prop settingsPages: SettingsPageRoute[] = [];
   @Prop viewportWidth: number = 700;
@@ -142,23 +129,7 @@ export struct SettingsPage {
   private detailBackLabel(): string {
     if (this.activeSettingsPage() === 'host') return this.localized(this.hostEditor.localEnvironment ?
       $r('app.string.settings_local_development_environments') : $r('app.string.settings_ssh_connections_48'));
-    return this.localized(this.activeSettingsPage() === 'overview' ?
-      $r('app.string.settings_workspace_611') : $r('app.string.settings_settings_184'));
-  }
-
-  @Builder
-  private settingsOverview() {
-    Column({ space: 0 }) {
-      ForEach(this.navigationGroups(), (group: SettingsNavigationGroup) => {
-        Text(this.navigationGroupTitle(group.items[0].category)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-          .padding({ top: ComponentMetrics.spaceXl, bottom: ComponentMetrics.spaceSm }).width('100%')
-        ForEach(group.items, (entry: SettingsNavigationItem) => {
-          SettingsRow({ rowId: 'settings-' + entry.category, icon: entry.icon, title: this.navigationTitle(entry.category),
-            onOpen: (): void => this.onOpenPage(entry.category) })
-        }, (entry: SettingsNavigationItem) => entry.category)
-      }, (group: SettingsNavigationGroup) => group.items[0].category)
-      SettingsAboutRow({ onOpen: (): void => this.onOpenPage('about') })
-    }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
+    return this.localized($r('app.string.settings_settings_184'));
   }
 
   @Builder private connectionRow(host: HostProfile) {
@@ -197,6 +168,8 @@ export struct SettingsPage {
           ForEach(this.hosts.filter((host: HostProfile) => !host.localEnvironment),
             (host: HostProfile) => { this.connectionRow(host) }, (host: HostProfile) => host.id)
         }.id('settings-host-list').width('100%')
+          .padding(ComponentMetrics.spaceXs).backgroundColor($r('app.color.settings_group')).borderRadius(ComponentMetrics.surfaceRadius)
+          .border({ width: 0.5, color: $r('app.color.settings_divider') })
       }
     }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
   }
@@ -204,16 +177,16 @@ export struct SettingsPage {
   @Builder
   private settingsDetailPage() {
     Column() {
-      PageHeader({ title: this.settingsPageTitle(),
+      PageHeader({ settingsStyle: true,
+        title: this.settingsPageTitle(),
         level: this.activeSettingsPage() === 'host' ? 3 : 2,
         backLabel: this.detailBackLabel(),
         backVisible: this.settingsDetailBackVisible(), actionEnabled: !this.hostEditor.deleteBusy,
         actionLabel: this.activeSettingsPage() === 'connections' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'settings-add-host',
-        onBack: () => this.onBack(), onAction: () => this.onOpenHost() })
+        onBack: () => this.onBack(), onAction: () => this.onOpenHost() }).margin({ bottom: ComponentMetrics.spaceLg })
       Scroll(this.settingsScroller) {
         Column() {
-          if (this.activeSettingsPage() === 'overview') this.settingsOverview()
-          else if (this.activeSettingsPage() === 'connections') this.connectionSettings()
+          if (this.activeSettingsPage() === 'connections') this.connectionSettings()
           else if (this.activeSettingsPage() === 'local-environments') this.localEnvironments()
           else HostEditor({ hostEditor: this.hostEditor, credentials: this.credentials, viewportWidth: this.settingsDetailWidth(),
             savedName: this.hosts.find((host: HostProfile) => host.id === this.hostEditor.id)?.name ?? '',
@@ -234,7 +207,8 @@ export struct SettingsPage {
       SafeAreaPaint({ coverTop: true, paintColor: $r('app.color.settings_background') })
       Row() {
         if (settingsUseSplit(this.viewportWidth)) {
-          SettingsSidebar({ selected: settingsCategory(this.settingsPages), showLocalEnvironments: this.canAddLocalEnvironment(),
+          SettingsSidebar({ query: $settingsQuery, selected: settingsCategory(this.settingsPages),
+            showLocalEnvironments: this.canAddLocalEnvironment(),
             onSelect: (category: SettingsCategory) => this.onSelectCategory(category),
             onExit: () => this.onExit() })
             .width(settingsSidebarWidth(this.viewportWidth)).height('100%').enabled(!this.hostEditor.deleteBusy)
@@ -248,7 +222,10 @@ export struct SettingsPage {
                 FormAction({ label: this.localized($r('app.string.settings_retry_186')), quiet: true, onAction: (): void => { SettingsDrafts.flush(); } })
               }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset })
             }
-            if (this.activeSettingsPage() === 'credentials') {
+            if (this.activeSettingsPage() === 'overview') {
+              SettingsSidebar({ compact: true, query: $settingsQuery, showLocalEnvironments: this.canAddLocalEnvironment(),
+                onSelect: (category: SettingsCategory): void => this.onOpenPage(category), onExit: (): void => this.onBack() })
+            } else if (this.activeSettingsPage() === 'credentials') {
               CredentialsPage({ hosts: this.configuredHosts(), viewportWidth: this.settingsDetailWidth(), backRequest: this.editors.credentialsBack,
                 configurationRequest: this.configurationRequest, onConfigurationApplied: this.onConfigurationApplied,
                 rootBackVisible: this.settingsDetailBackVisible(), leaveRequest: this.editors.credentialsLeaveRequest,

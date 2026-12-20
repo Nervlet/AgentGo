@@ -12,7 +12,9 @@ export interface ProjectHostGroup {
 export interface ProjectNavigationRow {
   id: string;
   kind: 'host' | 'project' | 'task' | 'empty' | 'global' | 'pinned' | 'pinned-task' | 'pinned-empty' | 'remote' | 'separator' |
-    'recent' | 'recent-task' | 'recent-empty' | 'local-environments';
+    'recent' | 'recent-task' | 'recent-empty' | 'local-environments' | 'day';
+  day?: string;
+  collapsed?: boolean;
   count?: number;
   unreadCount?: number;
   group?: ProjectHostGroup;
@@ -58,6 +60,76 @@ export function sentSessionOrder(tasks: TaskSession[]): TaskSession[] {
   tasks.forEach((task: TaskSession, index: number) => positions.set(task.id, index));
   return tasks.slice().sort((left: TaskSession, right: TaskSession) =>
     (right.lastSentOrder ?? 0) - (left.lastSentOrder ?? 0) || positions.get(left.id)! - positions.get(right.id)!);
+}
+
+/** Keep host identity visible once per group, including when project names repeat across hosts. */
+export function matchingScopeGroups(hosts: HostProfile[], projects: ProjectProfile[], query: string): ProjectHostGroup[] {
+  const terms = query.toLocaleLowerCase().trim().split(/\s+/).filter((word: string) => !!word);
+  const matches = (name: string): boolean => terms.every((word: string) => name.toLocaleLowerCase().includes(word));
+  const groups = projectHostGroups(hosts, projects, [], false);
+  if (!terms.length) return groups;
+  const result: ProjectHostGroup[] = [];
+  groups.forEach((group: ProjectHostGroup) => {
+    const children = group.projects.filter((project: ProjectProfile) => matches(group.host.name + ' ' + project.name));
+    if (children.length || matches(group.host.name)) result.push({ id: group.id, host: group.host, projects: children });
+  });
+  return result;
+}
+
+export function inSessionScope(task: TaskSession, scope: string): boolean {
+  if (!scope || scope === 'tree') return true;
+  if (scope === 'local') return task.scope === 'global';
+  return task.scope !== 'global' && (scope === 'host:' + task.hostId || scope === 'project:' + task.projectId);
+}
+
+/** A session has one row. MRU tracks explicit visits, never stream updates. */
+export function sessionInboxRows(hosts: HostProfile[], projects: ProjectProfile[], tasks: TaskSession[],
+  navigation: ProjectNavigationState, scope: string, selectedId: string, collapsedDays: string[] = [], now: Date = new Date()): ProjectNavigationRow[] {
+  const projectById = new Map<string, ProjectProfile>();
+  const groups = new Map<string, ProjectHostGroup>();
+  projects.forEach((project: ProjectProfile) => projectById.set(project.id, project));
+  hosts.forEach((host: HostProfile) => groups.set(host.id, { id: host.id, host, projects: [] }));
+  const visible = tasks.filter((task: TaskSession) => !task.archived && inSessionScope(task, scope) &&
+    (task.scope === 'global' || projectById.has(task.projectId)) &&
+    (!isTaskDraft(task) || task.id === selectedId || !!task.draft.trim() || !!task.attachments?.length));
+  const pins = visible.filter((task: TaskSession) => !!task.pinned);
+  const recent = navigation.recentTaskIds ?? [];
+  const active = sentSessionOrder(visible.filter((task: TaskSession) => !task.pinned));
+  const rank = (task: TaskSession): number => {
+    if (task.id === selectedId && isTaskDraft(task)) return -1;
+    const index = recent.indexOf(task.id);
+    return index < 0 ? recent.length : index;
+  };
+  active.sort((a: TaskSession, b: TaskSession) => rank(a) - rank(b));
+  const rows: ProjectNavigationRow[] = [];
+  const section = (items: TaskSession[], pinned: boolean, collapsed: boolean, day: string = ''): void => {
+    if (!items.length) return;
+    const prefix = pinned ? 'pinned' : 'recent';
+    rows.push({ id: day ? 'day-' + day : prefix + '-sessions', kind: day ? 'day' : pinned ? 'pinned' : 'recent',
+      day, collapsed, count: items.length,
+      unreadCount: collapsed ? items.filter((item: TaskSession) => !!item.unreadReplyId).length : 0 });
+    if (collapsed) return;
+    items.forEach((task: TaskSession) => {
+      rows.push({ id: prefix + '-task-' + task.id, kind: pinned ? 'pinned-task' : 'recent-task', task,
+        project: projectById.get(task.projectId), group: groups.get(task.hostId) });
+    });
+  };
+  section(pins, true, !!navigation.pinnedCollapsed);
+  if (navigation.recentCollapsed) {
+    section(active, false, true);
+  } else {
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
+    const bucket = (task: TaskSession): string => {
+      const time = task.lastMessageAt ?? task.agentRunStartedAt ?? 0;
+      if (!time && (isTaskDraft(task) || !!task.draft)) return 'today';
+      return time >= today ? 'today' : time >= yesterday ? 'yesterday' : 'older';
+    };
+    ['today', 'yesterday', 'older'].forEach((day: string) => {
+      section(active.filter((task: TaskSession) => bucket(task) === day), false, collapsedDays.includes(day), day);
+    });
+  }
+  return rows;
 }
 
 /** Shortcuts and the machine tree share one list, with independent disclosure state. */

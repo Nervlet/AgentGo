@@ -4,6 +4,7 @@ import { remoteAuthoredMessage } from '../../../core/agent/RemoteAgentMessages';
 import { localized } from '../../../shared/i18n/Localization';
 import { AgentActivity, AgentUsage } from '../../../core/agent/AgentProtocol';
 import { FormAction } from '../../../shared/components/FormAction';
+import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { IconButton } from '../../../shared/components/IconButton';
 import { AppAppearance, defaultAppAppearance } from '../../../core/settings/AppAppearance';
 import { activityLabel, contextLabel, contextPercent, contextProgress, costLabel, sessionPanelNarrow,
@@ -42,7 +43,7 @@ export struct ConversationSessionControl {
     return value === undefined ? '—' : String(Math.round(value));
   }
   private available(): boolean { return contextPercent(this.usage) !== undefined; }
-  /** A rounded 0% is noise; keep the ring quiet until the label is meaningful. */
+  /** Keep usage accessible before the first measurable context reading. */
   private showPercent(): boolean {
     const value = contextPercent(this.usage);
     return value !== undefined && Math.round(value) > 0;
@@ -136,16 +137,19 @@ export struct ConversationSessionControl {
   build() {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
       Stack() {
-        Progress({ value: contextProgress(this.usage), total: 100, type: ProgressType.Ring })
-          .color(this.accent).backgroundColor($r('app.color.divider_color')).style({ strokeWidth: 1.5, enableSmoothEffect: false })
-          .width(28).height(28).opacity(this.showPercent() ? 1 : 0.45).accessibilityLevel('no')
         if (this.showPercent()) {
+          Progress({ value: contextProgress(this.usage), total: 100, type: ProgressType.Ring })
+            .color(this.accent).backgroundColor($r('app.color.divider_color')).style({ strokeWidth: 1.5, enableSmoothEffect: false })
+            .width(28).height(28).accessibilityLevel('no')
           Text(contextLabel(this.usage)).fontSize('10vp').minFontSize('8vp').maxFontSize('10vp')
             .width(24).textAlign(TextAlign.Center).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_secondary')).maxLines(1)
+        } else {
+          WorkbenchIcon({ name: 'usage', iconSize: ComponentMetrics.workbenchIcon, color: $r('app.color.workbench_secondary') })
         }
       }.width(28).height(28)
-    }.id('session-status').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
+    }.id('session-status').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
+      .padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius)
       .accessibilityText(this.available() ? this.localized($r('app.string.chat_context_usage_label'), contextLabel(this.usage)) : this.localized($r('app.string.chat_context_details_label'), this.usageHint()))
       .onClick(() => this.opened = !this.opened)
       .bindSheet(this.opened, this.details, {

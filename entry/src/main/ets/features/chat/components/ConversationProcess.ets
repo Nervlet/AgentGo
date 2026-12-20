@@ -28,21 +28,18 @@ export struct ConversationProcess {
   build() {
     Column({ space: 0 }) {
       Button({ type: ButtonType.Normal, stateEffect: false }) {
-        Row({ space: 6 }) {
-          Row() {
-            if (this.message.running) LoadingProgress().width(14).height(14)
-            else WorkbenchIcon({ name: 'history', iconSize: 15, color: $r('app.color.text_secondary') })
-          }.width(24).height(24).justifyContent(FlexAlign.Center).flexShrink(0)
-            .borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset'))
-          Text(this.message.summary).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
-            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).layoutWeight(1)
-          WorkbenchIcon({ name: this.message.expanded ? 'chevron-down' : 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
-        }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).padding({ left: 9, right: 9 })
-          .borderRadius(ComponentMetrics.controlRadius)
-          .backgroundColor($r('app.color.component_surface'))
-          .border({ width: 0.5, color: $r('app.color.component_border') })
+        Row({ space: ComponentMetrics.spaceSm }) {
+          if (this.message.running) LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline)
+          else WorkbenchIcon({ name: 'history', iconSize: ComponentMetrics.iconInline })
+          Text(this.message.summary).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.workbench_secondary'))
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+          WorkbenchIcon({ name: this.message.expanded ? 'chevron-down' : 'chevron-right',
+            iconSize: ComponentMetrics.iconSmall, color: $r('app.color.workbench_muted') })
+        }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+          .padding({ right: ComponentMetrics.spaceXs })
       }.id('conversation-process-' + this.message.id).constraintSize({ minHeight: ComponentMetrics.touchSize }).width('100%').padding(0)
-        .backgroundColor(Color.Transparent).accessibilityText(this.message.summary + ', ' + (this.message.expanded ? this.localized($r('app.string.chat_collapse')) : this.localized($r('app.string.chat_expand'))))
+        .backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius).hoverEffect(HoverEffect.Highlight)
+        .accessibilityText(this.message.summary + ', ' + this.localized(this.message.expanded ? $r('app.string.chat_collapse') : $r('app.string.chat_expand')))
         .onClick(() => this.onToggle())
       if (this.message.running && !this.message.expanded) {
         Text(this.activity()).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).maxLines(1)

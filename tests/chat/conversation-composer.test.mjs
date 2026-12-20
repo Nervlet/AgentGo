@@ -4,6 +4,109 @@ import { test } from 'node:test';
 import { agentAccountModel } from '../helpers/agent-account-model.mjs';
 import { navigation, ScrollSource, task, harness, directory, foreground, visible } from '../helpers/conversation-pane-harness.mjs';
 
+test('session breadcrumbs use the matching machine, project and title in order, including after switching sessions', () => {
+  const { pane } = harness();
+  pane.task = { ...task(), hostId: 'mac', project: 'AgentGo', title: '调整工作台', titleSource: 'manual' };
+  pane.host = { id: 'mac', name: 'mac-mini' };
+  assert.equal(pane.sessionPath(), 'mac-mini / AgentGo / 调整工作台');
+  pane.host = { id: 'mac', name: 'mac-mini-2' };
+  assert.equal(pane.sessionPath(), 'mac-mini-2 / AgentGo / 调整工作台');
+  pane.task = { ...pane.task, hostId: 'server' };
+  assert.equal(pane.sessionPath(), 'AgentGo / 调整工作台', 'never show a different session’s machine');
+  pane.host = { id: 'server', name: '测试机' };
+  pane.task.project = '';
+  assert.equal(pane.sessionPath(), '测试机 / 调整工作台');
+  pane.host = undefined;
+  assert.equal(pane.sessionPath(), '调整工作台');
+});
+
+test('global chat breadcrumbs exclude project addresses and keep the complete accessible title on narrow layouts', () => {
+  const { pane } = harness();
+  pane.task = { ...task(), hostId: 'old', scope: 'global', project: 'Old', title: 'Plan / review', titleSource: 'manual' };
+  pane.host = { id: 'old', name: 'previous' };
+  for (const inline of [false, true]) {
+    pane.inlineSessionPath = inline;
+    assert.equal(pane.sessionPath(), zh('chat_global_chat') + ' / Plan / review');
+  }
+});
+
+test('the project menu follows the visible project and closes on task changes', () => {
+  const h = harness();
+  const p = h.pane;
+  const session = { ...task('remote'), hostId: 'one', projectId: 'demo', project: 'Demo', draft: 'keep me' };
+  h.open(session);
+  p.host = { id: 'one', name: 'Computer' };
+  p.modelPickerOpen = true;
+  p.toggleProjectMenu();
+  assert.equal(p.projectMenuOpen, true);
+  assert.equal(p.modelPickerOpen, false);
+  assert.equal(p.task.draft, 'keep me');
+  h.open({ ...session, id: 'second', hostId: 'two' });
+  assert.equal(p.projectMenuOpen, false);
+  assert.equal(p.projectMenuAvailable(), false, 'never route to the fallback machine');
+  p.host = { id: 'two', name: 'New', removed: true };
+  assert.equal(p.projectMenuAvailable(), false);
+  p.host.removed = false;
+  assert.equal(p.projectMenuAvailable(), true);
+  p.toggleProjectMenu();
+  p.paneVisible = false;
+  p.onPaneVisibilityChanged();
+  assert.equal(p.projectMenuOpen, false);
+  p.task.scope = 'global';
+  assert.equal(p.projectMenuAvailable(), false);
+});
+
+test('the header groups only visible actions as screen width and panel ownership change', () => {
+  const h = harness();
+  const p = h.pane;
+  h.open({ ...task('remote'), hostId: 'one', projectId: 'demo', project: 'Demo' });
+  p.host = { id: 'one', name: 'Computer' };
+  for (const width of [279, 280, 840]) {
+    p.historyWidth = width;
+    for (const dock of [true, false]) {
+      p.showDockToggle = dock;
+      for (const tools of [true, false]) {
+        p.toolsVisible = tools;
+        assert.equal(p.panelActionCount(), Number(width >= 280) + Number(dock) + Number(!tools));
+      }
+    }
+  }
+  p.host.removed = true;
+  assert.equal(p.panelActionCount(), 1);
+});
+
+test('the empty session offers actions only when there is room, leaving the composer last', () => {
+  const h = harness();
+  const p = h.pane;
+  h.open(task('empty', 0));
+  p.accounts = [{ id: 'a', provider: 'deepseek' }];
+  p.selectedAccountId = 'a';
+  p.agentConnected = true;
+  p.historyWidth = 540;
+  p.historyHeight = 360;
+  assert.equal(p.showWelcome(), true);
+  assert.equal(p.showWelcomeActions(), true);
+  p.historyHeight = 80;
+  assert.equal(p.showWelcome(), false);
+  p.historyHeight = 210;
+  p.historyWidth = 292;
+  assert.equal(p.showWelcomeActions(), false);
+  p.historyHeight = 360;
+  assert.equal(p.showWelcomeActions(), true);
+  p.keyboardVisible = true;
+  assert.equal(p.showWelcomeActions(), false);
+  p.keyboardVisible = false;
+  p.historyLoading = true;
+  assert.equal(p.showWelcome(), false);
+  p.historyLoading = false;
+  p.attachmentsBusy = true;
+  assert.equal(p.composerActionsEnabled(), false);
+  p.agentConnected = false;
+  assert.equal(p.showWelcomeActions(), false);
+  h.open(task('active', 1));
+  assert.equal(p.showWelcome(), false);
+});
+
 test('the composer displays provider names even when stored configuration still has an old account alias', () => {
   const { pane } = harness();
   pane.accounts = [{ id: 'saved-provider', provider: 'deepseek', name: 'Old alias', model: 'fixture' }];
@@ -336,4 +439,19 @@ test('composer delegates authorization to application routing instead of disabli
  p.task.draft='Keep my text';assert.equal(p.canSend(),true);
  let stopped=0,sent=0;p.onStop=()=>stopped++;p.onSend=()=>sent++;p.send();p.stopRun();
  assert.equal(stopped,1);assert.equal(sent,1);assert.equal(p.task.draft,'Keep my text');
+});
+
+test('the composer follows the measured pane beyond desktop widths and returns to split width without losing the draft', () => {
+  const h = harness();
+  h.open();
+  const pane = h.pane;
+  pane.task.draft = 'Keep this text while resizing';
+  for (const width of [350, 760, 1024, 1430, 1920, 280, 1430]) {
+    pane.historyWidth = width;
+    pane.viewportSizeChanged({ width, height: 600 });
+    h.flush();
+    assert.equal(pane.composerWidth(), width - 24);
+    assert.ok(pane.modelPillWidth() + pane.composerReservedWidth() <= pane.composerWidth());
+    assert.equal(pane.task.draft, 'Keep this text while resizing');
+  }
 });

@@ -1,3 +1,5 @@
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { desktopWindowChrome } from '../../../shared/model/WindowChrome';
 import { AppKeyboardFocus } from '../../../shared/model/AppKeyboard';
 import { localized } from '../../../shared/i18n/Localization';
 import { SafeAreaPaint } from '../../../shared/components/SafeAreaPaint';
@@ -6,7 +8,8 @@ import { inputMethod } from '@kit.IMEKit';
 import { common } from '@kit.AbilityKit';
 import { HostProfile } from '../../../core/ssh/HostProfile';
 import { CredentialInfo } from '../../../core/credentials/Credential';
-import { TerminalPreferences, defaultTerminalPreferences, scaledTerminalFontSize } from '../../../core/settings/TerminalPreferences';
+import { TerminalPreferences, defaultTerminalPreferences, scaledTerminalFontSize,
+  MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE } from '../../../core/settings/TerminalPreferences';
 import { ApplicationRuntime } from '../../../app/ApplicationRuntime';
 import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -44,11 +47,13 @@ export struct TerminalPane {
   @Prop @Watch('onHostChanged') host: HostProfile | undefined = undefined;
   @Prop sessionId: string = '';
   @Prop directory: string = '';
+  @Prop insetContent: boolean = false;
   @Prop showStatusBar: boolean = true;
   @Prop @Watch('onVisibilityChanged') visibleInWorkspace: boolean = true;
   @Prop @Watch('onFocusRequestChanged') focusRequest: number = 0;
+  onTerminalFocus: () => void = () => {};
   onFocusHandled: (request: number) => void = (_request: number): void => {};
-  @StorageProp('terminalPreferences') @Watch('syncAppearance')
+  @StorageProp('terminalPreferences') @Watch('preferencesChanged')
   private appearance: TerminalPreferences = defaultTerminalPreferences();
   @StorageProp('workbenchForeground') @Watch('onForegroundChanged') private foreground: boolean = true;
   @State private fontPinching: boolean = false;
@@ -59,6 +64,7 @@ export struct TerminalPane {
   private fontTouch: PinchTouchTracker = new PinchTouchTracker();
   @State private appearanceNotice: string = '';
   @State private webPainted: boolean = false;
+  private readonly desktop: boolean = desktopWindowChrome(deviceInfo.deviceType);
   @StorageLink('terminalHelperKeysVisible') @Watch('onHelperKeysVisibilityChanged') private helperKeysVisible: boolean = true;
   @State private controlActive: boolean = false;
   @State private altActive: boolean = false;
@@ -104,6 +110,7 @@ export struct TerminalPane {
       if (generationChanged || state.phase !== 'ready') this.selectionAvailable = false;
       if (generationChanged) {
         TerminalViewStateStore.remove(this.sessionId);
+        this.syncAppearance();
         if (this.webReady) this.javascript('window.terminalApi?.reset(' + state.generation + ')');
       }
       if (output) this.historyAvailable = true;
@@ -115,10 +122,10 @@ export struct TerminalPane {
     this.ensureConnection();
     this.bridge.setInputHandler((data: string) => { if (this.terminalInputReady()) manager.write(this.sessionId, data); });
     this.bridge.setControlHandler((pressed: boolean) => {
-      if (this.active) this.controlActive = pressed && this.terminalInputReady() && this.helperKeysVisible;
+      if (this.active) this.controlActive = pressed && this.helperInputReady();
     });
     this.bridge.setAltHandler((pressed: boolean) => {
-      if (this.active) this.altActive = pressed && this.terminalInputReady() && this.helperKeysVisible;
+      if (this.active) this.altActive = pressed && this.helperInputReady();
     });
     this.bridge.setResizeHandler((columns: number, rows: number) => { if (this.visibleInWorkspace) manager.resize(this.sessionId, columns, rows); });
     this.bridge.setViewportHandler((value: string) => {
@@ -130,7 +137,7 @@ export struct TerminalPane {
       if (generation === this.state.generation) this.selectionAvailable = selected === true && this.terminalCopyReady();
     });
     this.bridge.setCopySelectionHandler((text: string, generation: number) => { this.copySelectedText(text, generation); });
-    this.bridge.setTerminalAppearance(this.appearance);
+    this.bridge.setTerminalAppearance(this.currentAppearance());
     this.bridge.setAppearanceHandler((value: string) => {
       if (!this.active) return;
       try {
@@ -270,11 +277,31 @@ export struct TerminalPane {
       inputMethod.getController().stopInputSession().catch(() => {});
     } catch (_) {}
   }
+  private preferencesChanged(): void {
+    TerminalViewStateStore.setFontSize(this.sessionId, 0);
+    this.syncAppearance();
+  }
+  private currentAppearance(): TerminalPreferences {
+    return { fontId: this.appearance.fontId, fontSize: TerminalViewStateStore.fontSize(this.sessionId, this.appearance.fontSize) };
+  }
+  private claimTerminalFocus(): void {
+    this.webFocused = true;
+    AppKeyboardFocus.claim(this.keyboardOwner, 'terminal', (action: string) => this.zoomTerminal(action));
+    this.onTerminalFocus();
+  }
+  private zoomTerminal(action: string): void {
+    if (!this.webFocused || !this.fontResizeReady() || this.fontPinching) return;
+    const current = this.currentAppearance().fontSize;
+    const next = action === 'reset' ? this.appearance.fontSize :
+      Math.max(MIN_TERMINAL_FONT_SIZE, Math.min(MAX_TERMINAL_FONT_SIZE, current + (action === 'in' ? 1 : -1)));
+    TerminalViewStateStore.setFontSize(this.sessionId, next === this.appearance.fontSize ? 0 : next);
+    this.applyAppearance(this.currentAppearance());
+  }
   private syncAppearance(): void {
     // Settings or Agent changes supersede an in-flight gesture; never overwrite them on release.
     this.fontTouch.cancel(); this.fontFrame.cancel();
     this.fontPinching = false; this.fontPreviewSize = 0; this.fontSaveError = '';
-    this.applyAppearance(this.appearance);
+    this.applyAppearance(this.currentAppearance());
   }
   private applyAppearance(value: TerminalPreferences): void {
     this.bridge.setTerminalAppearance(value);
@@ -288,17 +315,25 @@ export struct TerminalPane {
     return this.active && this.foreground && this.visibleInWorkspace && this.webReady && this.webPainted &&
       this.state.phase === 'ready' && !this.host?.removed && !this.link;
   }
+  private contentInsets(): Padding | number {
+    if (!this.desktop || !this.insetContent || !(this.host?.removed ? this.historyAvailable : this.state.phase === 'ready')) return 0;
+    return { left: ComponentMetrics.spaceSm, right: ComponentMetrics.spaceSm, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceXs };
+  }
+  private helperInputReady(): boolean {
+    return !this.desktop && this.helperKeysVisible && this.terminalInputReady();
+  }
   private sendHelperKey(key: string): void {
-    if (this.terminalInputReady()) this.javascript('window.terminalApi?.pressKey(' + JSON.stringify(key) + ')');
+    if (this.helperInputReady()) this.javascript('window.terminalApi?.pressKey(' + JSON.stringify(key) + ')');
   }
   private clearInputModifiers(): void {
     this.controlActive = false; this.altActive = false;
     if (this.webReady) this.javascript('window.terminalApi?.clearModifiers()');
   }
   private onHelperKeysVisibilityChanged(): void {
-    if (!this.helperKeysVisible) this.clearInputModifiers();
+    if (!this.desktop && !this.helperKeysVisible) this.clearInputModifiers();
   }
   private setHelperKeysVisible(visible: boolean): void {
+    if (this.desktop) return;
     this.clearInputModifiers(); this.helperKeysVisible = visible;
   }
   private fontResizeReady(): boolean {
@@ -321,7 +356,7 @@ export struct TerminalPane {
   private startFontPinch(): void {
     if (!this.fontResizeReady()) return;
     this.fontFrame.cancel(); this.finishFocusRequest();
-    this.fontPinchStartSize = this.fontPreviewSize || this.appearance.fontSize;
+    this.fontPinchStartSize = this.fontPreviewSize || this.currentAppearance().fontSize;
     this.fontPreviewSize = this.fontPinchStartSize;
     this.fontPinching = true; this.fontSaveError = '';
   }
@@ -444,7 +479,7 @@ export struct TerminalPane {
             .backgroundColor($r('app.color.terminal_background')).opacity(this.webPainted ? 1 : 0)
             .fileAccess(false).onlineImageAccess(false).zoomAccess(false)
             .onTouch((event: TouchEvent) => this.onFontTouch(event))
-            .onFocus(() => { this.webFocused = true; AppKeyboardFocus.claim(this.keyboardOwner, 'terminal'); })
+            .onFocus(() => this.claimTerminalFocus())
             .onBlur(() => { this.webFocused = false; AppKeyboardFocus.release(this.keyboardOwner); this.finishFocusRequest(); })
             .onOverrideUrlLoading(() => this.webReady)
             .onControllerAttached(() => {
@@ -476,7 +511,7 @@ export struct TerminalPane {
               .backgroundColor($r('app.color.panel_background'))
           }
           if (this.host && !this.host.removed && this.state.phase !== 'ready') {
-            SshConnectionPane({ host: this.host, state: this.state, credentials: this.credentials,
+            SshConnectionPane({ terminalSurface: true, host: this.host, state: this.state, credentials: this.credentials,
               selectedCredentialId: this.state.credentialId ?? this.host?.credentialId ?? '', credentialBusy: this.state.credentialBusy ?? false,
               onSelectCredential: (credential: CredentialInfo) => {
                 SshRuntime.manager().selectCredential(this.sessionId, credential.id, credential.kind);
@@ -494,23 +529,25 @@ export struct TerminalPane {
                 this.dismissKeyboard(); SshRuntime.manager().authenticate(this.sessionId, kind, secret, passphrase);
               } })
           }
-          if (!this.host?.removed && this.state.phase === 'ready' && this.helperKeysVisible) {
-            TerminalKeyBar({ inputEnabled: this.terminalInputReady(), controlActive: this.controlActive, altActive: this.altActive,
-              onKey: (key: string) => this.sendHelperKey(key), onClearModifiers: () => this.clearInputModifiers(),
-              onHide: () => this.setHelperKeysVisible(false) }).id('terminal-helper-overlay')
-              .width('calc(100% - ' + ComponentMetrics.spaceXs * 2 + 'vp)').margin(ComponentMetrics.spaceXs)
-          }
-          if (!this.host?.removed && this.state.phase === 'ready' && !this.helperKeysVisible) {
-            Button({ type: ButtonType.Normal }) {
-              WorkbenchIcon({ name: 'chevron-up', iconSize: ComponentMetrics.iconAction,
-                color: $r('app.color.terminal_foreground') })
-            }.id('terminal-helper-show').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
-              .padding(0).backgroundColor($r('app.color.terminal_helper_key_background')).borderRadius(ComponentMetrics.controlRadius)
-              .margin(ComponentMetrics.spaceXs).focusable(false).focusOnTouch(false)
-              .accessibilityText($r('app.string.workspace_show_terminal_helper_keys')).onClick(() => this.setHelperKeysVisible(true))
-              .onTouch((event: TouchEvent) => event.stopPropagation())
+          if (!this.desktop && !this.host?.removed && this.state.phase === 'ready') {
+            if (this.helperKeysVisible) {
+              TerminalKeyBar({ inputEnabled: this.terminalInputReady(), controlActive: this.controlActive, altActive: this.altActive,
+                onKey: (key: string) => this.sendHelperKey(key), onClearModifiers: () => this.clearInputModifiers(),
+                onHide: () => this.setHelperKeysVisible(false) }).id('terminal-helper-overlay')
+                .width('calc(100% - ' + ComponentMetrics.spaceXs * 2 + 'vp)').margin(ComponentMetrics.spaceXs)
+            } else {
+              Button({ type: ButtonType.Normal }) {
+                WorkbenchIcon({ name: 'chevron-up', iconSize: ComponentMetrics.iconAction,
+                  color: $r('app.color.terminal_foreground') })
+              }.id('terminal-helper-show').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize)
+                .padding(0).backgroundColor($r('app.color.terminal_helper_key_background')).borderRadius(ComponentMetrics.controlRadius)
+                .margin(ComponentMetrics.spaceXs).focusable(false).focusOnTouch(false)
+                .accessibilityText($r('app.string.workspace_show_terminal_helper_keys')).onClick(() => this.setHelperKeysVisible(true))
+                .onTouch((event: TouchEvent) => event.stopPropagation())
+            }
           }
         }.width('100%').layoutWeight(1).backgroundColor($r('app.color.terminal_background'))
+          .padding(this.contentInsets())
         if (this.host?.removed && this.historyAvailable) {
           Text($r('app.string.workspace_connection_removed_showing_only_terminal_history_retained_during')).id('terminal-read-only').fontSize(ComponentMetrics.typeCaption)
             .fontColor($r('app.color.text_secondary')).width('100%').padding(6)

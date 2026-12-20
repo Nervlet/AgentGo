@@ -6,6 +6,7 @@ import { ComponentMetrics } from '../model/ComponentMetrics';
 export struct WindowHeader {
   @StorageProp('workbenchWindowChrome') @Watch('refreshInset') private chrome: WindowChrome = emptyWindowChrome();
   @BuilderParam content: () => void;
+  @Prop desktopHeight: number = ComponentMetrics.desktopHeaderHeight;
   @Prop contentAlign: FlexAlign = FlexAlign.Start;
   // Floating action bars must not consume hits in the empty space above a sibling toolbar.
   @Prop hitTestMode: HitTestMode = HitTestMode.Default;
@@ -25,7 +26,7 @@ export struct WindowHeader {
   private measure(area: Area): void {
     this.x = Number(area.globalPosition.x);
     this.y = Number(area.globalPosition.y);
-    this.minimumHeight = Math.abs(this.y) < 1 ? ComponentMetrics.desktopHeaderHeight : 0;
+    this.minimumHeight = Math.abs(this.y) < 1 ? this.desktopHeight : 0;
     this.measuredWidth = Number(area.width);
     this.measuredHeight = Number(area.height);
     this.refreshInset();

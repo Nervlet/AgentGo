@@ -30,6 +30,10 @@ export const hostEditorModel = loadEts('entry/src/main/ets/features/settings/mod
 }, observed);
 export const settingsEditorModel = loadEts('entry/src/main/ets/features/settings/model/SettingsEditorState.ets', { './SettingsNavigation': loadEts('entry/src/main/ets/features/settings/model/SettingsNavigation.ets') }, observed);
 export const models = {
+  '../features/workbench/model/TerminalDock': loadEts('entry/src/main/ets/features/workbench/model/TerminalDock.ets'),
+  '../features/workbench/model/TaskToolTabs': loadEts('entry/src/main/ets/features/workbench/model/TaskToolTabs.ets', {
+    '../../../core/workspace/WorkbenchModels': model
+  }),
   '../core/browser/SessionBrowserTabs': loadEts('entry/src/main/ets/core/browser/SessionBrowserTabs.ets'),
   '../features/chat/model/SideChat': loadEts('entry/src/main/ets/features/chat/model/SideChat.ets'),
   '../shared/model/ComponentMetrics': loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets'),
@@ -45,6 +49,9 @@ export const models = {
   '../core/workspace/AgentConversationProjection': loadEts('entry/src/main/ets/core/workspace/AgentConversationProjection.ets', { './TaskAttachment': loadEts('entry/src/main/ets/core/workspace/TaskAttachment.ets'),
     '../../shared/model/ClockTime': loadEts('entry/src/main/ets/shared/model/ClockTime.ets') }),
   '../core/workspace/WorkbenchModels': model,
+  '../features/projects/model/SessionMenu': loadEts('entry/src/main/ets/features/projects/model/SessionMenu.ets', {
+    '../../../core/workspace/WorkbenchModels': model
+  }),
   '../core/workspace/SessionActivity': loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets'),
   '../core/settings/TerminalPreferences': loadEts('entry/src/main/ets/core/settings/TerminalPreferences.ets'),
   '../core/ssh/HostProfile': loadEts('entry/src/main/ets/core/ssh/HostProfile.ets'),
@@ -164,7 +171,7 @@ export function harness(connectedForSends = false, nativeOverrides = {}) {
       open: (...args) => { assert.ok(behavior.workspaceHandle, 'Configure a workspace handle for this operation'); calls.workspaceOpen = args; return behavior.workspaceHandle; },
       hostKey: host => JSON.stringify([host.id, host.hostname, host.port, host.username, host.authentication, host.credentialId]), detachHost: id => calls.workspaceDetaches.push(id) } },
     ...models,
-    '@kit.BasicServicesKit': { pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain',
+    '@kit.BasicServicesKit': { deviceInfo: { deviceType: '2in1' }, pasteboard: { MIMETYPE_TEXT_PLAIN: 'text/plain',
       createData: (type, value) => ({ type, value }), getSystemPasteboard: () => ({ setData: async data => calls.copied.push(data) }) } },
     '@kit.IMEKit': { inputMethod: { getController: () => ({ stopInputSession: async () => {} }) } },
     '@kit.ArkTS': { util: { generateRandomUUID: randomUUID } },
@@ -308,6 +315,10 @@ export function harness(connectedForSends = false, nativeOverrides = {}) {
   return { index, calls, storage, application, localManager, agentManager, manager, terminalStates, behavior, animations, flushTimers, open, voice };
 }
 
+export function touchWorkbench() {
+  return harness(false, { '@kit.BasicServicesKit': { deviceInfo: { deviceType: 'tablet' } } });
+}
+
 export function terminalKeyboardHarness(local = false) {
   const state = fixture();
   if (local) state.tasks[0] = model.newGlobalTask();
@@ -315,7 +326,7 @@ export function terminalKeyboardHarness(local = false) {
   state.selectedTaskId = task.id;
   state.workspaces[0] = model.addTool(model.newWorkspace(task.hostId, task.directory), 'terminal');
   state.workspaces[0].toolsVisible = true;
-  const h = harness(); h.open(state);
+  const h = touchWorkbench(); h.open(state);
   h.index.onFocusLayoutChanged();
   return h;
 }
@@ -369,5 +380,10 @@ export function sendSortFixture() {
 }
 
 export function orderedSidebarTasks(index, kind = 'task') {
-  return plain(index.navigationRows().filter(row => row.kind === kind).map(row => row.task.id));
+  // The optional project tree keeps send order. The inbox has its own deduplicated MRU and pins.
+  const scope = index.sidebarScope;
+  try {
+    index.sidebarScope = kind === 'task' ? 'tree' : '';
+    return plain(index.navigationRows().filter(row => row.kind === kind).map(row => row.task.id));
+  } finally { index.sidebarScope = scope; }
 }

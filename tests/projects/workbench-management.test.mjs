@@ -146,6 +146,17 @@ test('pin and unpin preserve work and selection, while archive clears pin withou
   assert.throws(() => management.setTaskPinned(state, state.tasks[1].id, true), /已开始/);
 });
 
+test('undoing archive checks the logical project location while preserving a session checkout', () => {
+  const state = fixture();
+  const task = state.tasks[0];
+  task.projectDirectory = task.directory;
+  task.directory = '~/app/.worktrees/test';
+  const archived = management.setTaskArchived(state, task.id, true);
+  assert.equal(management.setTaskArchived(archived, task.id, false).tasks[0].directory, task.directory);
+  archived.projects[0].locations[0].retired = true;
+  assert.throws(() => management.setTaskArchived(archived, task.id, false));
+});
+
 test('live offline connections restore organization; removed connections and incomplete deletions cannot restore', () => {
   const state = fixture(); const task = state.tasks[0];
   const archived = management.setTaskArchived(state, task.id, true);

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { loadEts } from '../helpers/ets-loader.mjs';
 
 test('native text selection in chat can copy to other apps on the same device', () => {
-  for (const name of ['ConversationMessage', 'MarkdownBlockView', 'ConversationError', 'AgentConnectionPane']) {
+  for (const name of ['ConversationMessage', 'MarkdownBlockView', 'ChatErrorDetails']) {
     const source = readFileSync(new URL(`../../entry/src/main/ets/features/chat/components/${name}.ets`, import.meta.url), 'utf8');
     assert.match(source, /\.copyOption\(CopyOptions\.LocalDevice\)\s*\.attributeModifier\((?:this\.groupedSelection \? groupedSelectionCopy : )?localSelectionCopy\)/, name);
     assert.doesNotMatch(source, /\.copyOption\(CopyOptions\.(?:InApp|CROSS_DEVICE)\)/, name);

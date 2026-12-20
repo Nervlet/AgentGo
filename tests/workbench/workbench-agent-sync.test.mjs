@@ -132,7 +132,7 @@ test('the chat component remains mounted when authentication visibility changes'
   const end = source.indexOf("}.id('workbench-chat-pane')", start);
   assert.ok(start > 0 && end > start);
   const chat = source.slice(start, end);
-  assert.match(chat, /\.visibility\(this\.agentNeedsInteraction\(\) \? Visibility\.None : Visibility\.Visible\)/);
+  assert.match(chat, /\.visibility\(this\.agentNeedsInteraction\(\) \|\| this\.dockFullscreen\(\) \? Visibility\.None : Visibility\.Visible\)/);
   assert.match(chat, /if \(this\.agentNeedsInteraction\(\)\) this\.agentAuthentication\(\)/);
   assert.equal((chat.match(/ConversationPane\(/g) ?? []).length, 1);
 });

@@ -1037,7 +1037,7 @@ test('schema versions 1 through 4 and unknown versions are rejected without migr
   for(const version of [1,2,3,4,0,6,999]){
     const h=harness();const state=h.model.currentWorkbench();state.version=version;
     h.seed(JSON.stringify(state));const before=h.savedEntries();
-    await assert.rejects(h.store.load(),/版本已不再支持.*原有记录已保留/);
+    await assert.rejects(h.store.load(), { workbenchFailure: 'version', message: /版本已不再支持.*原有记录已保留/ });
     await assert.rejects(h.store.save(h.model.emptyWorkbench()),/阻止覆盖/);
     assert.deepEqual(h.savedEntries(),before);
   }

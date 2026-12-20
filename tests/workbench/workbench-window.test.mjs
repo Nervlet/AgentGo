@@ -271,6 +271,29 @@ test('desktop title bars integrate only after content loads and controls track z
  assert.equal(f.storage.get('workbenchWindowChrome').enabled,false);
 });
 
+test('only fullscreen dock changes the native desktop controls to match the compact bar', async () => {
+  for (const deviceType of ['pc', '2in1']) {
+    const f = fixture({ deviceType });
+    f.controller.attach(f.fakeWindow);
+    f.controller.contentReady();
+    f.controller.setFullscreen(true, true);
+    await flush();
+    assert.equal(f.fakeWindow.decorHeight, 44);
+    f.controller.foreground(false);
+    f.controller.foreground(true);
+    f.controller.refreshSafeAreas();
+    assert.equal(f.fakeWindow.decorHeight, 44);
+    f.controller.setFullscreen(true);
+    assert.equal(f.fakeWindow.decorHeight, 68);
+    f.controller.setFullscreen(true, true);
+    f.controller.setFullscreen(false);
+    assert.equal(f.fakeWindow.decorHeight, 68);
+    f.controller.detach();
+    await flush();
+    assert.equal(f.fakeWindow.decorHeight, 37);
+  }
+});
+
 test('a desktop that cannot report native control positions retains the original title bar',async()=>{
  const f=fixture({deviceType:'pc',buttonsError:true});f.controller.attach(f.fakeWindow);await flush();f.controller.contentReady();
  assert.equal(f.fakeWindow.decor,true);assert.equal(f.chromeListeners.size,0);assert.equal(f.storage.get('workbenchWindowChrome').enabled,false);

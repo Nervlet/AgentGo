@@ -16,6 +16,7 @@ export struct ComposerActions {
   }
 
   @Prop @Watch('onTaskChanged') taskId: string = '';
+  @Prop @Watch('openResources') resourceRequest: number = 0;
   @Prop actionsEnabled: boolean = true;
   @Prop showResources: boolean = true;
   @Prop sendWithBrowserContinuation: boolean = false;
@@ -62,7 +63,10 @@ export struct ComposerActions {
       if (this.alive && taskId === this.taskId && generation === this.generation) this.error = (error as Error).message || this.localized($r('app.string.chat_could_not_load_commands_try_again'));
     } finally { if (this.alive && taskId === this.taskId && generation === this.generation) this.loading = false; }
   }
-  private openResources(): void { if (!this.actionsEnabled || !this.alive) return; this.menuOpen = false; this.pickerOpen = true; this.reload(); }
+  private openResources(): void {
+    if (!this.actionsEnabled || !this.alive || !this.showResources || this.pickerOpen) return;
+    this.onBeforeOpen(); this.menuOpen = false; this.pickerOpen = true; this.reload();
+  }
   private choose(item: AgentResource): void {
     if (!this.alive || !this.actionsEnabled || this.loading || !!this.error || !this.resources.some((resource: AgentResource) => resource.id === item.id && resource.command === item.command)) return;
     this.pickerOpen = false; this.onCommand(item.command);
@@ -184,14 +188,10 @@ export struct ComposerActions {
       .alignItems(HorizontalAlign.Start)
   }
   build() {
-    Button({ type: ButtonType.Normal, stateEffect: false }) {
-      Stack() { WorkbenchIcon({ name: 'plus', iconSize: 20, color: $r('app.color.text_primary') }) }
-        .width(30).height(30).borderRadius(ComponentMetrics.controlRadius)
-        .backgroundColor(this.menuOpen ? $r('app.color.component_highlight') : $r('app.color.component_chip'))
-        .border({ width: 0.5, color: $r('app.color.component_border') })
-    }.id('composer-add-attachment').width(ComponentMetrics.touchSize).height(ComponentMetrics.touchSize).padding(0).borderRadius(ComponentMetrics.controlRadius)
-      .backgroundColor(Color.Transparent).enabled(this.actionsEnabled).accessibilityText(this.localized($r('app.string.chat_add_images_files_or_commands')))
-      .onClick(() => { this.onBeforeOpen(); this.menuOpen = !this.menuOpen; })
+    IconButton({ buttonId: 'composer-add-attachment', icon: 'paperclip', iconSize: ComponentMetrics.workbenchIcon,
+      label: this.localized($r('app.string.chat_add_images_files_or_commands')), available: this.actionsEnabled,
+      subtleHover: true, selected: this.menuOpen, color: $r('app.color.workbench_secondary'),
+      onAction: () => { this.onBeforeOpen(); this.menuOpen = !this.menuOpen; } })
       .bindPopup(this.menuOpen, { builder: this.menu, placement: Placement.Top, width: this.menuWidth(), popupColor: Color.Transparent,
         enableArrow: false, radius: ComponentMetrics.popupRadius, targetSpace: 8, autoCancel: true, focusable: true,
         onStateChange: (event) => { if (!event.isVisible) this.menuOpen = false; } })

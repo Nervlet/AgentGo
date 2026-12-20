@@ -8,6 +8,7 @@ import { ComponentMetrics } from '../shared/model/ComponentMetrics';
 class WindowFocusBinding {
   private mainWindow: window.Window;
   private requested: boolean = false;
+  private compactHeader: boolean = false;
   private active: boolean = true;
   private released: boolean = false;
   private revision: number = 0;
@@ -38,8 +39,13 @@ class WindowFocusBinding {
     }
   }
 
-  update(fullscreen: boolean, active: boolean, force: boolean = false): void {
-    if (this.released || (!force && this.requested === fullscreen && this.active === active)) return;
+  update(fullscreen: boolean, active: boolean, compactHeader: boolean, force: boolean = false): void {
+    if (this.released) return;
+    if (this.compactHeader !== compactHeader) {
+      this.compactHeader = compactHeader;
+      this.publishChrome();
+    }
+    if (!force && this.requested === fullscreen && this.active === active) return;
     this.requested = fullscreen;
     this.active = active;
     this.revision += 1;
@@ -86,7 +92,7 @@ class WindowFocusBinding {
       const properties = this.mainWindow.getWindowProperties();
       const ui = this.mainWindow.getUIContext();
       // Native decoration and ArkUI both follow the window's custom density.
-      const height = ComponentMetrics.desktopHeaderHeight;
+      const height = this.compactHeader ? ComponentMetrics.touchSize : ComponentMetrics.desktopHeaderHeight;
       if (height !== this.decorHeight) {
         this.decorHeight = height;
         this.mainWindow.setWindowDecorHeight(height);
@@ -171,6 +177,7 @@ class WindowFocusBinding {
 export class WorkbenchWindowController {
   private static binding?: WindowFocusBinding;
   private static fullscreen: boolean = false;
+  private static compactHeader: boolean = false;
   private static active: boolean = true;
 
   static attach(mainWindow: window.Window): void {
@@ -184,12 +191,13 @@ export class WorkbenchWindowController {
     AppStorage.setOrCreate('workbenchWindowChrome', emptyWindowChrome());
     const binding = new WindowFocusBinding(mainWindow);
     WorkbenchWindowController.binding = binding;
-    binding.update(WorkbenchWindowController.fullscreen, WorkbenchWindowController.active, true);
+    binding.update(WorkbenchWindowController.fullscreen, WorkbenchWindowController.active, WorkbenchWindowController.compactHeader, true);
   }
 
-  static setFullscreen(fullscreen: boolean): void {
+  static setFullscreen(fullscreen: boolean, compactHeader: boolean = false): void {
     WorkbenchWindowController.fullscreen = fullscreen;
-    WorkbenchWindowController.binding?.update(fullscreen, WorkbenchWindowController.active);
+    WorkbenchWindowController.compactHeader = fullscreen && compactHeader;
+    WorkbenchWindowController.binding?.update(fullscreen, WorkbenchWindowController.active, WorkbenchWindowController.compactHeader);
   }
 
   static refreshSafeAreas(): void { WorkbenchWindowController.binding?.refreshSafeAreas(); }
@@ -197,13 +205,14 @@ export class WorkbenchWindowController {
 
   static foreground(active: boolean): void {
     WorkbenchWindowController.active = active;
-    WorkbenchWindowController.binding?.update(WorkbenchWindowController.fullscreen, active, true);
+    WorkbenchWindowController.binding?.update(WorkbenchWindowController.fullscreen, active, WorkbenchWindowController.compactHeader, true);
   }
 
   static detach(): void {
     WorkbenchWindowController.binding?.release();
     WorkbenchWindowController.binding = undefined;
     WorkbenchWindowController.fullscreen = false;
+    WorkbenchWindowController.compactHeader = false;
     AppStorage.setOrCreate('workbenchCutoutTop', 0);
     AppStorage.setOrCreate('workbenchCutoutRight', 0);
     AppStorage.setOrCreate('workbenchCutoutBottom', 0);

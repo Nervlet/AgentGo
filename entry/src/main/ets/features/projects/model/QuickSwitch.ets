@@ -1,9 +1,10 @@
 import { HostProfile } from '../../../core/ssh/HostProfile';
-import { ProjectProfile, TaskSession, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
+import { ProjectProfile, TaskSession, ToolKind, taskDisplayTitle } from '../../../core/workspace/WorkbenchModels';
 
 export interface QuickSwitchItem {
   id: string;
-  kind: 'local' | 'host' | 'project' | 'task' | 'global';
+  kind: 'local' | 'host' | 'project' | 'task' | 'global' | 'tool';
+  tool?: ToolKind;
   label: string;
   detail: string;
   hostId: string;

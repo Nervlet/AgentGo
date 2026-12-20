@@ -1,3 +1,4 @@
+import { FormAction } from '../../../shared/components/FormAction';
 import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { localized } from '../../../shared/i18n/Localization';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -10,7 +11,7 @@ import { ConversationReplyActions } from './ConversationReplyActions';
 import { ConversationAttachment } from '../model/ConversationPresentation';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { StatusChip } from '../../../shared/components/StatusChip';
+import { ConversationAuthor } from './ConversationAuthor';
 import { ChatImageAttachment } from './ChatImageAttachment';
 import { ConversationError } from './ConversationError';
 import { FeedbackTarget } from '../../settings/model/FeedbackTarget';
@@ -97,33 +98,35 @@ export struct ConversationMessage {
               .attributeModifier(this.groupedSelection ? groupedSelectionCopy : localSelectionCopy)
               .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
             if (this.message.attachments.length > 0) this.attachments()
-          }.constraintSize({ maxWidth: '100%' }).alignItems(HorizontalAlign.Start).padding({ left: 12, right: 12, top: 10, bottom: 10 })
-            .borderRadius(16).backgroundColor($r('app.color.message_user_background'))
-            .border({ width: 0.5, color: $r('app.color.subtle_border') })
-          Row({ space: 0 }) {
-            Blank()
+          }.constraintSize({ maxWidth: '100%' }).alignItems(HorizontalAlign.Start)
+            .padding({ left: ComponentMetrics.spaceLg, right: ComponentMetrics.spaceLg, top: 10, bottom: 10 })
+            .borderRadius(ComponentMetrics.inputRadius).backgroundColor($r('app.color.message_user_background'))
+            .border({ width: 0.5, color: $r('app.color.workbench_divider') })
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End, alignItems: ItemAlign.Center }) {
             if (this.message.time) {
-              Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+              Text(this.message.time).fontSize(ComponentMetrics.sessionTime).fontColor($r('app.color.workbench_muted'))
                 .margin({ right: ComponentMetrics.spaceXs })
             }
             IconButton({ buttonId: 'message-copy-' + this.message.id, icon: this.copied ? 'check' : 'copy',
-              iconSize: ComponentMetrics.iconInline,
+              iconSize: ComponentMetrics.iconSmall, subtleHover: true,
               label: this.copied ? this.localized($r('app.string.chat_message_copied')) : this.localized($r('app.string.chat_copy_this_message')),
               onAction: () => { this.copyMessage(); } })
             if (this.editVisible) {
-              IconButton({ buttonId: 'message-edit-' + this.message.id, icon: 'edit', iconSize: ComponentMetrics.iconInline,
-                available: this.editEnabled,
-                label: this.editEnabled ? this.localized($r('app.string.chat_edit_the_last_message_and_resend')) : this.localized($r('app.string.chat_finish_the_current_task_before_editing_the_last_message')),
+              FormAction({ actionId: 'message-edit-' + this.message.id, icon: 'edit', quiet: true, compact: true,
+                label: this.localized($r('app.string.chat_rewrite')), available: this.editEnabled,
+                accessibilityLabel: this.localized(this.editEnabled ? $r('app.string.chat_edit_the_last_message_and_resend') :
+                  $r('app.string.chat_finish_the_current_task_before_editing_the_last_message')),
                 onAction: () => { if (this.editEnabled) this.onEdit(); } })
             }
             if (this.forkVisible) {
-              IconButton({ buttonId: 'message-fork-' + this.message.id, icon: 'fork', iconSize: ComponentMetrics.iconInline,
-                available: this.forkEnabled,
-                label: this.forkEnabled ? this.localized($r('app.string.chat_fork_from_this_message')) : this.localized($r('app.string.chat_fork_chat_currently_unavailable')),
+              FormAction({ actionId: 'message-fork-' + this.message.id, icon: 'fork', quiet: true, compact: true,
+                label: this.localized($r('app.string.chat_fork_action')), available: this.forkEnabled,
+                accessibilityLabel: this.localized(this.forkEnabled ? $r('app.string.chat_fork_from_this_message') :
+                  $r('app.string.chat_fork_chat_currently_unavailable')),
                 onAction: () => { if (this.forkEnabled) this.onFork(); } })
             }
           }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-        }.width('84%').constraintSize({ maxWidth: 680 }).alignItems(HorizontalAlign.End)
+        }.width('84%').alignItems(HorizontalAlign.End)
       }.width('100%').justifyContent(FlexAlign.End)
     } else if (this.message.role === 'system') {
       Text(this.message.text, { controller: this.selections.controller() }).width('100%').fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary'))
@@ -132,16 +135,7 @@ export struct ConversationMessage {
         .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
     } else if (this.message.blocks.length > 0 || this.message.error || this.message.status === 'interrupted') {
       Column({ space: 7 }) {
-        Row({ space: 7 }) {
-          Image($r('app.media.agentgo_brand')).width(20).height(20).objectFit(ImageFit.Contain)
-            .borderRadius(ComponentMetrics.chipRadius).clip(true).draggable(false).accessibilityLevel('no')
-          Text($r('app.string.EntryAbility_label')).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
-          if (this.message.blocks.length > 0) {
-            StatusChip({ label: this.localized($r('app.string.chat_ai_generated')) }).id('ai-generated-' + this.message.id)
-          }
-          Blank()
-          Text(this.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-        }.width('100%')
+        ConversationAuthor({ message: this.message, generated: this.message.blocks.length > 0 })
         ForEach(this.message.blocks, (block: ChatContentBlockState) => {
           ConversationContentBlock({ groupedSelection: this.groupedSelection, block: block, onBeforeResize: () => this.onBeforeResize() })
         }, (block: ChatContentBlockState) => block.id)

@@ -206,6 +206,12 @@ export class LocalAgentRuntime {
     }
     return this.view(task.id);
   }
+  async openForTitle(task: TaskSession): Promise<AgentView> {
+    this.open(task);
+    if (!this.engineReady) throw new Error(localized($r('app.string.agent_on_device_agent_is_not_ready_try_again_later_370')));
+    await this.load(this.session(task.id));
+    return this.view(task.id);
+  }
   restoreTasks(tasks: TaskSession[]): void {
     this.sessions.forEach((session: LocalSession)=>{const task=tasks.find((item: TaskSession)=>item.id===session.record.taskId);
       if(task?.archived&&session.record.resume?.paused)this.stop(task.id);

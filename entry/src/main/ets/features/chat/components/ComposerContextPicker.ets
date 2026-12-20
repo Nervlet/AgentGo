@@ -251,16 +251,21 @@ export struct ComposerContextPicker {
     return true;
   }
   private pillIcon(kind: string): string {
-    return kind === 'machine' ? (this.globalSession ? 'device' : 'server') : kind === 'project' ? (this.globalSession ? 'chat' : 'folder') : 'git';
+    return kind === 'machine' ? (this.globalSession ? 'device' : 'server') : kind === 'project' ? (this.globalSession ? 'globe' : 'folder') : 'branch';
   }
   private pillLabel(kind: string): string {
     return kind === 'machine' ? (this.globalSession ? this.localized($r('app.string.chat_phone')) : this.hostName) : kind === 'project' ? (this.globalSession ? this.localized($r('app.string.chat_global_chat')) : this.projectName) : this.branch;
   }
+  private compactWorktree(): boolean { return this.availableWidth < 356; }
+  private worktreeWidth(): number { return this.compactWorktree() ? ComponentMetrics.touchSize : 112; }
+
   private pillMaxWidth(kind: string): number {
-    const width = Math.max(132, this.availableWidth - (this.showWorktree() ? 116 : 12));
-    const hasBranch = !this.globalSession && !!this.branch;
-    const share = kind === 'machine' ? (hasBranch ? 0.35 : 0.4) : kind === 'project' ? (hasBranch ? 0.4 : 0.6) : 0.25;
-    return Math.max(44, Math.min(kind === 'project' ? 320 : 200, width * share));
+    const count = !this.globalSession && this.branch ? 3 : 2;
+    const gaps = (count - 1 + (this.showWorktree() ? 2 : 0)) * 6;
+    const width = this.availableWidth - gaps - (this.showWorktree() ? this.worktreeWidth() : 0);
+    const extra = Math.max(0, width - count * ComponentMetrics.touchSize);
+    const share = kind === 'machine' ? (count === 3 ? 0.35 : 0.4) : kind === 'project' ? (count === 3 ? 0.4 : 0.6) : 0.25;
+    return Math.min(kind === 'project' ? 320 : 200, ComponentMetrics.touchSize + extra * share);
   }
   private showWorktree(): boolean { return !this.globalSession && !!this.hostId && !!this.projectId; }
   private canToggleWorktree(): boolean {
@@ -285,9 +290,9 @@ export struct ComposerContextPicker {
       if (kind === 'machine' && this.connectionProgress) {
         LoadingProgress().id('composer-connection-progress').width(14).height(14).color($r('app.color.text_secondary'))
       } else {
-        WorkbenchIcon({ name: this.pillIcon(kind), iconSize: 14, strokeWidth: 1.4 })
+        WorkbenchIcon({ name: this.pillIcon(kind), iconSize: ComponentMetrics.iconSmall, strokeWidth: 1.5, color: $r('app.color.workbench_muted') })
       }
-      Text(this.pillLabel(kind)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
+      Text(this.pillLabel(kind)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.workbench_secondary')).maxLines(1)
         .textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
         .constraintSize({ maxWidth: Math.max(24, this.pillMaxWidth(kind) - 33) })
     }.constraintSize({ minHeight: 30, maxWidth: this.pillMaxWidth(kind) }).padding({ left: 7, right: 7 }).borderRadius(15)
@@ -309,21 +314,26 @@ export struct ComposerContextPicker {
             .accessibilityText(this.localized($r('app.string.chat_choose_branch_label'), this.branch)).enabled(!this.changing).onClick(() => this.open('branch'))
         }
         if (this.showWorktree()) {
+          Blank().layoutWeight(1)
           Button({ type: ButtonType.Normal, stateEffect: false }) {
             Row({ space: 6 }) {
               if (this.worktreeChanging) {
                 LoadingProgress().width(16).height(16)
               } else {
-                Checkbox({ name: 'composer-worktree-state' }).select(this.worktree).width(16).height(16).margin(0)
-                  .focusable(false).hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+                WorkbenchIcon({ name: this.worktree ? 'check' : 'worktree', iconSize: ComponentMetrics.iconSmall,
+                  color: this.worktree ? this.accent : $r('app.color.workbench_muted') })
               }
-              Text(this.localized($r('app.string.chat_isolated_workspace_label'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1)
-                .textOverflow({ overflow: TextOverflow.Ellipsis })
+              if (!this.compactWorktree()) {
+                Text(this.localized($r('app.string.chat_isolated_workspace_label'))).fontSize(ComponentMetrics.typeCaption)
+                  .fontColor(this.worktree ? this.accent : $r('app.color.workbench_secondary'))
+                  .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
+              }
             }.constraintSize({ minHeight: 30 }).padding({ left: 7, right: 7 }).borderRadius(15)
               .backgroundColor(this.worktree ? this.accentBackground : Color.Transparent)
               .hitTestBehavior(HitTestMode.None)
           }.id('composer-worktree').padding(0).backgroundColor(Color.Transparent)
-            .constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize, maxWidth: 160 })
+            .constraintSize({ minWidth: ComponentMetrics.touchSize, minHeight: ComponentMetrics.touchSize, maxWidth: this.worktreeWidth() })
+            .accessibilitySelected(this.worktree)
             .accessibilityText(this.worktree ? this.localized($r('app.string.chat_disable_worktree')) : this.localized($r('app.string.chat_enable_worktree')))
             .enabled(this.canToggleWorktree()).onClick(() => this.toggleWorktree())
         }

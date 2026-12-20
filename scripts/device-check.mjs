@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Smoke-check a running app on a real device by control id: settings pages, an SSH connection test,
- * the session management dialog, screenshots and the app's error log. Never types or sends messages. */
+ * the session action sheet and rename dialog, screenshots and the app's error log. Never types or sends messages. */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -138,10 +138,11 @@ export function check(options) {
   step('session-management', () => {
     if (!device.find(id => SESSION_ROW.test(id)) && device.find('project-sidebar-handle')) device.tap(device.find('project-sidebar-handle'));
     device.longPress(waitFor(id => SESSION_ROW.test(id), 'session row'));
-    device.tap(waitFor(id => id.includes('session-menu-manage-'), 'manage menu item'));
-    waitFor('session-management', 'management dialog');
+    waitFor('session-action-sheet', 'session actions after long press');
+    device.tap(waitFor(id => id.includes('session-menu-rename-'), 'rename menu item'));
+    waitFor('management-name', 'session name editor');
     const shot = device.screenshot('session-management');
-    device.back();
+    device.tap(waitFor('management-revert-name', 'cancel rename'));
     return path.basename(shot);
   });
   const log = device.run(['shell', 'hilog -x'], 60000);

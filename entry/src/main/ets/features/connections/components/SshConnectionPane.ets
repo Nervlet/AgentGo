@@ -8,6 +8,7 @@ import { SshConnectionState } from '../../../core/ssh/SshConnectionState';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { ActionLabel } from '../../../shared/components/ActionLabel';
 import { FormField } from '../../../shared/components/FormField';
+import { IconButton } from '../../../shared/components/IconButton';
 import { FormAction } from '../../../shared/components/FormAction';
 @Component
 export struct SshConnectionPane {
@@ -27,6 +28,7 @@ export struct SshConnectionPane {
   @Prop @Watch('onCredentialsChanged') credentials: CredentialInfo[] = [];
   @Prop @Watch('onCredentialsChanged') selectedCredentialId: string = '';
   @Prop credentialBusy: boolean = false;
+  @Prop terminalSurface: boolean = false;
   @Prop allowCredentialManagement: boolean = true;
   @Prop authActionLabel: string = '';
   onSelectCredential: (credential: CredentialInfo) => void = (_credential: CredentialInfo): void => {};
@@ -90,7 +92,14 @@ export struct SshConnectionPane {
       primary: true, busy: this.state.phase === 'authenticating', available: this.secret.length > 0,
       onAction: (): void => this.onAuthenticate('password', this.secret, '') })
   }
-  build() {
+  private inlineProgress(): boolean {
+    if (!this.terminalSurface || this.passwordPrompt()) return false;
+    const phase = this.state.phase;
+    return phase === 'connecting' || phase === 'authenticating' || (phase === 'auth' && this.credentialBusy) ||
+      (phase === 'verify' && this.state.requiresInteraction === false);
+  }
+
+  @Builder private connectionForm() {
     Scroll() {
       Column({ space: 12 }) {
         WorkbenchIcon({ name: this.state.phase === 'verify' ? 'shield' : 'server', iconSize: 24 })
@@ -194,5 +203,20 @@ export struct SshConnectionPane {
         }
       }.width('100%').constraintSize({ maxWidth: 440 }).padding(20).alignItems(HorizontalAlign.Start)
     }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
+  }
+
+  build() {
+    if (this.inlineProgress()) {
+      Stack({ alignContent: Alignment.TopStart }) {
+        Row({ space: ComponentMetrics.spaceSm }) {
+          LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline).color($r('app.color.terminal_secondary'))
+          Text($r('app.string.workspace_connecting')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.terminal_secondary'))
+          IconButton({ buttonId: 'ssh-cancel', label: this.localized($r('app.string.workspace_cancel_connection')),
+            icon: 'close', iconSize: ComponentMetrics.iconSmall, color: $r('app.color.terminal_secondary'), subtleHover: true, onAction: this.onCancel })
+        }.id('terminal-connect-progress').padding({ left: ComponentMetrics.spaceMd })
+      }.width('100%').height('100%').backgroundColor($r('app.color.terminal_background'))
+    } else {
+      this.connectionForm()
+    }
   }
 }

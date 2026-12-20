@@ -306,7 +306,7 @@
     },
     {
       "name": "chat_retry_connection",
-      "value": "重试连接"
+      "value": "重新连接"
     },
     {
       "name": "chat_connect_agent",
@@ -626,7 +626,7 @@
     },
     {
       "name": "chat_edit_last_message",
-      "value": "编辑最后一条消息"
+      "value": "正在重写最后一条消息"
     },
     {
       "name": "chat_fork_draft",
@@ -1461,6 +1461,50 @@
       "value": "保存名称"
     },
     {
+      "name": "session_menu_read",
+      "value": "标为已读"
+    },
+    {
+      "name": "session_menu_unread",
+      "value": "标为未读"
+    },
+    {
+      "name": "session_menu_rename",
+      "value": "重命名…"
+    },
+    {
+      "name": "session_menu_rename_title",
+      "value": "重命名会话"
+    },
+    {
+      "name": "session_menu_title",
+      "value": "会话标题"
+    },
+    {
+      "name": "session_menu_path",
+      "value": "项目路径"
+    },
+    {
+      "name": "session_menu_new_global",
+      "value": "新建全局会话"
+    },
+    {
+      "name": "session_menu_source",
+      "value": "打开原会话"
+    },
+    {
+      "name": "session_menu_undo",
+      "value": "撤销"
+    },
+    {
+      "name": "session_menu_generating",
+      "value": "正在生成标题…"
+    },
+    {
+      "name": "session_title_unchanged",
+      "value": "生成的标题与原名相同"
+    },
+    {
       "name": "chat_regenerate_title",
       "value": "重新生成标题"
     },
@@ -1950,7 +1994,7 @@
     },
     {
       "name": "chat_sign_in_action",
-      "value": "登录"
+      "value": "重新登录"
     },
     {
       "name": "chat_turn_failed",
@@ -2063,6 +2107,86 @@
     {
       "name": "side_chat_runtime_required",
       "value": "旁聊需要更新远端 Runtime。"
+    },
+    {
+      "name": "chat_rewrite",
+      "value": "重写"
+    },
+    {
+      "name": "chat_fork_action",
+      "value": "Fork"
+    },
+    {
+      "name": "chat_quote_into_draft",
+      "value": "引用到主输入框"
+    },
+    {
+      "name": "chat_cancel_rewrite",
+      "value": "取消重写"
+    },
+    {
+      "name": "chat_resend_edit",
+      "value": "重新发送"
+    },
+    {
+      "name": "chat_fork_origin",
+      "value": "分支 · %1$s"
+    },
+    {
+      "name": "chat_return_to_origin",
+      "value": "返回原会话"
+    },
+    {
+      "name": "chat_copy_details",
+      "value": "复制详情"
+    },
+    {
+      "name": "chat_view_error_details",
+      "value": "查看详情"
+    },
+    {
+      "name": "chat_ssh_disconnected",
+      "value": "SSH 连接已断开"
+    },
+    {
+      "name": "chat_login_draft",
+      "value": "草稿已保留。请检查模型账号或密钥后再发送。"
+    },
+    {
+      "name": "chat_login_hint",
+      "value": "请在模型设置中检查账号或密钥。"
+    },
+    {
+      "name": "chat_reconnect_draft",
+      "value": "草稿已保留。重新连接后可以继续发送。"
+    },
+    {
+      "name": "chat_reconnect_hint",
+      "value": "请检查连接后重试。"
+    },
+    {
+      "name": "chat_model_auth_failed",
+      "value": "模型认证失败"
+    },
+    {
+      "name": "chat_rate_limited",
+      "value": "已达到模型用量或请求频率上限"
+    },
+    {
+      "name": "chat_provider_unavailable",
+      "value": "模型服务暂时不可用"
+    },
+    {
+      "name": "chat_network_interrupted",
+      "value": "网络连接中断或超时"
+    },
+    {
+      "name": "chat_context_limit",
+      "value": "上下文已满，请压缩上下文或新建会话。"
+    },
+    {
+      "name": "chat_recovery_conflict",
+      "value": "本轮无法继续，请发送新消息。"
     }
   ]
 }

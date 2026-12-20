@@ -661,6 +661,10 @@
       "value": "未能确认真实工作目录"
     },
     {
+      "name": "application_remote_title_unsupported",
+      "value": "当前远程 Agent 不支持生成标题，请更新后重试"
+    },
+    {
       "name": "application_connect_to_the_chat_and_wait_for_the_reply_to_finish",
       "value": "请先连接会话，并等待回复完成"
     },

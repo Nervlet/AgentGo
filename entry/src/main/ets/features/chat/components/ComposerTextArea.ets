@@ -117,7 +117,7 @@ export struct ComposerTextArea {
       .fontSize(ComponentMetrics.typeBody)
       .lineHeight(20)
       .fontColor($r('app.color.text_primary'))
-      .placeholderColor($r('app.color.text_muted'))
+      .placeholderColor($r('app.color.workbench_muted'))
       .backgroundColor(Color.Transparent)
       .borderRadius(12)
       .align(Alignment.TopStart)
@@ -150,7 +150,7 @@ export struct ComposerTextArea {
         Text(this.suggestion).id('composer-prompt-preview').layoutWeight(1)
           .constraintSize({ minHeight: ComponentMetrics.touchSize }).align(Alignment.Start)
           .padding({ left: ComponentMetrics.spaceXs, right: EDITOR_PADDING_X })
-          .fontSize(ComponentMetrics.typeBody).lineHeight(20).fontColor($r('app.color.text_muted'))
+          .fontSize(ComponentMetrics.typeBody).lineHeight(20).fontColor($r('app.color.workbench_muted'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).focusable(false).accessibilityLevel('no')
           .onClick(() => this.focusEditor())
       }

@@ -24,7 +24,7 @@ test('project sidebar buttons and swipe-close dismiss chat selection before movi
 
 test('tool layout, page navigation, divider and background clear selection without resetting chat or SSH', () => {
   for (const action of [
-    h => h.index.toggleWorkspace(), h => h.index.toggleToolFullscreen(), h => h.index.changeLayout('rail'),
+    h => h.index.toggleWorkspace(), h => h.index.toggleToolFullscreen(), h => h.index.changeLayout('projects'),
     h => h.index.beginSplitResize(), h => h.index.openSettings(),
     h => h.index.selectTask(h.index.tasks[1]),
     h => { h.index.workbenchForeground = false; h.index.onForegroundChanged(); }
@@ -92,9 +92,9 @@ test('independent layout controls preserve terminal data and the selected sessio
   const h = harness(); const state = h.open(); h.index.viewportWidth = 940;
   const before = plain(state.workspaces.map(workspace => workspace.tabs));
   h.index.changeLayout('split'); assert.equal(h.index.chatVisible(), true); assert.equal(h.index.toolsOpen, true);
-  h.index.changeLayout('rail'); assert.equal(h.index.railHidden, true);
+  const openTabs = plain(h.index.toolIds);
   h.index.changeLayout('tools'); assert.equal(h.index.toolsOpen, false);
-  h.index.changeLayout('tools'); assert.equal(h.index.railHidden, true);
+  h.index.changeLayout('tools'); assert.deepEqual(plain(h.index.toolIds), openTabs);
   h.index.changeLayout('maximize'); assert.equal(h.index.chatVisible(), false);
   h.index.changeLayout('split'); assert.equal(h.index.chatVisible(), true);
   h.index.viewportWidth = 480; h.index.changeLayout('maximize');
@@ -121,11 +121,11 @@ test('opening project navigation at intermediate widths never removes chat or mu
 test('explicit focus uses the entire width and exit restores the same split, project sidebar and terminal', () => {
   const h = harness(); const state = h.open();
   h.index.viewportWidth = 940; h.index.projectNavExpanded = true;
-  h.index.changeLayout('split'); h.index.railHidden = true; h.index.splitRatio = 0.46;
+  h.index.changeLayout('split'); const toolIds = plain(h.index.toolIds); h.index.splitRatio = 0.46;
   h.index.setDraft('unfinished request');
   const before = plain(h.index.workspaces), taskBefore = plain(h.index.task());
   assert.equal(h.index.pinnedProjectsVisible(), true);
-  assert.equal(h.index.contentWidth(), 708);
+  assert.equal(h.index.contentWidth(), 710);
   h.index.toggleToolFullscreen(); h.index.onFocusLayoutChanged();
   assert.equal(h.index.toolFullscreen(), true); assert.equal(h.index.contentWidth(), 940);
   assert.equal(h.index.pinnedProjectsVisible(), false); assert.equal(h.index.taskDrawerVisible(), false);
@@ -136,8 +136,8 @@ test('explicit focus uses the entire width and exit restores the same split, pro
   }
   assert.equal(h.index.onBackPress(), true); h.index.onFocusLayoutChanged();
   assert.equal(h.index.toolFullscreen(), false); assert.equal(h.index.toolsOpen, true);
-  assert.equal(h.index.contentWidth(), 708); assert.equal(h.index.chatVisible(), true);
-  assert.equal(h.index.pinnedProjectsVisible(), true); assert.equal(h.index.railHidden, true);
+  assert.equal(h.index.contentWidth(), 710); assert.equal(h.index.chatVisible(), true);
+  assert.equal(h.index.pinnedProjectsVisible(), true); assert.deepEqual(plain(h.index.toolIds), toolIds);
   assert.equal(h.index.splitRatio, 0.46); assert.deepEqual(plain(h.index.task()), taskBefore);
   assert.deepEqual(plain(h.index.workspaces), before);
   assert.deepEqual(h.calls.fullscreen.slice(-2), [true, false]);
@@ -183,13 +183,13 @@ test('credential settings temporarily restore system chrome and returning resume
 test('project and tool controls reuse the entire viewport and keep the same workspace at the new docking boundary', () => {
   const h = harness(); const state = h.open(); h.index.restoreWorkspace(); h.index.setDraft('keep composing');
   const before = plain(h.index.workspaces);
-  for (const width of [400, 600, 831, 832, 940]) {
+  for (const width of [400, 600, 829, 830, 940]) {
     h.index.viewportWidth = width; h.index.closeProjectNavigation();
     assert.equal(h.index.contentWidth(), width);
     h.index.changeLayout('projects');
-    assert.equal(h.index.contentWidth(), width >= 832 ? width - 232 : width);
-    assert.equal(h.index.pinnedProjectsVisible(), width >= 832);
-    assert.equal(h.index.taskDrawerVisible(), width < 832);
+    assert.equal(h.index.contentWidth(), width >= 830 ? width - 230 : width);
+    assert.equal(h.index.pinnedProjectsVisible(), width >= 830);
+    assert.equal(h.index.taskDrawerVisible(), width < 830);
     h.index.closeProjectNavigation(); h.index.toggleWorkspace();
     assert.equal(h.index.chatVisible(), true); assert.equal(h.index.toolsOpen, false);
     h.index.toggleWorkspace(); assert.equal(h.index.toolsOpen, true);
@@ -409,7 +409,7 @@ test('folding during a held drag cancels overtravel and unfolding restores a usa
 
 test('explicit terminal entry requests focus once per click, while tool changes and typing cancel a pending request', async () => {
   const h=harness();const state=h.open();const before=plain(h.index.tasks);
-  await h.index.openTool('terminal',true);const id=h.index.workspace().activeTabId;
+  await h.index.openTool('terminal',true);const id=h.index.dock.selected;
   assert.equal(h.index.terminalFocusTarget,id);const first=h.index.terminalFocusRequest;assert.ok(first>0);
   h.index.selectTool(id);assert.equal(h.index.terminalFocusRequest,first+1);assert.equal(h.index.terminalFocusTarget,id);
   await h.index.openTool('git');assert.equal(h.index.terminalFocusTarget,'');

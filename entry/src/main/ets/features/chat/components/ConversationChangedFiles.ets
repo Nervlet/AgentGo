@@ -19,15 +19,14 @@ export struct ConversationChangedFiles {
 
   build() {
     Button({ type: ButtonType.Normal, stateEffect: false }) {
-      Row({ space: 9 }) {
-        Stack() { WorkbenchIcon({ name: 'diff', iconSize: 15, color: $r('app.color.text_secondary') }) }
-          .width(24).height(24).borderRadius(ComponentMetrics.controlRadius).backgroundColor($r('app.color.component_inset'))
-        Text(this.localized($r('app.string.chat_changed_file_count'), this.count)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).layoutWeight(1)
-        WorkbenchIcon({ name: this.expanded ? 'chevron-down' : 'chevron-right', iconSize: 14, color: $r('app.color.text_muted') })
-      }.width('100%').padding({ left: 10, right: 10 })
+      Row({ space: ComponentMetrics.spaceSm }) {
+        WorkbenchIcon({ name: 'diff', iconSize: ComponentMetrics.iconInline })
+        Text(this.localized($r('app.string.chat_changed_file_count'), this.count))
+          .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.workbench_secondary')).flexShrink(1)
+        WorkbenchIcon({ name: this.expanded ? 'chevron-down' : 'chevron-right', iconSize: ComponentMetrics.iconSmall, color: $r('app.color.workbench_muted') })
+      }.width('100%').padding({ right: ComponentMetrics.spaceXs })
     }.id('conversation-changed-files-toggle').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
-      .padding(0).backgroundColor($r('app.color.component_surface')).borderRadius(ComponentMetrics.controlRadius)
-      .border({ width: 0.5, color: $r('app.color.component_border') })
+      .padding(0).backgroundColor(Color.Transparent).borderRadius(ComponentMetrics.controlRadius).hoverEffect(HoverEffect.Highlight)
       .accessibilityText(this.localized($r('app.string.chat_toggle_files'), this.expanded ? this.localized($r('app.string.chat_collapse')) : this.localized($r('app.string.chat_expand_all')), this.count)).onClick(this.onToggle)
   }
 }

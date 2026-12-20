@@ -91,7 +91,9 @@ test('real Index never saves the initial empty snapshot while loading or after a
   h.index.saveSoon(); h.flushTimers();
   assert.deepEqual(h.calls.saves, []);
   rejectLoad(Error('unreadable history')); await pending;
-  assert.equal(h.index.ready, false); assert.match(h.index.loadError, /没有被覆盖/);
+  assert.equal(h.index.ready, false); assert.equal(h.index.loadError, 'unreadable history');
+  assert.equal(h.index.loadErrorKind, 'other');
+  assert.match(zh('app_workbench_records_safe'), /没有被覆盖/);
   h.index.persist(); h.index.saveSoon(); h.flushTimers();
   assert.deepEqual(h.calls.saves, []);
   const stored = fixture(); h.behavior.load = async () => stored;
@@ -276,7 +278,7 @@ test('global new session uses the active project or the only available project',
   assert.equal(h.index.task().projectId, state.projects[1].id); assert.equal(h.index.creationDialogOpen(), false);
 });
 
-test('the unified new-session entry opens a hidden draft in the current environment and keeps global sessions global', async () => {
+test('the new-session shortcut opens one draft in the current environment and keeps global sessions global', async () => {
   const h = harness(); const state = h.open();
   h.index.tasks[0].messages = [{ id: 'first', role: 'user', text: 'Previous request', time: '10:00' }];
   h.index.openNewConversation();
@@ -284,7 +286,8 @@ test('the unified new-session entry opens a hidden draft in the current environm
   const projectDraft = h.index.task();
   assert.equal(projectDraft.projectId, state.projects[0].id);
   assert.equal(h.index.creationDialogOpen(), false);
-  assert.ok(!h.index.navigationRows().some(row => row.task?.id === projectDraft.id));
+  assert.equal(h.index.navigationRows().filter(row => row.task?.id === projectDraft.id).length, 1);
+  assert.ok(!h.index.recentTaskIds.includes(projectDraft.id));
   h.index.openGlobalTask(); await settleCommands(); h.index.setDraft('手机上的草稿');
   const globalId = h.index.selectedTaskId; const taskCount = h.index.tasks.length;
   h.index.openNewConversation();
@@ -451,7 +454,7 @@ test('cancelling inline voice restores the draft; settings navigation preserves 
   assert.equal(h.index.voiceInput.busy, false); assert.equal(h.index.task().draft, '输入框原稿\n已经说完');
 });
 
-test('repeated new-session clicks and fold changes reuse the unsent draft without publishing a sidebar row', async () => {
+test('repeated new-session clicks and fold changes reuse the unsent draft without duplicating its inbox row or adding a recent visit', async () => {
   const h = harness(); const state = h.open(); const taskId = state.selectedTaskId;
   h.index.setDraft('草稿不会因为折叠丢失');
   const workspace = h.index.workspace(); const taskCount = h.index.tasks.length;
@@ -460,8 +463,9 @@ test('repeated new-session clicks and fold changes reuse the unsent draft withou
     await settleCommands();
     assert.equal(h.index.selectedTaskId, taskId); assert.equal(h.index.tasks.length, taskCount);
     assert.equal(h.index.task().draft, '草稿不会因为折叠丢失');
-    assert.ok(!h.index.navigationRows().some(row => row.task?.id === taskId));
-    assert.equal(h.index.navigationRevealId, 'project-' + state.projects[0].id);
+    assert.equal(h.index.navigationRows().filter(row => row.task?.id === taskId).length, 1);
+    assert.ok(!h.index.recentTaskIds.includes(taskId));
+    assert.equal(h.index.navigationRevealId, 'recent-task-' + taskId);
     assert.deepEqual(plain(h.index.workspace().tabs), plain(workspace.tabs));
   }
   h.index.selectTask(state.tasks[1]); h.index.openNewTask(state.projects[0].id);
@@ -475,28 +479,32 @@ test('restoring a selected draft reveals the project and retains the input witho
   const h = harness(); h.behavior.load = async () => plain(state); await h.index.restore();
   assert.equal(h.index.selectedTaskId, state.selectedTaskId); assert.equal(h.index.task().draft, state.tasks[0].draft);
   assert.equal(h.index.navigationRevealId, 'project-' + state.tasks[0].projectId);
-  assert.ok(!h.index.navigationRows().some(row => row.task?.id === state.selectedTaskId));
+  assert.equal(h.index.navigationRows().filter(row => row.task?.id === state.selectedTaskId).length, 1);
+  assert.ok(!h.index.recentTaskIds.includes(state.selectedTaskId));
   h.index.openNewTask(); await settleCommands(); assert.equal(h.index.selectedTaskId, state.selectedTaskId);
   assert.equal(h.index.tasks.length, state.tasks.length);
 });
 
-test('a rejected first send preserves the hidden draft; the accepted turn publishes it only once', async () => {
+test('a rejected first send preserves the draft and the accepted turn reuses its one row', async () => {
   const h = harness(); h.open(); h.index.setDraft('第一条问题');
   const original = h.index.task(); const count = h.index.tasks.length;
   h.behavior.agentSend = async () => { throw Error('暂时无法发送'); };
   await h.index.send();
-  assert.equal(h.index.task().draft, '第一条问题'); assert.ok(!h.index.navigationRows().some(row => row.task?.id === original.id));
+  assert.equal(h.index.task().draft, '第一条问题'); assert.equal(h.index.navigationRows().filter(row => row.task?.id === original.id).length, 1);
+  assert.ok(!h.index.recentTaskIds.includes(original.id));
   const view = { ...agentViewFixture(original.id), acceptedPrompt: '第一条问题' };
   view.snapshot.messages[0].text = '第一条问题';
   h.index.onAgentView(view); h.index.onAgentView(view);
   assert.equal(h.index.tasks.length, count); assert.equal(h.index.tasks[0].id, original.id);
-  assert.equal(h.index.navigationRows().filter(row => row.kind === 'task' && row.task?.id === original.id).length, 1);
+  assert.equal(h.index.navigationRows().filter(row => row.task?.id === original.id).length, 1);
+  assert.equal(h.index.recentTaskIds.filter(id => id === original.id).length, 1);
   assert.equal(h.index.navigationRows().filter(row => row.kind === 'recent-task' && row.task?.id === original.id).length, 1);
-  assert.equal(h.index.navigationRevealId, 'task-' + original.id); assert.equal(h.index.task().draft, '');
+  assert.equal(h.index.navigationRevealId, 'recent-task-' + original.id); assert.equal(h.index.task().draft, '');
   h.index.openNewTask();
   await settleCommands();
   assert.notEqual(h.index.selectedTaskId, original.id); assert.equal(h.index.tasks.length, count + 1);
-  assert.equal(h.index.navigationRows().filter(row => row.kind === 'task').length, 1);
+  assert.equal(h.index.navigationRows().filter(row => row.task?.id === original.id).length, 1);
+  assert.equal(h.index.navigationRows().filter(row => row.task?.id === h.index.selectedTaskId).length, 1);
 });
 
 test('global session works with zero machines, reuses its hidden draft, and sends through the phone runtime', async () => {
@@ -678,4 +686,33 @@ test('chat execution bindings distinguish connection work and unconfirmed status
   assert.equal(pending.call(context),true);
   context.agentView.synchronizing=false;
   assert.equal(running.call(context),true); assert.equal(pending.call(context),false);
+});
+
+test('returning to the original session from an unsent fork preserves both drafts and rejects stale navigation', () => {
+  const h = harness();
+  const base = fixture();
+  const [source, branch] = base.tasks;
+  source.draft = 'before fork'; branch.draft = 'edited in branch';
+  branch.forkOrigin = { sourceTaskId: source.id, messageId: 'pi-2', contextReady: true };
+  base.selectedTaskId = branch.id;
+  h.open(base);
+  assert.equal(h.index.forkSource().id, source.id);
+  h.index.returnToSource('stale'); assert.equal(h.index.selectedTaskId, branch.id);
+  h.index.returnToSource(branch.id);
+  assert.equal(h.index.task().id, source.id); assert.equal(h.index.task().draft, 'before fork');
+  h.index.selectTask(branch);
+  assert.equal(h.index.task().draft, 'edited in branch');
+  h.index.task().lastSentOrder = 1;
+  assert.equal(h.index.forkSource(), undefined);
+});
+
+test('a workbench failure is presented only once and a successful retry resets the failure type', async () => {
+  const h = harness();
+  const message = zh('app_could_not_read_workbench_data_existing_records_are_preserved_148');
+  h.behavior.load = async () => { throw Object.assign(Error(message), { workbenchFailure: 'read' }); };
+  await h.index.restore();
+  assert.equal(h.index.loadError, message); assert.equal(h.index.loadErrorKind, 'read');
+  h.index.persist(); assert.equal(h.calls.saves.length, 0);
+  h.behavior.load = async () => fixture(); await h.index.restore();
+  assert.equal(h.index.loadError, ''); assert.equal(h.index.loadErrorKind, 'other');
 });

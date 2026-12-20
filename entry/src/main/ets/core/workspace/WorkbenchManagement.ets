@@ -69,13 +69,19 @@ export function renameTask(state: PersistedWorkbench, taskId: string, title: str
     selectedTaskId: state.selectedTaskId, setupDraft: state.setupDraft, projectNavigation: state.projectNavigation };
 }
 
+export function sessionLocationAvailable(state: PersistedWorkbench, task: TaskSession): boolean {
+  if (isGlobalTask(task)) return true;
+  if (!state.hosts.some(host => host.id === task.hostId && !host.removed)) return false;
+  return state.projects.some((project: ProjectProfile) => project.id === task.projectId && project.locations.some(location =>
+    location.id === task.locationId && location.hostId === task.hostId &&
+      location.directory === (task.projectDirectory ?? task.directory) && !location.retired));
+}
+
 export function setTaskArchived(state: PersistedWorkbench, taskId: string, archived: boolean): PersistedWorkbench {
   const target = state.tasks.find((task: TaskSession) => task.id === taskId);
   if (!target) return state;
   if (target.deletion) throw new Error(localized($r('app.string.workspace_session_deletion_is_incomplete_continue_cleanup')));
-  if (!archived && !isGlobalTask(target) && (!state.hosts.some((host) => host.id === target.hostId && !host.removed) ||
-    !state.projects.some((project: ProjectProfile) => project.id === target.projectId && project.locations.some((location) =>
-      location.id === target.locationId && location.hostId === target.hostId && location.directory === target.directory && !location.retired))))
+  if (!archived && !sessionLocationAvailable(state, target))
     throw new Error(localized($r('app.string.workspace_the_original_ssh_connection_was_removed_only_local')));
   if (archived && (target.status === 'running' || target.attachments?.some((file) => file.status === 'uploading') ||
     target.forkDraft?.targetTaskId || (target.forkOrigin && !target.forkOrigin.contextReady)))

@@ -310,6 +310,33 @@ test('hidden, read-only and reset terminals cannot retain a chord or send helper
   }
 });
 
+test('only touch devices expose the helper controls, independent of the stored visibility', () => {
+  for (const deviceType of ['phone', 'tablet', 'pc', '2in1']) {
+    const { pane, calls } = terminalPaneHarness(deviceType);
+    const touch = deviceType === 'phone' || deviceType === 'tablet';
+    assert.equal(pane.desktop, !touch);
+    assert.equal(pane.contentInsets(), 0);
+    pane.insetContent = true;
+    if (touch) assert.equal(pane.contentInsets(), 0);
+    else assert.deepEqual({ ...pane.contentInsets() }, { left: 8, right: 8, top: 8, bottom: 4 });
+    pane.state.phase = 'connecting';
+    assert.equal(pane.contentInsets(), 0);
+    pane.state.phase = 'ready';
+    assert.equal(pane.terminalInputReady(), true);
+    pane.sendHelperKey('Esc');
+    assert.equal(calls.code.length, touch ? 1 : 0);
+    pane.setHelperKeysVisible(false);
+    assert.equal(pane.helperKeysVisible, !touch);
+    pane.helperKeysVisible = false;
+    const count = calls.code.length;
+    pane.sendHelperKey('Tab');
+    assert.equal(calls.code.length, count);
+    pane.setHelperKeysVisible(true);
+    assert.equal(pane.helperKeysVisible, touch);
+    if (!touch) assert.deepEqual(calls.code, []);
+  }
+});
+
 test('native helper actions guard connection, visibility, foreground and link overlays', () => {
   const h = terminalPaneHarness();
   h.pane.sendHelperKey('Esc'); assert.equal(h.calls.code.at(-1), 'window.terminalApi?.pressKey("Esc")');
@@ -382,7 +409,7 @@ test('helper controls overlay the Web viewport instead of consuming space in the
   assert.ok(start >= 0 && end > start);
   const layer = pane.slice(start, end);
   assert.match(layer, /Stack\(\{ alignContent: Alignment.BottomEnd \}\) \{\s*Web/);
-  assert.match(layer, /TerminalKeyBar\(\{/);
+  assert.match(layer, /if \(!this\.desktop && [^\n]+\{\s+if \(this\.helperKeysVisible\) \{\s+TerminalKeyBar\(\{/);
   assert.match(layer, /terminal-helper-overlay/);
   assert.match(layer, /terminal-helper-show/);
   assert.match(layer, /\.width\('calc\(100% - ' \+ ComponentMetrics.spaceXs \* 2 \+ 'vp\)'\)\.margin\(ComponentMetrics.spaceXs\)/);

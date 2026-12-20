@@ -1,4 +1,5 @@
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
+import { FrameUpdate } from '../../../shared/model/FrameUpdate';
 import { localized } from '../../../shared/i18n/Localization';
 import { LengthMetrics } from '@kit.ArkUI';
 import { pasteboard } from '@kit.BasicServicesKit';
@@ -25,6 +26,7 @@ export struct SessionManagementPanel {
 
   @Prop globalSession: boolean = false;
   @Prop kind: string = 'task';
+  @Prop renameOnly: boolean = false;
   @Prop name: string = '';
   @Prop savedName: string = '';
   @Prop projectName: string = '';
@@ -45,6 +47,7 @@ export struct SessionManagementPanel {
   @Prop leaveConfirm: boolean = false;
   @Prop maxHeight: number = 560;
   onName: (value: string) => void = (_value: string): void => {};
+  onCancelRename: () => void = (): void => {};
   onSave: () => void = (): void => {};
   onRegenerateTitle: () => void = (): void => {};
   onToggleArchive: () => void = (): void => {};
@@ -59,8 +62,17 @@ export struct SessionManagementPanel {
   @State private copied: boolean = false;
   private copiedTimer: number = -1;
   private alive: boolean = true;
+  private focusFrame: FrameUpdate = new FrameUpdate(true);
+
+  private focusRename(): void {
+    if (!this.renameOnly) return;
+    this.focusFrame.request(this.getUIContext(), () => {
+      try { this.getUIContext().getFocusController().requestFocus('management-name'); } catch (_) {}
+    });
+  }
 
   aboutToDisappear(): void {
+    this.focusFrame.cancel();
     this.alive = false;
     if (this.copiedTimer !== -1) clearTimeout(this.copiedTimer);
   }
@@ -129,24 +141,24 @@ export struct SessionManagementPanel {
         // Generated titles are long and the sidebar is narrow, so the name wraps instead of scrolling.
         TextArea({ text: this.name, placeholder: this.kind === 'project' ? this.localized($r('app.string.chat_project_name_placeholder')) : this.localized($r('app.string.chat_chat_name_placeholder')) })
           .id('management-name').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize })
-          .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).maxLength(80)
+          .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).maxLength(80).onAppear(() => this.focusRename())
           .padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceXs, top: ComponentMetrics.spaceSm, bottom: ComponentMetrics.spaceSm })
           .fontColor($r('app.color.text_primary')).placeholderColor($r('app.color.text_muted'))
           .backgroundColor(Color.Transparent).borderRadius(0).enterKeyType(EnterKeyType.Done)
           .enabled(this.editable()).onChange((value: string) => this.onName(value.replace(/[\r\n]+/g, ' ')))
           .onSubmit(() => { if (this.editable() && this.renamed()) this.onSave(); })
-        if (this.kind === 'task' && !this.archived) {
+        if (!this.renameOnly && this.kind === 'task' && !this.archived) {
           IconButton({ buttonId: 'management-regenerate-title', icon: 'refresh', label: this.localized($r('app.string.chat_regenerate_title')),
             available: this.editable(), onAction: () => this.onRegenerateTitle() })
         }
       }.width('100%').constraintSize({ minHeight: ROW_MIN_HEIGHT }).padding({ right: ComponentMetrics.spaceXs })
         .borderRadius(ComponentMetrics.surfaceRadius).backgroundColor($r('app.color.raised_background'))
-      if (this.renamed()) {
+      if (this.renameOnly || this.renamed()) {
         Row({ space: ComponentMetrics.spaceSm }) {
           FormAction({ actionId: 'management-revert-name', label: this.localized($r('app.string.chat_cancel')), quiet: true,
-            available: !this.busy, onAction: () => this.revertName() })
+            available: !this.busy, onAction: () => { if (this.renameOnly) this.onCancelRename(); else this.revertName(); } })
           FormAction({ actionId: 'management-save-name', label: this.localized($r('app.string.chat_save_name')), primary: true,
-            busy: this.busy, available: this.editable(), onAction: () => this.onSave() })
+            busy: this.busy, available: this.editable() && this.renamed(), onAction: () => this.onSave() })
         }.width('100%').justifyContent(FlexAlign.End)
       }
     }.width('100%')
@@ -242,12 +254,15 @@ export struct SessionManagementPanel {
     Column({ space: ComponentMetrics.spaceLg }) {
       if (this.error) FormFeedback({ message: this.error, error: true }).id('management-error')
       this.nameField()
-      if (this.hasLocation()) this.location()
-      if (this.deletionProgress) this.note(this.localized($r('app.string.chat_deletion_is_incomplete_continue_cleanup_to_finish')))
-      else if (this.archived && this.removedHost) this.note(this.localized($r('app.string.chat_the_ssh_connection_was_removed_only_local_records_can_be_cleaned_')))
-      else this.actions()
+      if (!this.renameOnly) {
+        if (this.hasLocation()) this.location()
+        if (this.deletionProgress) this.note(this.localized($r('app.string.chat_deletion_is_incomplete_continue_cleanup_to_finish')))
+        else if (this.archived && this.removedHost) {
+          this.note(this.localized($r('app.string.chat_the_ssh_connection_was_removed_only_local_records_can_be_cleaned_')))
+        } else this.actions()
+      }
       if (this.kind === 'project' && this.archiveCount === 0 && this.deleteCount === 0) this.note(this.localized($r('app.string.chat_no_started_chats_yet_drafts_are_preserved')))
-      if (this.deleteCount > 0) {
+      if (!this.renameOnly && this.deleteCount > 0) {
         if (this.confirming()) this.confirmation()
         else {
           Column() {

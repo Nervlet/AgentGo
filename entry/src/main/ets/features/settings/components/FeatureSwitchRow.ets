@@ -1,3 +1,4 @@
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { FormAction } from '../../../shared/components/FormAction';
 import { StatusChip } from '../../../shared/components/StatusChip';
@@ -39,7 +40,7 @@ export struct FeatureSwitchRow {
             .width(M.spaceXl).flexShrink(0).justifyContent(FlexAlign.Center).accessibilityLevel('no')
         }
         Column({ space: M.spaceXs }) {
-          Text(this.title).fontSize(M.typeLabel).lineHeight(M.lineBody).fontWeight(FontWeight.Medium)
+          Text(this.title).fontSize(M.typeBody).lineHeight(M.lineBody).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary')).width('100%')
           if (this.description) Text(this.description).fontSize(M.typeCaption).lineHeight(M.lineCaption)
             .fontColor($r('app.color.text_secondary')).width('100%')
@@ -54,8 +55,7 @@ export struct FeatureSwitchRow {
             .selectedColor(this.accent).enabled(this.canToggle).accessibilityText(this.accessibleName || this.title).onChange(this.onToggle)
         }
       }.width('100%').constraintSize({ minHeight: M.touchSize })
-      if (this.error) Text(this.error).id(this.rowId + '-error').fontSize(M.typeCaption).lineHeight(M.lineCaption)
-        .fontColor($r('app.color.warning_color')).width('100%')
+      if (this.error) FormFeedback({ message: this.error, error: true }).id(this.rowId + '-error')
       if (this.progress) Text(this.progress).fontSize(M.typeCaption).lineHeight(M.lineCaption)
         .fontColor($r('app.color.text_secondary')).width('100%')
       if (this.actionLabel) FormAction({ actionId: this.actionId, label: this.actionLabel, quiet: true,
@@ -64,7 +64,6 @@ export struct FeatureSwitchRow {
       if (this.details) Text(this.details).fontSize(M.typeCaption).lineHeight(M.lineCaption)
         .fontColor($r('app.color.text_muted')).width('100%')
     }.id(this.rowId).width('100%').constraintSize({ minHeight: M.settingsRowHeight })
-      .padding({ top: M.spaceLg, bottom: M.spaceLg }).alignItems(HorizontalAlign.Start)
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
+      .padding({ top: M.spaceMd, bottom: M.spaceMd }).alignItems(HorizontalAlign.Start)
   }
 }

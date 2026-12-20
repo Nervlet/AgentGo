@@ -396,12 +396,16 @@ export struct AgentAccountsPage {
           }
         }.width('100%').padding({ top: ComponentMetrics.spaceXl, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
       }
-      Column() {
-        if (this.showCodexCard()) this.codexRow()
-        ForEach(this.displayedProfiles(), (profile: AgentProviderProfile) => {
-          this.providerRow(profile)
-        }, (profile: AgentProviderProfile) => profile.id)
-      }.id('agent-provider-list').width('100%').border({ width: { top: this.page === 'catalog' ? 0.5 : 0 }, color: $r('app.color.settings_divider') })
+      if (this.showCodexCard() || this.displayedProfiles().length) {
+        Column() {
+          if (this.showCodexCard()) this.codexRow()
+          ForEach(this.displayedProfiles(), (profile: AgentProviderProfile) => {
+            this.providerRow(profile)
+          }, (profile: AgentProviderProfile) => profile.id)
+        }.id('agent-provider-list').width('100%')
+          .padding(ComponentMetrics.spaceXs).backgroundColor($r('app.color.settings_group')).borderRadius(ComponentMetrics.surfaceRadius)
+          .border({ width: 0.5, color: $r('app.color.settings_divider') })
+      }
     }.width('100%').padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.spaceXl }).alignItems(HorizontalAlign.Start)
   }
   @Builder private authenticationFields() {
@@ -512,11 +516,13 @@ export struct AgentAccountsPage {
   }
   build() {
     Column() {
-      PageHeader({ level: this.page === 'list' ? 2 : 3, title: this.page === 'catalog' ? this.localized($r('app.string.settings_add_model_service_183')) : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : this.localized($r('app.string.settings_model_services_52')),
+      PageHeader({ settingsStyle: true,
+        level: this.page === 'list' ? 2 : 3, title: this.page === 'catalog' ? this.localized($r('app.string.settings_add_model_service_183')) : this.page === 'codex' ? 'OpenAI Codex' : this.page === 'detail' ? agentProviderLabel(this.provider) : this.localized($r('app.string.settings_model_services_52')),
         provider: this.page === 'detail' ? this.provider : this.page === 'codex' ? 'openai-codex' : '',
         backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_model_services_52')),
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: this.page === 'list' || !(this.busy || this.codexEditor.busy),
         actionLabel: this.page === 'list' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'agent-provider-add', onBack: () => this.back(), onAction: () => this.openCatalog() })
+        .margin({ bottom: ComponentMetrics.spaceLg })
 
       if (this.page === 'codex' && this.error) {
         Row({ space: ComponentMetrics.spaceSm }) {

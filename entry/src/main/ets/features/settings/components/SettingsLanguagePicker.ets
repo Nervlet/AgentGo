@@ -1,3 +1,4 @@
+import { FormFeedback } from '../../../shared/components/FormFeedback';
 import { LanguageRuntime } from '../../../app/LanguageRuntime';
 import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
@@ -29,11 +30,15 @@ export struct SettingsLanguagePicker {
   }
   build() {
     Column({ space: M.spaceSm }) {
-      Text($r('app.string.settings_language')).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
-      Select(this.options()).id('settings-language').selected(this.selectedIndex())
-        .value(this.options()[this.selectedIndex()].value).width('100%').constraintSize({ minHeight: M.touchSize })
-        .accessibilityText($r('app.string.settings_language')).onSelect((index: number): void => this.select(index))
-      if (this.error || this.savedError) Text(this.error || this.savedError).fontSize(M.typeCaption).fontColor($r('app.color.error_color')).width('100%')
+      Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.SpaceBetween, alignItems: ItemAlign.Center }) {
+        Text($r('app.string.settings_language')).fontSize(M.typeBody).fontWeight(FontWeight.Medium)
+          .fontColor($r('app.color.text_primary')).padding({ right: M.spaceSm, top: M.spaceXs, bottom: M.spaceXs })
+        Select(this.options()).id('settings-language').selected(this.selectedIndex()).value(this.options()[this.selectedIndex()].value)
+          .font({ size: M.typeBody }).fontColor($r('app.color.text_primary')).backgroundColor($r('app.color.settings_selected'))
+          .borderRadius(M.controlRadius).constraintSize({ minHeight: M.touchSize, maxWidth: '100%' })
+          .accessibilityText($r('app.string.settings_language')).onSelect((index: number): void => this.select(index))
+      }.width('100%')
+      if (this.error || this.savedError) FormFeedback({ message: this.error || this.savedError, error: true })
     }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: M.spaceMd, bottom: M.spaceMd })
   }
 }

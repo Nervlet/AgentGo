@@ -7,10 +7,22 @@ export interface TerminalViewport {
   anchor: string;
 }
 
-/** In-memory view coordinates only. SSH connections and output remain owned by SshSessionManager. */
+/** In-memory viewport and per-terminal keyboard zoom. SSH connections and output remain owned by SshSessionManager. */
 export class TerminalViewStateStore {
   private static views: Map<string, TerminalViewport> = new Map<string, TerminalViewport>();
   private static readonly limit: number = 64;
+  private static sizes: Map<string, number> = new Map<string, number>();
+
+  static fontSize(id: string, fallback: number): number { return TerminalViewStateStore.sizes.get(id) ?? fallback; }
+  static setFontSize(id: string, size: number): void {
+    const sizes = TerminalViewStateStore.sizes;
+    sizes.delete(id);
+    if (size <= 0) return;
+    sizes.set(id, size);
+    if (sizes.size > TerminalViewStateStore.limit) {
+      for (const key of sizes.keys()) { sizes.delete(key); break; }
+    }
+  }
 
   static get(id: string, generation: number): TerminalViewport | undefined {
     const saved = TerminalViewStateStore.views.get(id);
@@ -43,6 +55,6 @@ export class TerminalViewStateStore {
     } catch (_) {}
   }
 
-  static remove(id: string): void { TerminalViewStateStore.views.delete(id); }
-  static clear(): void { TerminalViewStateStore.views.clear(); }
+  static remove(id: string): void { TerminalViewStateStore.views.delete(id); TerminalViewStateStore.sizes.delete(id); }
+  static clear(): void { TerminalViewStateStore.views.clear(); TerminalViewStateStore.sizes.clear(); }
 }

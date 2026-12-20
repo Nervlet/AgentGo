@@ -521,10 +521,6 @@
       "value": "无法读取语言设置，已跟随系统语言；原文件已保留"
     },
     {
-      "name": "app_read_failed_records_preserved",
-      "value": "无法读取：%1$s。原记录没有被覆盖，请检查后重试。"
-    },
-    {
       "name": "app_upload_files_for_host",
       "value": "上传文件 · %1$s"
     },
@@ -603,6 +599,26 @@
     {
       "name": "first_run_done",
       "value": "完成"
+    },
+    {
+      "name": "app_workbench_version_title",
+      "value": "暂不支持此工作台版本"
+    },
+    {
+      "name": "app_workbench_version_hint",
+      "value": "请使用支持此数据版本的 AgentGo 打开工作台。"
+    },
+    {
+      "name": "app_workbench_unavailable",
+      "value": "工作台暂时无法打开"
+    },
+    {
+      "name": "app_workbench_records_safe",
+      "value": "未能读取本机数据，原有记录没有被覆盖。"
+    },
+    {
+      "name": "app_workbench_reopen_hint",
+      "value": "如果仍然无法读取，请关闭并重新打开 AgentGo。"
     }
   ]
 }

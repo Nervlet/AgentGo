@@ -16,7 +16,7 @@ const frame = loadEts('entry/src/main/ets/shared/model/FrameUpdate.ets', { '@kit
 const compiled = compileArkUIController(readFileSync(new URL('../../entry/src/main/ets/features/workbench/components/AppZoomSurface.ets', import.meta.url), 'utf8'), 'AppZoomSurface');
 const points = (radius = 50, first = 1) => [{ id: first, x: 100 - radius, y: 100 }, { id: first + 1, x: 100 + radius, y: 100 }];
 
-function harness() {
+function harness(overrides = {}) {
   const frames = [], viewport = [], listeners = new Map();
   const rect = { width: 2584, height: 1640 };
   let page;
@@ -31,7 +31,7 @@ function harness() {
     '../../../shared/model/PinchTracker': pinch, '../../../shared/model/FrameUpdate': frame
   };
   const module = { exports: {} };
-  runEts(compiled, { exports: module.exports, TouchType, KeyType, require(name) {
+  runEts(compiled, { __nativeDependencies: overrides, exports: module.exports, TouchType, KeyType, require(name) {
     assert.ok(name in dependencies, name); return dependencies[name];
   } });
   page = new module.exports.AppZoomSurface();
@@ -235,4 +235,34 @@ test('keyboard zoom completes an in-flight pinch without replaying it and retain
   h.fail(false); h.page.savePreview(); assert.equal(h.saved(), 120);
   h.failNative(true); h.key(KeyCode.KEYCODE_EQUALS);
   assert.equal(h.runtime.percent(), 120); assert.equal(h.saved(), 120); assert.ok(h.page.error);
+});
+
+test('Ctrl zoom targets only the focused terminal, survives a stale blur and falls back to app zoom', () => {
+  const keyboard = loadEts('entry/src/main/ets/shared/model/AppKeyboard.ets', { '@kit.InputKit': { KeyCode } });
+  const views = loadEts('entry/src/main/ets/features/terminal/service/TerminalViewStateStore.ets');
+  const native = { '../../../shared/model/AppKeyboard': keyboard, '../service/TerminalViewStateStore': views };
+  const app = harness(native);
+  const a = terminalPaneHarness('2in1', native);
+  const b = terminalPaneHarness('2in1', native);
+  a.pane.sessionId = 'a';
+  b.pane.sessionId = 'b';
+  a.pane.claimTerminalFocus();
+  app.key(KeyCode.KEYCODE_EQUALS);
+  app.key(KeyCode.KEYCODE_EQUALS, ['Ctrl'], KeyType.Up);
+  assert.equal(a.previews().at(-1).fontSize, 15);
+  assert.equal(b.previews().length, 0);
+  b.pane.claimTerminalFocus();
+  keyboard.AppKeyboardFocus.release(a.pane.keyboardOwner);
+  app.page.zoomFromKeyboard('out');
+  assert.equal(b.previews().at(-1).fontSize, 13);
+  assert.equal(a.previews().at(-1).fontSize, 15);
+  app.key(KeyCode.KEYCODE_NUMPAD_0);
+  assert.equal(b.previews().at(-1).fontSize, 14);
+  a.pane.syncAppearance();
+  assert.equal(a.previews().at(-1).fontSize, 15);
+  assert.equal(app.key(KeyCode.KEYCODE_MINUS, ['Ctrl', 'Shift']), false);
+  assert.deepEqual([app.writes.length, a.calls.saves.length, b.calls.saves.length], [0, 0, 0]);
+  keyboard.AppKeyboardFocus.release(b.pane.keyboardOwner);
+  app.key(KeyCode.KEYCODE_NUMPAD_ADD);
+  assert.equal(app.saved(), 105);
 });

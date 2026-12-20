@@ -47,6 +47,47 @@ function sessionsHarness() {
   return { service: new ApplicationSessions(context), context, state, calls, views, runtime, listeners };
 }
 
+test('title preparation connects only its target and shares an existing connection without moving the UI', async () => {
+  const { service, state, runtime, views, listeners, calls } = sessionsHarness();
+  const [target, selected] = state.tasks;
+  state.selectedTaskId = selected.id;
+  state.hosts = [{ ...host, credentialId: 'saved-key' }];
+  const before = copy(state);
+  const view = views.get(target.id);
+  view.connected = false;
+  runtime.connect = async (task, machine) => {
+    calls.push([task.id, machine.id]);
+    view.connected = true;
+  };
+  assert.equal(await service.prepareTitle(target.id), view);
+  assert.equal(await service.prepareTitle(target.id), view);
+  assert.deepEqual(calls, [[target.id, host.id]]);
+  assert.equal(listeners.size, 0);
+  assert.deepEqual(copy(state), before);
+});
+
+test('title preparation requires explicit SSH verification and never operates on an archived or deleting chat', async () => {
+  const { service, state, views, runtime, listeners, calls } = sessionsHarness();
+  const task = state.tasks[0];
+  const view = views.get(task.id);
+  view.connected = false;
+  await assert.rejects(service.prepareTitle(task.id), error => error.phase === 'auth');
+  task.archived = true;
+  await assert.rejects(service.prepareTitle(task.id), /归档/);
+  task.archived = false;
+  task.deletion = { stage: 'remote_pending' };
+  await assert.rejects(service.prepareTitle(task.id), /删除/);
+  delete task.deletion;
+  assert.equal(calls.length, 0);
+  state.hosts = [{ ...host, credentialId: 'saved-key' }];
+  runtime.connect = async () => {
+    for (const listener of listeners) listener({ taskId: task.id, sshState: { phase: 'verify', requiresInteraction: true } });
+    return new Promise(() => {});
+  };
+  await assert.rejects(service.prepareTitle(task.id), error => error.phase === 'verify');
+  assert.equal(listeners.size, 0);
+});
+
 test('SSH native trust returns an explicit interaction result without holding CodeMode indefinitely', async () => {
   const { service, runtime, listeners, views } = sessionsHarness();
   views.get('remote-task').connected = false;

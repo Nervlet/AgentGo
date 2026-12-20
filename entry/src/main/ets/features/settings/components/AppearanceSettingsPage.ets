@@ -1,3 +1,4 @@
+import { SettingsSection } from './SettingsSection';
 import { localized } from '../../../shared/i18n/Localization';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import {
@@ -36,7 +37,6 @@ export struct AppearanceSettingsPage {
   @StorageProp('appZoomError') private zoomRuntimeError: string = '';
   @State private zoomError: string = '';
   @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
   @StorageProp('isDarkMode') private dark: boolean = false;
   @StorageProp('workbenchForeground') @Watch('foregroundChanged') private foreground: boolean = true;
   private pendingTerminal?: TerminalPreferences;
@@ -119,7 +119,6 @@ export struct AppearanceSettingsPage {
 
   @Builder private preferencesControls() {
     Column({ space: ComponentMetrics.spaceSm }) {
-      Text($r('app.string.workspace_font')).fontSize(ComponentMetrics.typeCaption).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_secondary'))
       Select(this.fontOptions()).id('terminal-font-select').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
         .borderRadius(ComponentMetrics.controlRadius)
         .selected(terminalFontChoices().findIndex((choice: TerminalFontChoice) => choice.id === this.preferences.fontId))
@@ -127,7 +126,7 @@ export struct AppearanceSettingsPage {
         .backgroundColor($r('app.color.raised_background')).accessibilityText($r('app.string.workspace_terminal_font'))
         .onSelect((index: number) => { if (index >= 0 && index < terminalFontChoices().length) this.selectFont(terminalFontChoices()[index].id); })
       Row() {
-        Text($r('app.string.workspace_terminal_text_size')).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text($r('app.string.workspace_terminal_text_size')).fontSize(ComponentMetrics.typeBody).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary')).layoutWeight(1)
         Text(this.preferences.fontSize.toString()).id('terminal-font-size').fontSize(ComponentMetrics.typeBody).fontColor(this.accent)
       }.width('100%')
       Slider({ value: this.preferences.fontSize, min: MIN_TERMINAL_FONT_SIZE, max: MAX_TERMINAL_FONT_SIZE, step: 1 })
@@ -142,7 +141,7 @@ export struct AppearanceSettingsPage {
       FormAction({ actionId: 'terminal-appearance-reset', label: this.localized($r('app.string.workspace_reset_to_default')), icon: 'refresh', quiet: true,
         available: this.preferences.fontId !== 'jetbrains-mono' || this.preferences.fontSize !== 14,
         onAction: (): void => this.change(defaultTerminalPreferences()) })
-    }.width('100%').alignItems(HorizontalAlign.Start)
+    }.width('100%').padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd }).alignItems(HorizontalAlign.Start)
   }
 
   @Builder private fontPreview() {
@@ -203,7 +202,7 @@ export struct AppearanceSettingsPage {
       }.width('100%').padding(ComponentMetrics.spaceSm)
     }.id('app-theme-' + theme).layoutWeight(1).padding(0)
       .border({ width: 1, color: this.appearance.theme === theme ? this.accent : $r('app.color.settings_divider'), radius: ComponentMetrics.controlRadius })
-      .backgroundColor(this.appearance.theme === theme ? this.accentBackground : Color.Transparent)
+      .backgroundColor(this.appearance.theme === theme ? $r('app.color.settings_selected') : Color.Transparent)
       .accessibilityText(this.appearance.theme === theme ? this.localized($r('app.string.workspace_selected_label'), title) : title)
       .onClick(() => this.changeAppearance(theme, this.appearance.accent, this.appearance.fontSize))
   }
@@ -220,19 +219,16 @@ export struct AppearanceSettingsPage {
   }
   @Builder private appControls() {
     Column({ space: ComponentMetrics.spaceLg }) {
-      Text($r('app.string.workspace_color_scheme')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
       Row({ space: ComponentMetrics.spaceSm }) {
         this.themeOption('system', this.localized($r('app.string.workspace_follow_system')))
         this.themeOption('light', this.localized($r('app.string.workspace_light')))
         this.themeOption('dark', this.localized($r('app.string.workspace_dark')))
       }.width('100%')
       Row() {
-        Text($r('app.string.workspace_accent_color')).fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text($r('app.string.workspace_accent_color')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
         this.accentOption('violet', this.localized($r('app.string.workspace_purple'))); this.accentOption('blue', this.localized($r('app.string.workspace_blue'))); this.accentOption('green', this.localized($r('app.string.workspace_green')))
-      }.width('100%').padding({ top: ComponentMetrics.spaceMd })
-    }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
-    this.sizeControls()
+      }.width('100%')
+    }.width('100%').padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd }).alignItems(HorizontalAlign.Start)
   }
   private sizeIsDefault(): boolean { return this.appearance.fontSize === 14 && (!this.zoomAvailable || this.zoomPercent === 100); }
   private resetSize(): void {
@@ -242,15 +238,15 @@ export struct AppearanceSettingsPage {
   /** Whole-interface scale and text size share one section and one reset. */
   @Builder private sizeControls() {
     Column({ space: ComponentMetrics.spaceSm }) {
-      Row({ space: ComponentMetrics.spaceMd }) {
-        Text($r('app.string.workspace_interface_scale')).fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_primary')).layoutWeight(1)
-        IconButton({ icon: 'minus', label: this.localized($r('app.string.workspace_zoom_out_interface')), buttonId: 'app-zoom-out', filled: true,
+      Row({ space: ComponentMetrics.spaceXs }) {
+        Text($r('app.string.workspace_interface_scale')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        IconButton({ icon: 'minus', label: this.localized($r('app.string.workspace_zoom_out_interface')), buttonId: 'app-zoom-out', subtleHover: true,
           color: $r('app.color.text_primary'), available: this.zoomAvailable && this.zoomPercent > MIN_APP_ZOOM,
           onAction: (): void => this.changeZoom(this.zoomPercent - APP_ZOOM_STEP) })
         Text(this.zoomAvailable ? this.zoomPercent + '%' : '—').id('app-zoom-percent').fontSize(ComponentMetrics.typeBody).fontColor(this.accent)
           .textAlign(TextAlign.Center).constraintSize({ minWidth: ComponentMetrics.touchSize })
           .accessibilityText(this.localized($r('app.string.workspace_interface_scale_percent'), this.zoomPercent))
-        IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_zoom_in_interface')), buttonId: 'app-zoom-in', filled: true,
+        IconButton({ icon: 'plus', label: this.localized($r('app.string.workspace_zoom_in_interface')), buttonId: 'app-zoom-in', subtleHover: true,
           color: $r('app.color.text_primary'), available: this.zoomAvailable && this.zoomPercent < MAX_APP_ZOOM,
           onAction: (): void => this.changeZoom(this.zoomPercent + APP_ZOOM_STEP) })
       }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
@@ -261,7 +257,7 @@ export struct AppearanceSettingsPage {
           onAction: (): void => this.changeZoom(this.zoomPercent) })
       }
       Row() {
-        Text($r('app.string.workspace_interface_text_size')).fontSize(ComponentMetrics.typeLabel).fontColor($r('app.color.text_primary')).layoutWeight(1)
+        Text($r('app.string.workspace_interface_text_size')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary')).layoutWeight(1)
         Text(this.appearance.fontSize.toString()).fontSize(ComponentMetrics.typeBody).fontColor(this.accent)
       }.width('100%').padding({ top: ComponentMetrics.spaceSm })
       Slider({ value: this.appearance.fontSize, min: MIN_APP_FONT_SIZE, max: MAX_APP_FONT_SIZE, step: 1 }).id('app-font-size-slider')
@@ -273,8 +269,7 @@ export struct AppearanceSettingsPage {
         })
       FormAction({ actionId: 'app-size-reset', label: this.localized($r('app.string.workspace_reset_to_default')), quiet: true,
         available: !this.sizeIsDefault(), onAction: (): void => this.resetSize() })
-    }.width('100%').padding({ bottom: ComponentMetrics.spaceLg }).alignItems(HorizontalAlign.Start)
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
+    }.width('100%').padding({ top: ComponentMetrics.spaceMd, bottom: ComponentMetrics.spaceMd }).alignItems(HorizontalAlign.Start)
   }
   @Builder private appPreview() {
     Column({ space: ComponentMetrics.spaceLg }) {
@@ -286,15 +281,20 @@ export struct AppearanceSettingsPage {
   }
   build() {
     Column() {
-      PageHeader({ title: this.section === 'terminal' ? this.localized($r('app.string.settings_terminal')) : this.localized($r('app.string.workspace_app_appearance')), level: 2, backVisible: this.rootBackVisible,
-        backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose })
+      PageHeader({ settingsStyle: true,
+        title: this.section === 'terminal' ? this.localized($r('app.string.settings_terminal')) : this.localized($r('app.string.workspace_app_appearance')), level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose }).margin({ bottom: ComponentMetrics.spaceLg })
       Scroll() {
-        Column({ space: ComponentMetrics.spaceXl }) {
+        Column() {
           if (this.section === 'terminal') {
-            this.preferencesControls()
+            SettingsSection({ title: this.localized($r('app.string.workspace_font')), icon: 'terminal-square', grouped: true,
+              body: () => { this.preferencesControls(); } })
             this.fontPreview()
           } else {
-            this.appControls()
+            SettingsSection({ title: this.localized($r('app.string.workspace_color_scheme')), icon: 'palette', grouped: true,
+              body: () => { this.appControls(); } })
+            SettingsSection({ title: this.localized($r('app.string.settings_interface_group')), icon: 'sliders', grouped: true,
+              body: () => { this.sizeControls(); } })
             this.appPreview()
           }
           if (this.error) FormFeedback({ message: this.error, error: true })

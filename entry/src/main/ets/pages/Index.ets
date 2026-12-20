@@ -1,3 +1,7 @@
+import { deviceInfo, pasteboard } from '@kit.BasicServicesKit';
+import { desktopWindowChrome } from '../shared/model/WindowChrome';
+import { WorkbenchLoadError, WorkbenchFailureKind } from '../core/storage/WorkbenchStore';
+import { WorkbenchLoadFailure } from '../features/workbench/components/WorkbenchLoadFailure';
 import { AppIdentityRuntime } from '../core/identity/AppIdentityRuntime';
 import { IdentityFailure, IdentityView, identityFailureText } from '../core/identity/HuaweiIdentity';
 import { HuaweiLoginPage } from '../features/settings/components/HuaweiLoginPage';
@@ -44,7 +48,8 @@ import { selectableAccounts } from '../core/agent/AgentProviderPolicy';
 import { AgentImageInput, AgentQueuedMessage, AgentResource } from '../core/agent/AgentProtocol';
 import { util } from '@kit.ArkTS';
 import { SshConnectionPane } from '../features/connections/components/SshConnectionPane';
-import { activeWorkspaceTool } from '../core/workspace/WorkbenchModels';
+import { BROWSER_VIEW, TaskToolTabs, taskToolTabs, dismissToolTab } from '../features/workbench/model/TaskToolTabs';
+import { activeWorkspaceTool, ToolSession, toolRailEntries, toolSessionLabel } from '../core/workspace/WorkbenchModels';
 import { common } from '@kit.AbilityKit';
 import { SettingsDrafts } from '../core/storage/SettingsDrafts';
 import { inputMethod } from '@kit.IMEKit';
@@ -52,10 +57,10 @@ import { KeyboardAvoidMode as PageKeyboardAvoidMode } from '@kit.ArkUI';
 import { HostProfile, LocalHostEnvironment } from '../core/ssh/HostProfile';
 import {
   TaskSession, ProjectNavigationState, ProjectWorkspace, ProjectProfile, ProjectLocation, ToolKind, PersistedWorkbench,
-  newProject, newWorkspace, workspaceKey, activateTool,
+  newProject, newWorkspace, workspaceKey, activateTool, taskDisplayTitle,
   CURRENT_WORKBENCH_VERSION, activeProjectLocations, isTaskDraft
 } from '../core/workspace/WorkbenchModels';
-import { copyTaskSession } from '../core/workspace/WorkbenchManagement';
+import { copyTaskSession, sessionLocationAvailable } from '../core/workspace/WorkbenchManagement';
 import { ManagedTarget, managedTask, managedDirectory, managedHost, managedArchived, managedArchiveTargets, managedLocalOnly, managedLastRecords } from '../features/projects/model/SessionManagement';
 import { SessionManagementPanel } from '../features/projects/components/SessionManagementPanel';
 import { SshConnectionState } from '../core/ssh/SshConnectionState';
@@ -63,7 +68,7 @@ import { EditorStatus } from '../shared/model/EditorStatus';
 import { TerminalViewStateStore } from '../features/terminal/service/TerminalViewStateStore';
 import { WorkbenchWindowController } from '../app/WorkbenchWindowController';
 import { VoiceInputController, VoiceInputState, emptyVoiceInputState } from '../features/chat/service/VoiceInputController';
-import { ProjectSidebarHandle } from '../features/projects/components/ProjectSidebarHandle';
+import { IconButton } from '../shared/components/IconButton';
 import { ConversationPane } from '../features/chat/components/ConversationPane';
 import { SideChatFlow, SideChatView, SIDE_CHAT_EDITOR_ID, SIDE_QUESTION_MAX, emptySideChat, sideChatCommand, sideChatContextTurns } from '../features/chat/model/SideChat';
 import { projectAgentConversation } from '../core/workspace/AgentConversationProjection';
@@ -74,6 +79,10 @@ import { creationDialogSize, managementDialogSize } from '../shared/model/Creati
 import { DirectConnectionPage } from '../features/terminal/components/DirectConnectionPage';
 import { EmptyWorkspace } from '../features/workbench/components/EmptyWorkspace';
 import { FirstRunGuide } from '../features/workbench/components/FirstRunGuide';
+import { FormFeedback } from '../shared/components/FormFeedback';
+import { TerminalDockPane } from '../features/workbench/components/TerminalDockPane';
+import { TerminalDock, dockHeight, dockCanSplit, dockSelection, emptyDock, restoreDock, setDockOpen, toggleDockSplit }
+  from '../features/workbench/model/TerminalDock';
 import { ToolWorkspacePane } from '../features/workbench/components/ToolWorkspacePane';
 import { AppZoomSurface } from '../features/workbench/components/AppZoomSurface';
 import { WorkbenchSplitter } from '../features/workbench/components/WorkbenchSplitter';
@@ -84,8 +93,10 @@ import { PageHeader } from '../shared/components/PageHeader';
 import { ComponentMetrics } from '../shared/model/ComponentMetrics';
 import { ProjectEditor } from '../features/projects/components/ProjectEditor';
 import { ProjectNavigation } from '../features/projects/components/ProjectNavigation';
+import { SessionCommand, markableReply, sessionProjectPath } from '../features/projects/model/SessionMenu';
+import { SessionScopePicker } from '../features/projects/components/SessionScopePicker';
 import { ProjectSidebarFooter } from '../features/projects/components/ProjectSidebarFooter';
-import { ProjectNavigationRow, ProjectSessionShortcut, sidebarNavigationRows, cleanProjectNavigation,
+import { ProjectNavigationRow, ProjectSessionShortcut, inSessionScope, sessionInboxRows, sidebarNavigationRows, cleanProjectNavigation,
   restoreProjectNavigation, revealProjectNavigation, toggleNavigationId, rememberRecentSession } from '../features/projects/model/ProjectNavigation';
 import { SshRuntime } from '../core/ssh/SshRuntime';
 import { CredentialRuntime } from '../core/credentials/CredentialRuntime';
@@ -94,7 +105,7 @@ import { SetupPane } from '../features/settings/components/SetupPane';
 import { SetupDraft, emptySetup, cleanSetup } from '../core/workspace/Onboarding';
 
 import { workbenchPaneMode, WorkbenchLayoutAction,
-  canDockWorkbenchProjects, workbenchContentWidth, workbenchChatWidth, workbenchBottomExtension, workbenchSplitPreview,
+  canDockWorkbenchProjects, projectPaneWidth, workbenchContentWidth, workbenchChatWidth, workbenchBottomExtension, workbenchSplitPreview,
   WORKBENCH_PROJECT_WIDTH, WORKBENCH_DIVIDER_WIDTH, WORKBENCH_TOOL_MIN_WIDTH } from '../app/navigation/WorkbenchLayout';
 import { Overlay, openOverlayRoute, closeOverlayRoute } from '../app/navigation/OverlayNavigation';
 import {
@@ -161,6 +172,10 @@ struct Index {
   @State private sidebarRowsRevision: number = 0;
   @State private remoteCollapsed: boolean = false;
   @State private globalCollapsed: boolean = false;
+  @State private sidebarScope: string = '';
+  @State private filterOpen: boolean = false;
+  @State private sidebarWidth: number = WORKBENCH_PROJECT_WIDTH;
+  private initialSidebarWidth: number = WORKBENCH_PROJECT_WIDTH;
   @State private navigationRevealId: string = '';
   @State private contextSwitchWorkspaceIds: string[] = [];
   @State private projectInitialHostId: string = '';
@@ -175,11 +190,13 @@ struct Index {
   });
   @State private ready: boolean = false;
   @State private loadError: string = '';
+  @State private loadErrorKind: WorkbenchFailureKind = 'other';
   @State private viewportWidth: number = 700;
   @State private viewportHeight: number = 800;
   @StorageProp('workbenchNavigationBottom') private navigationBottom: number = 0;
   @StorageProp('workbenchKeyboardVisible') private keyboardVisible: boolean = false;
   @State @Watch('onFocusLayoutChanged') private toolsOpen: boolean = false;
+  @State @Watch('updateKeyboardAvoidMode') private toolPickerOpen: boolean = false;
   @State private terminalFocusRequest: number = 0;
   @State private terminalFocusTarget: string = '';
   // Explicit focus is independent of width; compact single-pane layout never enables it.
@@ -187,6 +204,13 @@ struct Index {
   @State @Watch('updateKeyboardAvoidMode') private projectNavExpanded: boolean = false;
   @State @Watch('updateKeyboardAvoidMode') private sidebarHidden: boolean = false;
   @State private sessionActionBusy: boolean = false;
+  @State private sessionActionError: string = '';
+  @State private generatingTitle: boolean = false;
+  @State private undoArchiveId: string = '';
+  private undoArchivePinned: boolean = false;
+  private undoArchiveTimer: number = -1;
+  private deferredReadTaskId: string = '';
+  private deferredReadReplyId: string = '';
   @State private archiveError: string = '';
   @State @Watch('updateKeyboardAvoidMode') private archivesOpen: boolean = false;
   @State private archiveBackRequest: number = 0;
@@ -211,6 +235,7 @@ struct Index {
   @State private leaveConfirm: boolean = false;
   @State @Watch('onCreationDialogChanged') private managedKind: string = '';
   @State private managedId: string = '';
+  @State private renameOnly: boolean = false;
   @State private managedName: string = '';
   @State private historyDeleteConfirm: boolean = false;
   @State private managementBusy: boolean = false;
@@ -224,7 +249,15 @@ struct Index {
   private credentialReturnGeneration: number = 0;
   private credentialReturnHost: string = '';
   private credentialReturnToConnection: boolean = false;
-  @State private railHidden: boolean = false;
+  @State private toolIds: string[] = [];
+  @State @Watch('updateKeyboardAvoidMode') private dock: TerminalDock = emptyDock();
+  @State @Watch('onFocusLayoutChanged') private dockMaximized: boolean = false;
+  @State private dockPreferredHeight: number = 0;
+  @State private dockBusy: boolean = false;
+  @State private dockError: string = '';
+  @State private toolCloseError: string = '';
+  private taskDocks: Map<string, TerminalDock> = new Map<string, TerminalDock>();
+  private taskTools: Map<string, TaskToolTabs> = new Map<string, TaskToolTabs>();
   @State private splitRatio: number = 0.52;
   @State private splitOverdrag: number = 0;
   @State private splitSettling: boolean = false;
@@ -356,6 +389,11 @@ struct Index {
   private chooseQuickSwitch(item: QuickSwitchItem): void {
     this.closeQuickSwitcher(false);
     if (item.kind === 'global') { this.openGlobalTask(true); return; }
+    if (item.kind === 'tool') {
+      if (!item.tool || item.tool === 'terminal' || item.targetId !== this.selectedTaskId) return;
+      void this.openTool(item.tool);
+      return;
+    }
     if (item.kind === 'task') {
       const task = this.tasks.find((value: TaskSession): boolean => value.id === item.targetId);
       if (task) this.selectTask(task, '', true);
@@ -375,9 +413,12 @@ struct Index {
     const perform = (): void => {
       this.settingsPages = []; this.archivesOpen = false; this.setupOpen = false;
       this.projectPageOpen = false; this.managedKind = ''; this.newTaskPageOpen = false;
+      if (action !== 'terminal') this.dockMaximized = false;
       if (action === 'sidebar') {
         if (this.pinnedProjectsVisible() || this.taskDrawerVisible()) this.closeProjectNavigation();
         else { this.wideToolsMaximized = false; this.ensureProjectNavigation(); }
+      } else if (action === 'terminal' && this.usesTerminalDock()) {
+        this.toggleDock();
       } else if (action === 'terminal' && this.toolsOpen && this.activeToolKind() === 'terminal' &&
         AppKeyboardFocus.scope() === 'terminal') {
         this.returnToChat(); this.restoreShortcutFocus();
@@ -397,6 +438,11 @@ struct Index {
     const scope = AppKeyboardFocus.scope();
     const action = appShortcut(event, scope);
     if (!action) return false;
+    if (this.filterOpen) {
+      if (action !== 'escape') return false;
+      if (event.type === KeyType.Down && this.shortcutKeys.press(event.keyCode)) this.filterOpen = false;
+      return true;
+    }
     if (this.quickSwitchOpen) {
       if (action === 'escape' && scope === 'switcher') return false;
       if (action !== 'switch' && action !== 'escape') return false;
@@ -409,7 +455,11 @@ struct Index {
         return true;
       }
       const transient = this.leaveConfirm || this.hostEditor.deleteConfirm || this.historyDeleteConfirm ||
-        this.creationDialogOpen() || this.agentNeedsInteraction();
+        this.creationDialogOpen() || this.agentNeedsInteraction() || (this.toolPickerOpen && this.workspaceVisible());
+      if (!transient && this.dockFullscreen()) {
+        if (event.type === KeyType.Down && this.shortcutKeys.press(event.keyCode)) this.toggleDockFullscreen();
+        return true;
+      }
       if (!transient && (scope === 'terminal' || scope === 'editor')) return false;
       if (!transient && !this.archivesOpen && !this.settingsPages.length && !this.setupOpen && !this.connectionOpen &&
         !this.projectPageOpen && !this.activeOverlay) return false;
@@ -443,6 +493,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.clearArchiveUndo();
     this.detachBrowserPresenter?.(); this.detachBrowserPresenter = undefined;
     this.sideChats.retain([]);
     this.cancelSendIdentity(); this.identitySendFailure = '';
@@ -490,6 +541,7 @@ struct Index {
 
   onBackPress(): boolean {
     if (this.identityPageVisible()) return this.identityBack();
+    if (this.filterOpen) { this.filterOpen = false; return true; }
     if (this.quickSwitchOpen) { this.closeQuickSwitcher(); return true; }
     if (this.voiceInput.busy) { this.voiceController?.cancel(); return true; }
     if (this.archivesOpen) { this.archiveBackRequest++; return true; }
@@ -499,6 +551,8 @@ struct Index {
       else this.closeCreationDialog();
       return true;
     }
+    if (this.dockFullscreen()) { this.toggleDockFullscreen(); return true; }
+    if (this.toolPickerOpen && this.workspaceVisible()) { this.toggleToolPicker(); return true; }
     if (this.toolFullscreen()) { this.toggleToolFullscreen(); return true; }
     if (this.hostEditor.saving || this.hostEditor.deleteBusy || this.managementBusy || this.projectSaving || this.setupSaving) return true;
     if (this.leaveConfirm) { this.cancelPendingNavigation(); return true; }
@@ -512,6 +566,8 @@ struct Index {
     if (this.activeOverlay !== '' && this.activeOverlay !== 'tasks') { this.closeOverlay(); return true; }
     if (this.backFromProjectList()) return true;
     if (this.activeOverlay !== '') { this.closeOverlay(); return true; }
+    if (this.dockVisible() && !this.toolsOpen) { this.toggleDock(); return true; }
+    if (this.toolsOpen && !this.toolIds.length) { this.returnToChat(); return true; }
     if (this.toolsOpen && !isGlobalTask(this.task()) && this.activeToolKind() === 'ports') { this.portForwardDrafts.backRequest++; return true; }
     if (this.toolsOpen && !['browser', 'side-chat'].includes(this.activeToolKind()) &&
       WorkspaceRuntime.back(this.workspaceHost(), this.workspace().id, this.workspace().directory, this.activeToolKind())) { this.dismissKeyboard(); return true; }
@@ -524,7 +580,7 @@ struct Index {
 
   private async restore(): Promise<void> {
     const generation = ++this.restoreGeneration;
-    this.ready = false; this.loadError = ''; this.sessionActivities = []; this.browserTabs = [];
+    this.ready = false; this.loadError = ''; this.loadErrorKind = 'other'; this.sessionActivities = []; this.browserTabs = [];
     if (this.saveTimer !== -1) clearTimeout(this.saveTimer);
     this.saveTimer = -1;
     let workspaceAdded = false;
@@ -570,8 +626,9 @@ struct Index {
       this.restoreFirstRun();
     } catch (error) {
       if (generation !== this.restoreGeneration) return;
-      const reason = (error as Error).message || this.localized($r('app.string.app_could_not_read_local_data_35'));
-      this.loadError = this.localized($r('app.string.app_read_failed_records_preserved'), reason); return;
+      this.loadErrorKind = (error as WorkbenchLoadError)?.workbenchFailure ?? 'other';
+      this.loadError = (error as Error)?.message || this.localized($r('app.string.app_could_not_read_local_data_35'));
+      return;
     }
     this.projectNavExpanded = true;
     this.ready = true;
@@ -645,6 +702,7 @@ struct Index {
     if (this.ensureTaskWorkspace()) this.saveSoon();
     this.setupPending = next.setupDraft !== undefined; this.setupDraft = next.setupDraft ?? emptySetup();
     if (changedSelection) this.restoreTaskTools();
+    else if (this.task() && this.dock.ids.length) this.restoreTerminalDock();
   }
 
   private snapshot(): PersistedWorkbench {
@@ -691,7 +749,7 @@ struct Index {
   }
 
   private taskDrawerVisible(): boolean {
-    return !this.archivesOpen && !this.toolFullscreen() &&
+    return !this.archivesOpen && !this.workbenchFullscreen() &&
       this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.canPinProjects() &&
       !this.sidebarHidden && (this.activeOverlay === 'tasks' || this.overlayParents.includes('tasks') || this.sidebarFormOpen());
   }
@@ -729,8 +787,8 @@ struct Index {
     const task = this.tasks.find((item: TaskSession) => item.id === this.selectedTaskId);
     const workspace = task ? this.workspaces.find((item: ProjectWorkspace) =>
       item.id === workspaceKey(task.hostId, task.directory)) : undefined;
-    const terminalVisible = this.toolsOpen && workspace !== undefined && this.workspaceVisible() &&
-      !this.selectedBrowserTab() && (activeWorkspaceTool(workspace)?.kind ?? 'terminal') === 'terminal';
+    const terminalVisible = workspace !== undefined && this.workspaceVisible() && (this.dockVisible() ||
+      (this.toolsOpen && !this.toolPickerOpen && !this.selectedBrowserTab() && (activeWorkspaceTool(workspace)?.kind ?? 'terminal') === 'terminal'));
     if (!this.creationDialogOpen() && !this.connectionOpen && !terminalVisible) {
       this.restoreKeyboardAvoidMode();
       return;
@@ -840,15 +898,15 @@ struct Index {
   }
   private canPinProjects(): boolean { return canDockWorkbenchProjects(this.viewportWidth); }
   private pinnedProjectsVisible(): boolean {
-    return !this.archivesOpen && !this.toolFullscreen() && !this.sidebarHidden && this.canPinProjects() &&
+    return !this.archivesOpen && !this.workbenchFullscreen() && !this.sidebarHidden && this.canPinProjects() &&
       (this.projectNavExpanded || this.activeOverlay === 'tasks' || this.overlayParents.includes('tasks') || this.sidebarFormOpen());
   }
-  private projectNavWidth(): number { return WORKBENCH_PROJECT_WIDTH; }
+  private projectNavWidth(): number { return projectPaneWidth(this.viewportWidth, this.sidebarWidth); }
   private projectDrawerWidth(): number {
     return this.canPinProjects() ? this.projectNavWidth() : Math.min(296, Math.max(0, this.viewportWidth - 44));
   }
   private contentWidth(): number {
-    return this.toolFullscreen() ? this.viewportWidth : workbenchContentWidth(this.viewportWidth, this.pinnedProjectsVisible());
+    return this.workbenchFullscreen() ? this.viewportWidth : workbenchContentWidth(this.viewportWidth, this.pinnedProjectsVisible(), this.projectNavWidth());
   }
   private updateViewportWidth(width: number): void {
     if (!Number.isFinite(width) || width <= 0) return;
@@ -861,7 +919,7 @@ struct Index {
   }
   private workbenchHeight(): string {
     // expandSafeArea only paints beyond the inset; the working panes also need the recovered layout height.
-    const extension = workbenchBottomExtension(this.navigationBottom, this.keyboardVisible, this.toolFullscreen());
+    const extension = workbenchBottomExtension(this.navigationBottom, this.keyboardVisible, this.workbenchFullscreen());
     return extension > 0 ? 'calc(100% + ' + extension + 'vp)' : '100%';
   }
   private beginSplitResize(): void {
@@ -924,7 +982,7 @@ struct Index {
   }
 
   private toolVisibleWidth(): number {
-    return this.toolsOpen ? Math.max(0, this.toolContentWidth() - this.splitOverdrag) : 0;
+    return this.toolsOpen && !this.dockFullscreen() ? Math.max(0, this.toolContentWidth() - this.splitOverdrag) : 0;
   }
   private backFromProjectList(): boolean {
     if (!this.pinnedProjectsVisible() && !this.taskDrawerVisible()) return false;
@@ -933,6 +991,7 @@ struct Index {
   }
 
   private closeProjectNavigation(): void {
+    this.filterOpen = false;
     this.resetSplitResize();
     this.dismissKeyboard();
     this.sidebarHidden = true;
@@ -1221,9 +1280,45 @@ struct Index {
     this.remoteCollapsed = value.remoteCollapsed === true; this.globalCollapsed = value.globalCollapsed === true;
   }
 
+  @State private collapsedDays: string[] = [];
+  private toggleDay(day: string): void {
+    this.collapsedDays = this.collapsedDays.includes(day) ?
+      this.collapsedDays.filter((item: string) => item !== day) : this.collapsedDays.concat([day]);
+  }
+
   private navigationRows(): ProjectNavigationRow[] {
     this.sidebarRowsRevision;
-    return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot());
+    if (this.sidebarScope !== 'tree') {
+      return sessionInboxRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot(), this.sidebarScope, this.selectedTaskId, this.collapsedDays);
+    }
+    return sidebarNavigationRows(this.hosts, this.projects, this.tasks, this.navigationSnapshot())
+      .filter((row: ProjectNavigationRow) => !['recent', 'recent-empty', 'recent-task', 'pinned', 'pinned-empty', 'pinned-task'].includes(row.kind));
+  }
+
+  private setSidebarScope(scope: string): void {
+    this.filterOpen = false;
+    this.collapsedDays = [];
+    this.sidebarScope = scope;
+    this.navigationRevealId = '';
+    this.projectNavigationScroller.scrollEdge(Edge.Top);
+  }
+
+  private scopeName(): string {
+    if (this.sidebarScope === 'tree') return this.localized($r('app.string.wb_tree'));
+    if (this.sidebarScope === 'local') return this.localized($r('app.string.chat_global_chat'));
+    const project = this.projects.find((item: ProjectProfile) => 'project:' + item.id === this.sidebarScope);
+    const host = this.hosts.find((item: HostProfile) => 'host:' + item.id === this.sidebarScope);
+    return project?.name ?? host?.name ?? this.localized($r('app.string.wb_filter'));
+  }
+
+  private composeFromSidebar(): void {
+    if (this.sidebarScope === 'local') { this.openGlobalTask(); return; }
+    const projects = this.sessionProjects().filter((project: ProjectProfile) => this.sidebarScope === 'project:' + project.id ||
+      this.sidebarScope === 'host:' + project.locations[0]?.hostId);
+    if (projects.length === 1) { this.openNewTask(projects[0].id); return; }
+    this.navigateSafely(() => {
+      this.projectPageOpen = false; this.managedKind = ''; this.newTaskPageOpen = true; this.dismissKeyboard();
+    });
   }
 
   private rememberRecentTask(task: TaskSession | undefined): void {
@@ -1250,21 +1345,107 @@ struct Index {
     this.saveSoon();
   }
 
+  private sidebarSource(task: TaskSession): TaskSession | undefined {
+    const id = task.forkOrigin?.sourceTaskId;
+    if (!id || id === task.id) return undefined;
+    return this.tasks.find((item: TaskSession) => item.id === id && !item.archived && !item.deletion &&
+      (isGlobalTask(item) || this.projects.some((project: ProjectProfile) => project.id === item.projectId)));
+  }
+
+  private async sessionCommand(id: string, command: SessionCommand): Promise<void> {
+    const task = this.tasks.find((item: TaskSession) => item.id === id);
+    if (!task || task.archived || task.deletion) return;
+    this.sessionActionError = '';
+    if (command === 'source') {
+      const source = this.sidebarSource(task);
+      if (source) this.selectTask(source, '', true);
+      return;
+    }
+    if (command === 'copy-title' || command === 'copy-path' || command === 'copy-id') {
+      const text = command === 'copy-title' ? taskDisplayTitle(task) : command === 'copy-path' ? sessionProjectPath(task) : task.id;
+      if (!text) return;
+      try {
+        await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
+        this.toast(this.localized($r('app.string.chat_copied')));
+      } catch (_) { this.sessionActionError = this.localized($r('app.string.chat_could_not_copy_try_again')); }
+      return;
+    }
+    if (this.sessionActionBusy || this.generatingTitle) return;
+    if (command === 'rename') this.openManagement('task', id, true);
+    else if (command === 'read' || command === 'unread') {
+      const reply = command === 'unread' ? markableReply(task) : '';
+      if (command === 'unread' ? !reply || !!task.unreadReplyId : !task.unreadReplyId) return;
+      const next = copyTaskSession(task);
+      next.unreadReplyId = reply || undefined;
+      // A visible answer would otherwise acknowledge itself on the very next frame.
+      if (id === this.selectedTaskId) {
+        this.deferredReadTaskId = reply ? id : '';
+        this.deferredReadReplyId = reply;
+      }
+      this.updateTask(next);
+    } else if (command === 'regenerate' && this.requireAppIdentity()) {
+      this.generatingTitle = true;
+      try {
+        await this.requestSessionTitle(id);
+      } catch (error) {
+        this.sessionActionError = (error as Error).message || this.localized($r('app.string.app_the_operation_failed_try_again_61'));
+      } finally { this.generatingTitle = false; }
+    }
+  }
+
+  private clearArchiveUndo(): void {
+    if (this.undoArchiveTimer !== -1) clearTimeout(this.undoArchiveTimer);
+    this.undoArchiveTimer = -1;
+    this.undoArchiveId = '';
+    this.undoArchivePinned = false;
+  }
+
+  private offerArchiveUndo(task: TaskSession): void {
+    this.clearArchiveUndo();
+    if (!sessionLocationAvailable(this.snapshot(), task)) {
+      this.toast(this.localized($r('app.string.application_chat_archived_history_preserved')));
+      return;
+    }
+    this.undoArchiveId = task.id;
+    this.undoArchivePinned = !!task.pinned;
+    this.undoArchiveTimer = setTimeout(() => this.clearArchiveUndo(), 8000);
+  }
+
+  private async undoSidebarArchive(): Promise<void> {
+    if (this.sessionActionBusy || !this.undoArchiveId || !this.store) return;
+    const id = this.undoArchiveId;
+    const pinned = this.undoArchivePinned;
+    this.clearArchiveUndo();
+    if (!this.tasks.some((task: TaskSession) => task.id === id && task.archived && !task.deletion)) return;
+    this.sessionActionBusy = true;
+    this.sessionActionError = '';
+    try {
+      this.store.stage(this.snapshot());
+      await ApplicationRuntime.service().archiveSessions([id], false);
+      if (pinned) await ApplicationRuntime.service().execute('pin_session', { sessionId: id, pinned: true }, '');
+      this.sidebarRowsRevision += 1;
+    } catch (error) {
+      this.sessionActionError = (error as Error).message || this.localized($r('app.string.app_could_not_restore_try_again_64'));
+    } finally { this.sessionActionBusy = false; }
+  }
+
   private async changeSessionOrganization(id: string, action: string, pinned?: boolean): Promise<void> {
     if (this.sessionActionBusy || !this.store || (action === 'pin' && pinned === undefined)) return;
     const task = this.tasks.find((item: TaskSession) => item.id === id);
     if (!task) return;
     if (action === 'archive' && ((this.voiceInput.busy && this.voiceInput.taskId === id) || (this.selectedTaskId === id &&
       (this.attachmentsBusy() || this.forkBusy)))) {
-      this.toast(this.localized($r('app.string.app_finish_uploading_forking_or_voice_input_in_this_session_34'))); return;
+      this.sessionActionError = this.localized($r('app.string.app_finish_uploading_forking_or_voice_input_in_this_session_34'));
+      return;
     }
-    this.sessionActionBusy = true; this.archiveError = '';
+    this.sessionActionBusy = true; this.archiveError = ''; this.sessionActionError = '';
     try {
       this.store.stage(this.snapshot());
       const result = action === 'pin' ?
         await ApplicationRuntime.service().execute('pin_session', { sessionId: id, pinned }, '') :
         await ApplicationRuntime.service().execute('archive_session', { sessionId: id, archived: action === 'archive' }, '');
-      this.toast(result);
+      if (action === 'archive') this.offerArchiveUndo(task);
+      else this.toast(result);
       // Pinning changes the top-level groups, not just this row's pin icon. Rebuild now and
       // reveal the pinned section so a new pin cannot appear to have vanished.
       if (action === 'pin' && pinned === true) {
@@ -1276,7 +1457,7 @@ struct Index {
     } catch (error) {
       const message = (error as Error).message || this.localized($r('app.string.app_the_operation_failed_try_again_61'));
       if (action === 'restore') this.archiveError = message;
-      else this.toast(message);
+      else this.sessionActionError = message;
     } finally { this.sessionActionBusy = false; }
   }
 
@@ -1292,6 +1473,14 @@ struct Index {
   }
 
   private revealProject(projectId: string, taskId: string = ''): void {
+    const selected = this.tasks.find((item: TaskSession) => item.id === taskId);
+    if (selected && this.sidebarScope !== 'tree') {
+      if (!inSessionScope(selected, this.sidebarScope)) this.sidebarScope = '';
+      if (selected.pinned) this.pinnedCollapsed = false;
+      else this.recentCollapsed = false;
+      this.navigationRevealId = (selected.pinned ? 'pinned-task-' : 'recent-task-') + taskId;
+      return;
+    }
     const project = this.projects.find((item: ProjectProfile) => item.id === projectId);
     if (!project) {
       if (isGlobalTask(this.tasks.find((task: TaskSession) => task.id === taskId))) {
@@ -1566,8 +1755,26 @@ struct Index {
     catch (error) { this.toast((error as Error).message); }
   }
   @State private forkBusy: boolean = false;
+  @State private messageActionError: string = '';
+
+  private forkSource(): TaskSession | undefined {
+    const task = this.task();
+    const sourceId = task?.forkOrigin?.sourceTaskId;
+    if (!sourceId || task.lastSentOrder || task.forkDraft) return undefined;
+    return this.tasks.find((item: TaskSession) => item.id === sourceId && !item.archived && !item.deletion);
+  }
+  private returnToSource(id: string): void {
+    const source = this.forkSource();
+    if (source && id === this.selectedTaskId) this.selectTask(source, '', true);
+  }
+
+  private showMessageError(taskId: string, error: Error): void {
+    if (taskId === this.selectedTaskId) this.messageActionError = error.message;
+  }
+
   private async forkAgent(messageId: string, editing: boolean = false): Promise<void> {
     const source = this.task(); if (!source || this.forkBusy || !this.store || (editing && this.attachmentsBusy())) return;
+    this.messageActionError = '';
     if (editing) this.forkBusy = true;
     try {
       const targetId = await ApplicationRuntime.forks().preview(source.id, messageId, editing);
@@ -1575,14 +1782,16 @@ struct Index {
         const target = this.tasks.find((task: TaskSession) => task.id === targetId);
         if (target) this.selectTask(target, '', true);
       }
-    } catch (error) { this.toast((error as Error).message); }
+      if (editing && this.selectedTaskId === source.id) this.restoreShortcutFocus();
+    } catch (error) { this.showMessageError(source.id, error as Error); }
     finally { if (editing) this.forkBusy = false; }
   }
   private async sendEditedMessage(task: TaskSession): Promise<void> {
     if (!task.forkDraft?.entryId || this.forkBusy) return;
     this.forkBusy = true;
+    this.messageActionError = '';
     try { await ApplicationRuntime.forks().sendEdited(task.id); }
-    catch (error) { this.toast((error as Error).message); }
+    catch (error) { this.showMessageError(task.id, error as Error); }
     finally { this.forkBusy = false; }
   }
 
@@ -1600,8 +1809,13 @@ struct Index {
     const source = this.task(); if (!source?.forkDraft || this.forkBusy) return;
     if (this.attachmentsBusy()) this.cancelAttachmentUploads();
     this.forkBusy = true;
-    try { if (await ApplicationRuntime.forks().cancelPreview(source.id)) this.toast(this.localized($r('app.string.app_returned_to_the_original_session_the_pending_branch_draft_75'))); }
-    catch (error) { this.toast((error as Error).message); }
+    this.messageActionError = '';
+    try {
+      if (await ApplicationRuntime.forks().cancelPreview(source.id)) {
+        this.toast(this.localized($r('app.string.app_returned_to_the_original_session_the_pending_branch_draft_75')));
+      }
+      if (this.selectedTaskId === source.id) this.restoreShortcutFocus();
+    } catch (error) { this.showMessageError(source.id, error as Error); }
     finally { this.forkBusy = false; }
   }
   private prepareForkTarget(target: TaskSession, _host: HostProfile): Promise<void> { return ApplicationRuntime.forks().prepareTarget(target.id); }
@@ -1635,6 +1849,10 @@ struct Index {
   }
 
   private onSelectedTaskChanged(resume: boolean = false): void {
+    if (this.deferredReadTaskId !== this.selectedTaskId) {
+      this.deferredReadTaskId = ''; this.deferredReadReplyId = '';
+    }
+    if (this.dock.taskId !== this.selectedTaskId) this.dockMaximized = false;
     if (this.browserScopeTaskId !== this.selectedTaskId) {
       this.browserScopeTaskId = this.selectedTaskId;
       this.browserSelectionEpoch++;
@@ -1647,10 +1865,16 @@ struct Index {
     if (!this.ready || !this.selectedTaskId) return;
     if (this.ensureTaskWorkspace()) this.saveSoon();
     const entered = this.lastAgentEntryTaskId !== this.selectedTaskId;
-    if (entered) { this.identitySendFailure = ''; this.terminalFocusTarget = ''; this.rememberRecentTask(this.task()); }
+    if (entered) { this.messageActionError = ''; this.identitySendFailure = ''; this.terminalFocusTarget = ''; this.rememberRecentTask(this.task()); }
     this.lastAgentEntryTaskId = this.selectedTaskId;
-    if (isGlobalTask(this.task())) {
+    if (entered) {
+      if (!inSessionScope(this.task(), this.sidebarScope)) this.sidebarScope = '';
+      if (this.collapsedDays.length && !this.navigationRows().some((row: ProjectNavigationRow) => row.task?.id === this.selectedTaskId)) {
+        this.collapsedDays = [];
+      }
       this.restoreTaskTools();
+    }
+    if (isGlobalTask(this.task())) {
       try { this.agentView = LocalAgentRuntime.manager().open(this.task()); }
       catch (error) { this.agentView = LocalAgentRuntime.manager().view(this.selectedTaskId); this.agentView.error = (error as Error).message; }
       this.observeSessionActivity(this.task(), this.agentView);
@@ -1677,6 +1901,9 @@ struct Index {
     const original = this.tasks.find((item: TaskSession) => item.id === view.taskId);
     if (!original) return;
     if (!view.snapshot) { this.observeSessionActivity(original, view); return; }
+    if (original.forkDraft?.editing && original.forkDraft.entryId === view.acceptedEditEntryId && this.selectedTaskId === original.id) {
+      this.messageActionError = '';
+    }
     const source = original.forkDraft?.editing && original.forkDraft.entryId === view.acceptedEditEntryId ? this.restoreForkSource(original) : original;
     let task = projectAgentConversation(source, view.snapshot, view.acceptedEditEntryId ? '' : view.acceptedPrompt ?? '');
     this.observeSessionActivity(task, view);
@@ -1825,6 +2052,12 @@ struct Index {
   }
 
   private pruneBrowserTabs(): void {
+    this.taskTools.forEach((_state: TaskToolTabs, id: string) => {
+      if (!this.tasks.some((task: TaskSession) => task.id === id && !task.archived)) this.taskTools.delete(id);
+    });
+    this.taskDocks.forEach((_state: TerminalDock, id: string) => {
+      if (!this.tasks.some((task: TaskSession) => task.id === id && !task.archived)) this.taskDocks.delete(id);
+    });
     if (!this.browserTabs.length) return;
     const retained = this.browserTabs.filter((tab: SessionBrowserTab): boolean => {
       const task = this.tasks.find((item: TaskSession): boolean => item.id === tab.taskId && item.hostId === tab.hostId);
@@ -1834,26 +2067,124 @@ struct Index {
     if (retained.length !== this.browserTabs.length) this.browserTabs = retained;
   }
 
+  private rememberTools(id: string = ''): void {
+    if (!this.selectedTaskId || !this.task()) return;
+    const workspace = this.workspace();
+    if (id) this.toolPickerOpen = false;
+    if (id && !this.toolIds.includes(id)) this.toolIds = this.toolIds.concat([id]);
+    if (id && this.dock.ids.includes(id)) this.restoreTerminalDock();
+    const activeId = id || (this.selectedBrowserTab() ? BROWSER_VIEW : activeWorkspaceTool(workspace)?.id ?? '');
+    this.taskTools.set(this.selectedTaskId, { workspaceId: workspace.id, ids: this.toolIds.slice(),
+      activeId: this.toolIds.includes(activeId) ? activeId : '', expanded: this.toolsOpen });
+  }
+
   private restoreTaskTools(): void {
+    this.toolCloseError = ''; this.toolPickerOpen = false;
+    if (!this.selectedTaskId || !this.task()) { this.toolsOpen = false; this.toolIds = []; this.dock = emptyDock(); return; }
     const tab = this.selectedBrowserTab();
-    if (tab) {
-      if (tab.expanded) this.browserTabs = showSessionBrowser(this.browserTabs, tab.taskId, tab.hostId);
-      this.toolsOpen = tab.expanded;
-    } else this.toolsOpen = this.selectedTaskId ? this.workspace().toolsVisible !== false : false;
+    const workspace = this.workspace();
+    const saved = this.taskTools.get(this.selectedTaskId);
+    const desktop = this.usesTerminalDock();
+    const view = taskToolTabs(workspace, saved, !!tab, !!tab?.expanded,
+      workspaceArkWebAvailable(isGlobalTask(this.task()), this.workspaceHost()), desktop);
+    if (tab?.expanded) this.browserTabs = showSessionBrowser(this.browserTabs, tab.taskId, tab.hostId);
+    if (view.activeId && view.activeId !== BROWSER_VIEW && view.activeId !== workspace.activeTabId) {
+      this.updateWorkspace(activateTool(workspace, view.activeId));
+    }
+    this.toolIds = view.ids;
+    this.restoreTerminalDock();
+    const active = activeWorkspaceTool(workspace);
+    if (desktop && !saved && !this.dock.ids.length && workspace.activeTabId && workspace.toolsVisible !== false && active?.kind === 'terminal') {
+      this.saveDock(dockSelection(this.dock, active.id));
+    }
+    this.toolsOpen = view.expanded;
+    this.taskTools.set(this.selectedTaskId, view);
+  }
+
+  private confirmTerminalEnd(ids: string[], end: () => void, reconnected: boolean = false): void {
+    const taskId = this.selectedTaskId;
+    const workspace = this.workspace();
+    const tabs = workspace.tabs.filter((tab: ToolSession) => tab.kind === 'terminal' && ids.includes(tab.id));
+    if (!tabs.length || tabs.length !== ids.length) return;
+    const generations = ids.map((id: string) => SshRuntime.manager().state(id).generation);
+    const title = ids.length === 1 ? this.localized($r('app.string.workspace_close_terminal_question'), toolSessionLabel(tabs[0])) :
+      this.localized($r('app.string.wb_close_terminals_question'), ids.length);
+    this.getUIContext().showAlertDialog({
+      title: title,
+      message: this.localized(reconnected ? $r('app.string.workspace_the_terminal_just_reconnected_confirm_again_to_disconnect') :
+        $r('app.string.workspace_the_ssh_connection_will_close_commands_running_remotely')),
+      primaryButton: { value: this.localized($r('app.string.workspace_keep_terminal')), action: () => {} },
+      secondaryButton: { value: this.localized($r('app.string.workspace_disconnect_and_close')), action: () => {
+        if (this.selectedTaskId !== taskId || !this.task() || this.workspace().id !== workspace.id) return;
+        const current = this.workspace().tabs;
+        if (!ids.every((id: string) => current.some((tab: ToolSession) => tab.id === id && tab.kind === 'terminal'))) return;
+        if (ids.some((id: string, index: number) => SshRuntime.manager().state(id).generation !== generations[index])) {
+          this.confirmTerminalEnd(ids, end, true);
+        } else end();
+      } }
+    });
+  }
+
+  private closeTabView(id: string, others: boolean = false): void {
+    if (!this.toolIds.includes(id)) return;
+    this.toolCloseError = '';
+    const closing = this.toolIds.filter((key: string) => others ? key !== id : key === id);
+    const terminals = this.workspace().tabs.filter((tab: ToolSession) => tab.kind === 'terminal' && closing.includes(tab.id))
+      .map((tab: ToolSession) => tab.id);
+    if (terminals.length) {
+      this.confirmTerminalEnd(terminals, () => { void this.endToolTabs(terminals, others ? id : ''); });
+      return;
+    }
+    this.dismissToolViews(id, others);
+  }
+
+  private async endToolTabs(ids: string[], keep: string): Promise<void> {
+    const taskId = this.selectedTaskId;
+    for (const id of ids) {
+      if (this.selectedTaskId !== taskId || !this.toolIds.includes(id) || !(await this.closeTool(id))) return;
+    }
+    if (this.selectedTaskId !== taskId) return;
+    if (keep && this.toolIds.includes(keep)) this.closeTabView(keep, true);
+    else if (!this.toolIds.length) this.showEmptyToolStrip();
+  }
+
+  private dismissToolViews(id: string, others: boolean): void {
+    this.rememberTools();
+    const saved = this.taskTools.get(this.selectedTaskId);
+    if (!saved) return;
+    this.toolPickerOpen = false;
+    const next = dismissToolTab(saved, id, others);
+    this.toolIds = next.ids;
+    this.taskTools.set(this.selectedTaskId, next);
+    if (next.activeId && next.activeId !== saved.activeId) this.selectTool(next.activeId);
+    if (!next.activeId) this.showEmptyToolStrip();
+  }
+
+  private showEmptyToolStrip(): void {
+    this.leaveBrowserTool(); this.dismissKeyboard();
+    const workspace = this.workspace();
+    if (workspace.activeTabId) {
+      workspace.activeTabId = '';
+      this.updateWorkspace(workspace);
+    }
+    this.focusSurfacePicker();
+    if (this.wideToolsMaximized) this.wideToolsMaximized = false;
   }
 
   private setToolsVisible(visible: boolean): void {
+    if (!visible) this.toolPickerOpen = false;
     this.resetSplitResize();
     const tab = this.selectedBrowserTab();
     if (tab) {
       if (!visible) this.browserSelectionEpoch++;
       this.browserTabs = visible ? showSessionBrowser(this.browserTabs, tab.taskId, tab.hostId) : hideSessionBrowser(this.browserTabs, tab, true);
-      this.toolsOpen = visible;
+      this.toolsOpen = visible; this.rememberTools(BROWSER_VIEW);
       return;
     }
     this.toolsOpen = visible;
     if (!this.task()) return;
     const workspace = this.workspace(); workspace.toolsVisible = visible; this.updateWorkspace(workspace);
+    this.rememberTools();
   }
 
   private leaveBrowserTool(): void {
@@ -1869,7 +2200,7 @@ struct Index {
   }
 
   private browserWorkbenchVisible(): boolean {
-    return this.ready && this.workbenchForeground && this.workspaceVisible() && !this.creationDialogOpen() &&
+    return this.ready && this.workbenchForeground && this.workspaceVisible() && !this.dockFullscreen() && !this.creationDialogOpen() &&
       !this.quickSwitchOpen && !this.identityPageVisible() && !this.imagePreviewActive;
   }
 
@@ -1914,10 +2245,17 @@ struct Index {
     this.resetSplitResize();
     this.terminalFocusTarget = '';
     this.browserTabs = showSessionBrowser(this.browserTabs, taskId, hostId);
-    this.toolsOpen = true;
+    this.toolsOpen = true; this.rememberTools(BROWSER_VIEW);
   }
 
   private async openTool(kind: ToolKind, createNew: boolean = false): Promise<void> {
+    if (kind === 'terminal' && this.usesTerminalDock()) {
+      if (!this.prepareDock()) return;
+      if (createNew || !this.dock.ids.length) await this.addDockTerminal(false);
+      else this.selectDockTerminal(this.dock.selected, true);
+      return;
+    }
+    this.dockMaximized = false;
     if (kind !== 'terminal') this.dismissKeyboard(); else ChatTextSelection.dismiss();
     const task = this.task();
     if (!task) return;
@@ -1930,10 +2268,31 @@ struct Index {
       else await ApplicationRuntime.workspace().openTool(task.id, kind, createNew);
       if (this.selectedTaskId !== task.id) return;
       this.leaveBrowserTool();
+      this.rememberTools(activeWorkspaceTool(this.workspace())?.id);
       this.setToolsVisible(true);
       if (kind === 'terminal') this.requestTerminalFocus();
     } catch (error) { this.toast((error as Error).message); }
   }
+  private async quoteIntoDraft(id: string, text: string, side: boolean): Promise<void> {
+    if (id !== this.selectedTaskId || !text.trim() || this.task()?.archived) return;
+    const quote = '> ' + text.trimEnd().replace(/\n/g, '\n> ') + '\n';
+    if (!side) {
+      const draft = this.task().draft;
+      this.setDraft((draft ? draft + '\n\n' : '') + quote, id);
+      if (this.wideToolsMaximized) this.wideToolsMaximized = false;
+      if (!this.chatVisible()) this.returnToChat();
+      this.restoreShortcutFocus(); return;
+    }
+    await this.openTool('side-chat');
+    if (id !== this.selectedTaskId || !this.toolsOpen || this.activeToolKind() !== 'side-chat') return;
+    const view = this.sideChats.view(id);
+    if (view.requestId) { this.sideChats.error(id, 'existing_draft'); return; }
+    const next = (view.draft ? view.draft + '\n\n' : '') + quote;
+    if (next.length > SIDE_QUESTION_MAX) { this.sideChats.error(id, 'length'); return; }
+    this.sideChats.draft(id, next);
+    this.restoreShortcutFocus('side-composer');
+  }
+
   private async openTurnDiff(taskId: string, turnId: string, path: string): Promise<void> {
     if (this.task()?.id !== taskId) return;
     try {
@@ -1946,24 +2305,173 @@ struct Index {
     } catch (error) { this.toast((error as Error).message); }
   }
 
+  private usesTerminalDock(): boolean {
+    const task = this.task();
+    return desktopWindowChrome(deviceInfo.deviceType) && !!task && task.id === this.selectedTaskId && !!task.hostId && !isGlobalTask(task);
+  }
+
+  private dockAvailable(): boolean {
+    if (!this.usesTerminalDock() || this.task().archived || this.agentNeedsInteraction()) return false;
+    const host = this.workspaceHost();
+    return !!host && !host.removed && host.id === this.task().hostId;
+  }
+
+  private prepareDock(): boolean {
+    if (!this.dockAvailable()) return false;
+    this.wideToolsMaximized = false;
+    this.toolPickerOpen = false;
+    if (this.toolsOpen && (!this.toolIds.length || !this.chatVisible())) this.returnToChat();
+    return true;
+  }
+
+  private dockVisible(): boolean {
+    return this.dock.open && this.dock.taskId === this.selectedTaskId && this.chatVisible() && this.dockAvailable() &&
+      this.dock.workspaceId === workspaceKey(this.task().hostId, this.task().directory);
+  }
+
+  private dockFullscreen(): boolean {
+    return this.dockMaximized && this.dock.open && this.dock.taskId === this.selectedTaskId && this.dockAvailable() &&
+      !this.settingsPages.length && !this.setupOpen && !this.connectionOpen && !this.creationDialogOpen() && !this.archivesOpen;
+  }
+
+  private toggleDockFullscreen(): void {
+    if (!this.dockVisible()) return;
+    this.resetSplitResize();
+    const selected = this.dock.selected;
+    const taskId = this.selectedTaskId;
+    const maximize = !this.dockMaximized;
+    this.dockMaximized = maximize;
+    // Removing the focused toolbar can temporarily focus the first Web in a split.
+    this.shortcutFrame.request(this.getUIContext(), (): void => {
+      if (this.selectedTaskId === taskId && this.dockMaximized === maximize && this.dockVisible() && this.dock.ids.includes(selected)) {
+        this.selectDockTerminal(selected, true);
+      }
+    });
+  }
+
+  private dockInTools(): boolean { return this.toolsOpen && this.chatVisible() && this.toolContentWidth() >= 400; }
+
+  private terminalHeight(): number {
+    if (!this.dockVisible()) return 0;
+    if (this.dockFullscreen()) return this.viewportHeight;
+    return Math.min(this.viewportHeight, dockHeight(Math.max(360, this.viewportHeight), this.dockPreferredHeight));
+  }
+
+  private saveDock(next: TerminalDock): void {
+    if (!next.open || next.taskId !== this.dock.taskId) this.dockMaximized = false;
+    this.dock = next;
+    if (next.ids.length) this.taskDocks.set(next.taskId, next);
+    else this.taskDocks.delete(next.taskId);
+  }
+
+  private restoreTerminalDock(): void {
+    if (this.dock.taskId !== this.selectedTaskId) this.dockError = '';
+    const saved = this.taskDocks.get(this.selectedTaskId);
+    this.saveDock(restoreDock(this.selectedTaskId, this.workspace(), saved, this.toolIds));
+  }
+
+  private toggleDock(): void {
+    const visible = this.dockVisible();
+    if (!visible && !this.prepareDock()) return;
+    if (!this.dock.open && !this.dock.ids.length) { void this.addDockTerminal(false); return; }
+    this.dockError = '';
+    if (visible) {
+      this.dismissKeyboard(); this.saveDock(setDockOpen(this.dock, false));
+    } else this.selectDockTerminal(this.dock.selected, true);
+  }
+
+  private selectDockTerminal(id: string, focus: boolean): void {
+    if (!this.dockAvailable() || this.dock.taskId !== this.selectedTaskId || !this.dock.ids.includes(id)) return;
+    this.saveDock(dockSelection(this.dock, id));
+    if (focus) this.focusDockTerminal(id);
+    else this.terminalFocusTarget = '';
+  }
+
+  private focusDockTerminal(id: string): void {
+    if (!this.dockVisible() || !this.workspaceVisible()) return;
+    ChatTextSelection.dismiss();
+    this.terminalFocusTarget = id; this.terminalFocusRequest++;
+  }
+
+  private splitDockTerminals(): void {
+    if (!this.dockVisible() || !dockCanSplit(this.chatWidth()) || this.dockBusy) return;
+    if (this.dock.ids.length < 2) { void this.addDockTerminal(true); return; }
+    this.saveDock(toggleDockSplit(this.dock));
+    this.focusDockTerminal(this.dock.selected);
+  }
+
+  private async addDockTerminal(split: boolean): Promise<void> {
+    if (!this.dockAvailable() || !this.chatVisible() || this.dockBusy) return;
+    const taskId = this.selectedTaskId;
+    const workspaceId = this.workspace().id;
+    const wasOpen = this.dock.open;
+    this.dockBusy = true; this.dockError = '';
+    try {
+      const id = await ApplicationRuntime.workspace().createDockTerminal(taskId);
+      if (this.selectedTaskId !== taskId || !this.task() || this.workspace().id !== workspaceId || !this.dockAvailable()) return;
+      const base = restoreDock(taskId, this.workspace(), this.dock, this.toolIds);
+      if (!this.workspace().tabs.some((tab: ToolSession) => tab.id === id && tab.kind === 'terminal') || this.toolIds.includes(id)) return;
+      const next = dockSelection(base, id, split);
+      if (wasOpen && base.ids.length && !base.open) next.open = false;
+      this.saveDock(next);
+      this.focusDockTerminal(id);
+    } catch (error) {
+      if (this.selectedTaskId === taskId) this.dockError = (error as Error).message;
+    } finally { this.dockBusy = false; }
+  }
+
+  private async endDockTerminal(id: string): Promise<void> {
+    if (this.dockBusy || !this.dockVisible() || !this.dock.ids.includes(id)) return;
+    const taskId = this.selectedTaskId;
+    this.dockBusy = true; this.dockError = '';
+    try {
+      await ApplicationRuntime.workspace().closeTerminal(id);
+      if (this.terminalFocusTarget === id) this.terminalFocusTarget = '';
+      if (taskId === this.selectedTaskId && this.task()) this.restoreTerminalDock();
+    } catch (error) {
+      if (this.selectedTaskId === taskId) this.dockError = (error as Error).message;
+    } finally { this.dockBusy = false; }
+  }
+
   private requestTerminalFocus(): void {
+    if (this.dockVisible()) { this.focusDockTerminal(this.dock.selected); return; }
     const terminal = activeWorkspaceTool(this.workspace());
     if (terminal?.kind !== 'terminal' || this.workspaceHost()?.removed) { this.terminalFocusTarget = ''; return; }
     this.terminalFocusTarget = terminal.id; this.terminalFocusRequest++;
   }
 
   private selectTool(id: string): void {
+    if (id === BROWSER_VIEW) { void this.openTool('browser'); return; }
+    if (this.usesTerminalDock() && this.workspace().tabs.some((tab: ToolSession) => tab.id === id && tab.kind === 'terminal')) {
+      if (!this.prepareDock()) return;
+      this.saveDock(dockSelection(this.dock, id));
+      this.focusDockTerminal(id);
+      return;
+    }
+    if (!this.workspace().tabs.some((tab: ToolSession) => tab.id === id)) return;
     this.leaveBrowserTool();
     const next = activateTool(this.workspace(), id);
     if (activeWorkspaceTool(next)?.kind !== 'terminal') this.dismissKeyboard();
     else ChatTextSelection.dismiss();
     this.updateWorkspace(next);
+    this.rememberTools(id);
     if (activeWorkspaceTool(next)?.kind === 'terminal') this.requestTerminalFocus();
   }
 
-  private async closeTool(id: string): Promise<void> {
+  private async closeTool(id: string): Promise<boolean> {
     this.dismissKeyboard();
-    try { await ApplicationRuntime.workspace().closeTool(id); } catch (error) { this.toast((error as Error).message); }
+    const selected = this.selectedTaskId;
+    try {
+      await ApplicationRuntime.workspace().closeTool(id);
+      this.taskTools.forEach((state: TaskToolTabs, taskId: string) => {
+        if (state.ids.includes(id)) this.taskTools.set(taskId, dismissToolTab(state, id, false));
+      });
+      if (selected === this.selectedTaskId) this.restoreTaskTools();
+      return true;
+    } catch (error) {
+      if (selected === this.selectedTaskId) this.toolCloseError = (error as Error).message;
+      return false;
+    }
   }
 
   private openSessionRequest(): void {
@@ -1988,6 +2496,11 @@ struct Index {
       const current = this.tasks.find((item: TaskSession) => item.id === task.id);
       if (!current || current.archived || (!isGlobalTask(current) &&
         !this.projects.some((project: ProjectProfile) => project.id === current.projectId))) return;
+      if (this.deferredReadTaskId === current.id && this.selectedTaskId === current.id) {
+        const marked = this.deferredReadReplyId;
+        this.deferredReadTaskId = ''; this.deferredReadReplyId = '';
+        if (current.unreadReplyId === marked) this.sessionCommand(current.id, 'read');
+      }
       this.selectedTaskId = current.id; this.ensureTaskWorkspace(); this.rememberRecentTask(current);
       if (shortcut === 'recent' && !this.recentCollapsed) this.navigationRevealId = 'recent-task-' + current.id;
       else if (shortcut === 'pinned' && current.pinned && !this.pinnedCollapsed) this.navigationRevealId = 'pinned-task-' + current.id;
@@ -1998,6 +2511,8 @@ struct Index {
     });
   }
 
+  private workbenchFullscreen(): boolean { return this.dockFullscreen() || this.toolFullscreen(); }
+
   private toolFullscreen(): boolean {
     return this.wideToolsMaximized && this.toolsOpen && this.selectedTaskId !== '' && this.settingsPages.length === 0 &&
       !this.setupOpen && !this.connectionOpen && !this.creationDialogOpen();
@@ -2005,9 +2520,9 @@ struct Index {
 
   private onFocusLayoutChanged(): void {
     if (this.voiceInput.taskId && (this.settingsPages.length > 0 || this.setupOpen || this.connectionOpen ||
-      this.creationDialogOpen() || this.wideToolsMaximized)) this.voiceController?.cancel();
+      this.creationDialogOpen() || this.wideToolsMaximized || this.dockMaximized)) this.voiceController?.cancel();
     if (this.splitDragTaskId && !this.splitResizeContextValid()) this.resetSplitResize();
-    WorkbenchWindowController.setFullscreen(this.toolFullscreen());
+    WorkbenchWindowController.setFullscreen(this.workbenchFullscreen(), this.dockFullscreen());
     this.updateKeyboardAvoidMode();
   }
 
@@ -2017,37 +2532,62 @@ struct Index {
   }
 
   private chatVisible(): boolean {
-    return workbenchPaneMode(this.contentWidth(), this.toolsOpen, this.wideToolsMaximized) !== 'tools';
+    return this.dockFullscreen() || workbenchPaneMode(this.contentWidth(), this.toolsOpen, this.wideToolsMaximized) !== 'tools';
   }
   private chatWidth(): number {
-    if (!this.toolsOpen) return this.contentWidth();
+    if (!this.toolsOpen || this.dockFullscreen()) return this.contentWidth();
     return workbenchChatWidth(this.contentWidth(), this.splitRatio) + this.splitOverdrag;
   }
 
   private workspaceVisible(): boolean {
-    if (this.toolFullscreen()) return this.workbenchForeground;
+    if (this.workbenchFullscreen()) return this.workbenchForeground;
     return !this.archivesOpen && this.workbenchForeground && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen && !this.taskDrawerVisible() &&
       (this.activeOverlay === '' || (this.activeOverlay === 'tasks' && this.canPinProjects()));
   }
   private conversationVisible(): boolean {
-    return !this.identityPageVisible() && this.workbenchForeground && this.workspaceVisible() && this.chatVisible() && !this.agentNeedsInteraction() &&
-      !this.creationDialogOpen() && !this.projectPageOpen && !this.managedKind;
+    return !this.identityPageVisible() && this.workbenchForeground && this.workspaceVisible() && this.chatVisible() && !this.dockFullscreen() &&
+      !this.agentNeedsInteraction() && !this.creationDialogOpen() && !this.projectPageOpen && !this.managedKind;
   }
   private acknowledgeReply(taskId: string, replyId: string): void {
+    if (this.deferredReadTaskId === taskId && this.deferredReadReplyId === replyId) return;
     if (!this.ready || taskId !== this.selectedTaskId || !this.conversationVisible()) return;
     const current = this.tasks.find((task: TaskSession) => task.id === taskId);
     if (!current || current.archived || current.forkDraft || current.unreadReplyId !== replyId || !replyId) return;
     const next = copyTaskSession(current); next.unreadReplyId = undefined; this.updateTask(next);
   }
-  private returnToChat(): void { this.dismissKeyboard(); this.setToolsVisible(false); }
+  private returnToChat(): void {
+    this.dismissKeyboard(); this.setToolsVisible(false); this.wideToolsMaximized = false;
+  }
 
-  private restoreWorkspace(): void { this.dismissKeyboard(); this.setToolsVisible(true); }
+  // The picker temporarily covers a tab. Never record it as a tab or change the workspace selection.
+  private toggleToolPicker(): void {
+    if (!this.toolsOpen || !this.toolIds.length) return;
+    this.dismissKeyboard();
+    this.toolPickerOpen = !this.toolPickerOpen;
+    if (this.toolPickerOpen) this.focusSurfacePicker();
+    else if (this.activeToolKind() === 'terminal') this.requestTerminalFocus();
+  }
 
-  private sidebarHandleX(): number {
-    // The expanded tab straddles the divider so it never covers sidebar rows or message text.
-    if (this.pinnedProjectsVisible()) return Math.max(0, this.projectNavWidth() - 22);
-    if (this.taskDrawerVisible()) return Math.max(0, this.projectDrawerWidth() - 44);
-    return 0;
+  private surfacePickerVisible(): boolean {
+    return this.toolsOpen && (this.toolPickerOpen || !this.toolIds.length) && this.workspaceVisible();
+  }
+
+  private focusSurfacePicker(): void {
+    if (!this.surfacePickerVisible()) return;
+    const taskId = this.selectedTaskId;
+    this.shortcutFrame.request(this.getUIContext(), (): void => {
+      if (taskId !== this.selectedTaskId || !this.surfacePickerVisible()) return;
+      try { this.getUIContext().getFocusController().requestFocus('surface-tree'); } catch { }
+    });
+  }
+  private restoreWorkspace(): void {
+    this.dismissKeyboard();
+    this.setToolsVisible(true);
+    this.focusSurfacePicker();
+  }
+
+  private resizeSidebar(offset: number): void {
+    if (this.pinnedProjectsVisible()) this.sidebarWidth = projectPaneWidth(this.viewportWidth, this.initialSidebarWidth + offset);
   }
 
   private changeLayout(action: WorkbenchLayoutAction): void {
@@ -2056,7 +2596,6 @@ struct Index {
       if (this.pinnedProjectsVisible() || this.taskDrawerVisible()) this.closeProjectNavigation();
       else this.openTaskDrawer();
     } else if (action === 'tools') this.toggleWorkspace();
-    else if (action === 'rail') this.railHidden = !this.railHidden;
     else {
       this.wideToolsMaximized = action === 'maximize'; this.restoreWorkspace();
     }
@@ -2174,7 +2713,7 @@ struct Index {
       const task = await ApplicationRuntime.management().createSession(undefined, undefined, true, selectedId);
       if (!this.creationNavigationCurrent(request, generation, selectedId)) return;
       this.wideToolsMaximized = false; this.selectedTaskId = task.id; this.ensureTaskWorkspace();
-      this.toolsOpen = this.workspace().toolsVisible !== false;
+      this.restoreTaskTools();
       this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = '';
       this.dismissKeyboard(); this.dismissOverlays(); this.persist();
     } catch (error) { if (this.creationNavigationCurrent(request, generation, selectedId)) this.toast((error as Error).message); }
@@ -2243,7 +2782,7 @@ struct Index {
       this.ensureTaskWorkspace();
       this.dismissKeyboard(); this.newTaskPageOpen = false; this.projectPageOpen = false; this.managedKind = '';
       this.dismissOverlays(); this.wideToolsMaximized = false;
-      this.toolsOpen = this.workspace().toolsVisible !== false;
+      this.restoreTaskTools();
       if (workbenchPaneMode(this.contentWidth(), this.toolsOpen, false) !== 'split') this.setToolsVisible(false);
       this.persist();
     } catch (error) { if (this.creationNavigationCurrent(request, generation, selectedId)) this.toast((error as Error).message); }
@@ -2269,8 +2808,9 @@ struct Index {
 
   @State private managedBaselineName: string = '';
 
-  private openManagement(kind: string, id: string): void {
+  private openManagement(kind: string, id: string, renameOnly: boolean = false): void {
     this.navigateSafely(() => {
+      this.renameOnly = renameOnly;
       this.managedKind = kind; this.managedId = id;
       this.managedName = kind === 'project' ? this.projects.find((item: ProjectProfile) => item.id === id)?.name ?? '' :
         this.tasks.find((item: TaskSession) => item.id === id)?.title ?? '';
@@ -2307,12 +2847,19 @@ struct Index {
   private managedLocalOnly(): boolean { return managedLocalOnly(this.snapshot(), this.managedTarget()); }
   private managedLastRecords(): boolean { return managedLastRecords(this.snapshot(), this.managedTarget()); }
 
+  private async requestSessionTitle(id: string): Promise<string> {
+    const previous = this.tasks.find((task: TaskSession) => task.id === id)?.title;
+    const title = await ApplicationRuntime.sessionNaming().regenerate(id, ApplicationRuntime.sessions());
+    if (title === previous) this.toast(this.localized($r('app.string.session_title_unchanged')));
+    return title;
+  }
+
   private async regenerateSessionTitle(): Promise<void> {
     if (!this.requireAppIdentity()) return;
     if (this.managementBusy || this.managedKind !== 'task') return;
     const id = this.managedId; this.managementBusy = true; this.managementError = '';
     try {
-      const title = await ApplicationRuntime.sessionNaming().regenerate(id);
+      const title = await this.requestSessionTitle(id);
       if (this.managedId === id) { this.managedName = title; this.managedBaselineName = title; }
     } catch (error) { if (this.managedId === id) this.managementError = (error as Error).message; }
     finally { this.managementBusy = false; }
@@ -2355,7 +2902,9 @@ struct Index {
             onOpenTurnDiff: (taskId: string, turnId: string, path: string) => this.openTurnDiff(taskId, turnId, path),
             onReadChanges: (taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, turnId, path),
             agentStatus: this.agentView.status, agentError: this.agentView.connectionError ?? '',
-            agentErrorKind: this.agentView.errorKind ?? 'connection',
+            agentErrorKind: this.agentView.errorKind ?? 'connection', failureCode: this.agentView.snapshot?.lastError?.code ?? '',
+            sshDisconnected: !this.agentView.connected && !isGlobalTask(this.task()) &&
+              (this.agentView.sshState.phase === 'closed' || this.agentView.sshState.phase === 'error'),
             feedbackConnectionId: this.connectionFeedbackId(), feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
             onFeedback: (target: FeedbackTarget) => { this.reportAgentError(target); },
             agentConnected: this.agentView.connected, agentBusy: this.agentView.busy || this.forkBusy || this.agentView.synchronizing === true,
@@ -2371,14 +2920,16 @@ struct Index {
             onCancelQueued: (requestId: string) => { this.cancelQueuedAgent(requestId); },
             onSteerQueued: (requestId: string) => this.steerQueuedAgent(requestId),
             onDismissQueued: async (requestId: string): Promise<void> => { await ApplicationRuntime.sessions().dismissQueued(this.selectedTaskId, requestId); },
-            onCancelFork: () => this.cancelForkPreview(),
+            onCancelFork: () => this.cancelForkPreview(), messageActionError: this.messageActionError,
+            sourceTitle: this.forkSource()?.title ?? '', onReturnToSource: (id: string) => this.returnToSource(id),
             interrupted: this.agentView.snapshot?.status === 'interrupted',
             failedRun: this.agentView.snapshot?.status === 'failed',
             recoveryBlocked: this.agentView.snapshot?.lastError?.code === 'RECOVERY_CONFLICT',
             onEdit: (messageId: string) => { this.forkAgent(messageId, true); }, onContinue: () => this.continueAgent(),
             onCompact: () => { this.compactAgent(); }, onFork: (messageId: string) => { this.forkAgent(messageId); },
             accounts: this.conversationAccounts(), selectedModel: this.agentView.model, modelSelectionError: this.modelSelectionMessage(), selectedAccountId: this.agentView.accountId, selectedModelId: this.agentView.modelId, selectedThinkingLevel: this.agentView.thinkingLevel, selectedFastMode: this.agentView.fastMode ?? false,
-            executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
+            executionHistory: this.agentView.tools, viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight - this.terminalHeight(),
+            showDockToggle: this.dockAvailable() && !this.dockInTools(), dockOpen: this.dockVisible(), onToggleDock: () => this.toggleDock(),
             paneVisible: this.conversationVisible(),
             promptSuggestion: this.visiblePromptSuggestion(this.selectedTaskId),
             identitySendPending: !!this.identitySendTask && this.identitySendTask === this.selectedTaskId,
@@ -2398,7 +2949,11 @@ struct Index {
             onContextBranches: (taskId: string) => this.loadContextBranches(taskId),
             onContextBranch: (taskId: string, ref: string, currentRef: string, head: string) => this.switchContextBranch(taskId, ref, currentRef, head),
             projectsVisible: this.pinnedProjectsVisible() || this.taskDrawerVisible(), toolsVisible: this.toolsOpen,
-            sidebarOpen: this.pinnedProjectsVisible() || this.taskDrawerVisible(), sidebarDockable: this.canPinProjects(),
+            sidebarOpen: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
+            onManageCurrent: () => this.openManagement('task', this.selectedTaskId),
+            onManageHost: (host: HostProfile) => this.manageMachine(host),
+            onManageProject: (id: string) => this.openManagement('project', id),
+            onQuoteReply: (id: string, text: string, side: boolean) => this.quoteIntoDraft(id, text, side),
             onOpenSidebar: () => this.changeLayout('projects'),
             toolKind: this.activeToolKind(),
             onToggleTools: () => this.toggleWorkspace(),
@@ -2412,13 +2967,30 @@ struct Index {
             voiceInput: this.voiceInput,
             onVoice: () => this.startVoice(), onVoiceFinish: () => { this.voiceController?.finish(); },
             onVoiceCancel: () => this.voiceController?.cancel(this.voiceInput.busy) }).layoutWeight(1).width('100%')
-            .visibility(this.agentNeedsInteraction() ? Visibility.None : Visibility.Visible)
+            .visibility(this.agentNeedsInteraction() || this.dockFullscreen() ? Visibility.None : Visibility.Visible)
             .bindSheet(this.uploads.authOpen, this.attachmentAuthentication, { height: SheetSize.LARGE,
               onDisappear: () => { if (this.uploads.state.requiresInteraction) this.cancelAttachmentUploads(); } })
             if (this.agentNeedsInteraction()) this.agentAuthentication()
+            if (this.dockError && this.dockAvailable()) {
+              FormFeedback({ message: this.dockError, error: true }).width('100%').padding(ComponentMetrics.spaceSm)
+            }
+            if (this.dockVisible()) {
+              TerminalDockPane({ fullscreen: this.dockFullscreen(), dock: this.dock, workspace: this.workspace(), host: this.workspaceHost(),
+                visible: this.workspaceVisible(), busy: this.dockBusy, paneWidth: this.chatWidth(), paneHeight: this.terminalHeight(),
+                focusTarget: this.terminalFocusTarget, focusRequest: this.terminalFocusRequest,
+                onFocusHandled: (id: string, request: number) => {
+                  if (this.terminalFocusTarget === id && this.terminalFocusRequest === request) this.terminalFocusTarget = '';
+                },
+                onSelect: (id: string, focus: boolean) => this.selectDockTerminal(id, focus),
+                onFullscreen: () => this.toggleDockFullscreen(),
+                onHide: () => this.toggleDock(), onSplit: () => this.splitDockTerminals(),
+                onAdd: () => { void this.addDockTerminal(false); }, onEnd: (id: string) => this.confirmTerminalEnd([id], () => { void this.endDockTerminal(id); }),
+                onResize: (height: number) => { this.dockPreferredHeight = dockHeight(this.viewportHeight, Math.max(1, height)); },
+                onManageCredentials: (id: string, generation: number) => this.openCredentialsForTerminal(id, generation) })
+            }
         }.id('workbench-chat-pane').width(this.chatVisible() ? this.chatWidth() : 0).height('100%')
           .visibility(this.chatVisible() ? Visibility.Visible : Visibility.None)
-          if (this.toolsOpen && this.chatVisible()) {
+          if (this.toolsOpen && this.chatVisible() && !this.dockFullscreen()) {
             WorkbenchSplitter({ collapseProgress: this.splitOverdrag / WORKBENCH_TOOL_MIN_WIDTH,
               resizeEnabled: !this.splitSettling,
               onResizeStart: () => this.beginSplitResize(),
@@ -2431,7 +3003,7 @@ struct Index {
             ToolWorkspacePane({ workspace: this.workspace(), task: this.task(), host: this.workspaceHost(), workspaceActions: ApplicationRuntime.workspace(),
               onReadChanges: (taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, turnId, path),
               credentials: this.credentials, portForwardDrafts: this.portForwardDrafts,
-              paneVisible: this.toolsOpen && this.workspaceVisible(), browserSelected: this.selectedBrowserTab() !== undefined,
+              paneVisible: this.toolsOpen && !this.dockFullscreen() && this.workspaceVisible(), browserSelected: this.selectedBrowserTab() !== undefined,
               browserPaneVisible: this.browserPaneVisible(), browserTabs: this.browserTabs,
               sideChatView: this.sideChatView, sideChatUnavailable: this.sideChatUnavailable(this.task()),
               onSideChatDraft: (taskId: string, text: string): void => { if (taskId === this.selectedTaskId) this.sideChats.draft(taskId, text); },
@@ -2441,11 +3013,14 @@ struct Index {
               onTerminalFocusHandled: (id: string, request: number) => {
                 if (this.terminalFocusTarget === id && this.terminalFocusRequest === request) this.terminalFocusTarget = '';
               },
-              railHidden: this.railHidden, fullscreen: this.toolFullscreen(),
+              tabIds: this.toolIds, fullscreen: this.toolFullscreen(),
+              showDockToggle: this.dockAvailable() && this.dockInTools(), dockOpen: this.dockVisible(), onToggleDock: () => this.toggleDock(),
+              pickerOpen: this.toolPickerOpen, onTogglePicker: () => this.toggleToolPicker(),
+              onQuote: (id: string, text: string, side: boolean) => this.quoteIntoDraft(id, text, side),
+              closeError: this.toolCloseError, onDismissTab: (id: string, others: boolean) => this.closeTabView(id, others),
               chatHidden: !this.chatVisible(),
-              onLayoutAction: (action: WorkbenchLayoutAction) => this.changeLayout(action),
               onSelect: (id: string) => this.selectTool(id),
-              onAdd: (kind: ToolKind) => this.openTool(kind, kind === 'terminal'), onClose: (id: string) => this.closeTool(id),
+              onAdd: (kind: ToolKind, createNew: boolean) => this.openTool(kind, createNew),
               onReturnChat: () => this.returnToChat(),
               onMaximize: () => this.toggleToolFullscreen(),
               onManageCredentials: (id: string, generation: number) => this.openCredentialsForTerminal(id, generation),
@@ -2453,9 +3028,54 @@ struct Index {
               .width(this.toolContentWidth()).height('100%')
           }.id('workbench-tools-pane').width(this.toolVisibleWidth()).height('100%')
             .alignItems(HorizontalAlign.Start).clip(this.splitOverdrag > 0)
-            .visibility(this.toolsOpen ? Visibility.Visible : Visibility.Hidden)
+            .visibility(this.toolsOpen && !this.dockFullscreen() ? Visibility.Visible : Visibility.Hidden)
       }.width('100%').layoutWeight(1)
     }.width('100%').height('100%')
+  }
+
+  @Builder private scopeMenu() {
+    SessionScopePicker({ hosts: this.hosts, projects: this.projects, scope: this.sidebarScope,
+      availableHeight: this.viewportHeight, onSelect: (scope: string) => this.setSidebarScope(scope),
+      onClose: () => { this.filterOpen = false; } })
+  }
+
+  @Builder private sidebarActions() {
+    Row() {
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: ComponentMetrics.spaceSm }) {
+          WorkbenchIcon({ name: 'search', iconSize: ComponentMetrics.workbenchIcon, color: $r('app.color.workbench_muted') })
+          Text($r('app.string.wb_search')).fontSize(ComponentMetrics.sessionTitle).fontColor($r('app.color.workbench_secondary'))
+            .layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          if (this.projectDrawerWidth() >= 218) {
+            Text($r('app.string.wb_search_keys')).fontSize(ComponentMetrics.sessionTime).fontColor($r('app.color.workbench_muted'))
+          }
+        }.width('100%')
+      }.id('sidebar-search').layoutWeight(1).constraintSize({ minHeight: ComponentMetrics.touchSize }).padding(ComponentMetrics.spaceSm)
+        .borderRadius(ComponentMetrics.controlRadius).backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
+        .onClick(() => { this.quickReturnScope = AppKeyboardFocus.scope(); this.dismissKeyboard(); this.quickSwitchOpen = true; })
+      IconButton({ buttonId: 'sidebar-filter', icon: 'filter', iconSize: ComponentMetrics.workbenchIcon,
+        label: this.localized($r('app.string.wb_filter')),
+        subtleHover: true, selected: !!this.sidebarScope || this.filterOpen,
+        onAction: () => { this.dismissKeyboard(); this.filterOpen = !this.filterOpen; } })
+      IconButton({ buttonId: 'sidebar-primary-action', icon: 'compose', iconSize: ComponentMetrics.workbenchIcon, subtleHover: true,
+        label: this.localized($r('app.string.app_new_session_105')),
+        onAction: () => this.composeFromSidebar(), onShiftAction: () => this.openNewConversation() })
+    }.width('100%').padding({ left: ComponentMetrics.spaceMd, right: ComponentMetrics.spaceXs })
+      .bindPopup(this.filterOpen, { builder: this.scopeMenu, placement: Placement.BottomLeft, enableArrow: false, focusable: true,
+        width: Math.min(320, Math.max(272, this.projectDrawerWidth() - ComponentMetrics.spaceLg), this.viewportWidth - ComponentMetrics.spaceLg),
+        popupColor: Color.Transparent, radius: ComponentMetrics.popupRadius, targetSpace: ComponentMetrics.spaceSm, autoCancel: true,
+        onStateChange: (event) => { if (!event.isVisible) this.filterOpen = false; } })
+    if (this.sidebarScope) {
+      Button({ type: ButtonType.Normal }) {
+        Row() {
+          Text(this.scopeName()).layoutWeight(1).fontSize(ComponentMetrics.typeCaption).maxLines(1)
+            .fontColor($r('app.color.text_primary')).textOverflow({ overflow: TextOverflow.Ellipsis })
+          WorkbenchIcon({ name: 'close', iconSize: ComponentMetrics.iconInline })
+        }.width('100%')
+      }.id('scope-clear').width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize }).backgroundColor(Color.Transparent)
+        .padding({ left: ComponentMetrics.spaceLg, right: ComponentMetrics.spaceLg })
+        .accessibilityText(this.localized($r('app.string.wb_clear_filter'))).onClick(() => this.setSidebarScope(''))
+    }
   }
 
   @Builder
@@ -2467,33 +3087,52 @@ struct Index {
       Column() {
         WindowHeader() {
           Row() {
-            AppBrand({ iconSize: 28, textSize: 16 })
+            IconButton({ icon: 'panel-left-close', label: this.localized($r('app.string.wb_collapse')), buttonId: 'sidebar-collapse',
+              iconSize: ComponentMetrics.workbenchIcon, subtleHover: true,
+              onAction: () => this.changeLayout('projects') })
+            AppBrand({ iconSize: ComponentMetrics.iconAction, textSize: ComponentMetrics.iconInline })
               .id('project-list-title').layoutWeight(1)
-            Button({ type: ButtonType.Normal }) {
-              Stack() { WorkbenchIcon({ name: 'plus', iconSize: 17, strokeWidth: 1.8, color: $r('app.color.text_secondary') }) }
-                .width(32).height(32).borderRadius(ComponentMetrics.controlRadius)
-                .backgroundColor($r('app.color.component_chip'))
-            }.id('sidebar-primary-action').width(44).height(44).padding(0).borderRadius(ComponentMetrics.controlRadius)
-              .backgroundColor(Color.Transparent).hoverEffect(HoverEffect.Highlight)
-              .accessibilityText(this.localized($r('app.string.app_new_session_in_the_current_environment_110')))
-              .onClick(() => this.openNewConversation())
-          }.width('100%').height(56).padding({ left: 16, right: 8 }).alignItems(VerticalAlign.Center)
+          }.width('100%').constraintSize({ minHeight: ComponentMetrics.workbenchHeaderHeight })
+            .padding({ left: ComponentMetrics.spaceXs, right: ComponentMetrics.spaceMd }).alignItems(VerticalAlign.Center)
         }
+        this.sidebarActions()
         ProjectNavigation({ rows: this.navigationRows(), navigation: this.navigationSnapshot(), selectedTaskId: this.selectedTaskId,
-          actionBusy: this.sessionActionBusy, scroller: this.projectNavigationScroller, activities: this.sessionActivities,
+          inbox: this.sidebarScope !== 'tree', onNewGlobal: () => this.openGlobalTask(),
+          availableHeight: this.viewportHeight, availableWidth: this.viewportWidth,
+          actionBusy: this.sessionActionBusy || this.generatingTitle, scroller: this.projectNavigationScroller, activities: this.sessionActivities,
           revealId: this.navigationRevealId, onRevealHandled: (id: string) => { if (this.navigationRevealId === id) this.navigationRevealId = ''; },
-          onTogglePinned: () => this.togglePinnedSessions(),
+          onTogglePinned: () => this.togglePinnedSessions(), onToggleDay: (day: string) => this.toggleDay(day),
           onToggleSection: (section: 'remote' | 'global' | 'recent') => this.toggleSidebarSection(section),
           onToggleHost: (id: string) => this.toggleMachine(id), onManageHost: (host: HostProfile) => this.manageMachine(host),
           onToggleProject: (id: string) => this.toggleProject(id),
           onNewChatInProject: (project: ProjectProfile) => { this.createTask(project.id); },
           onManageProject: (project: ProjectProfile) => this.openManagement('project', project.id),
-          onManageTask: (task: TaskSession) => this.openManagement('task', task.id),
+          hasForkSource: (task: TaskSession) => !!this.sidebarSource(task),
+          onSessionCommand: (id: string, command: SessionCommand) => { this.sessionCommand(id, command); },
           onSelectTask: (task: TaskSession, shortcut: ProjectSessionShortcut) => this.selectTask(task, shortcut),
           onArchiveTask: (task: TaskSession) => this.changeSessionOrganization(task.id, 'archive'),
           onSetPinned: (task: TaskSession, pinned: boolean) => this.changeSessionOrganization(task.id, 'pin', pinned)
         }).layoutWeight(1).width('100%')
-        ProjectSidebarFooter({ onSettings: () => this.openSettings(), onArchives: () => this.openArchives() })
+        if (this.sessionActionError || this.generatingTitle || this.undoArchiveId) {
+          Row({ space: ComponentMetrics.spaceXs }) {
+            if (this.sessionActionError) {
+              FormFeedback({ error: true, message: this.sessionActionError }).layoutWeight(1)
+              IconButton({ icon: 'close', label: this.localized($r('app.string.chat_close')), buttonId: 'session-action-dismiss',
+                onAction: () => { this.sessionActionError = ''; } })
+            } else if (this.undoArchiveId) {
+              Text($r('app.string.chat_archived')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary')).layoutWeight(1)
+              FormAction({ label: this.localized($r('app.string.session_menu_undo')), actionId: 'session-archive-undo',
+                quiet: true, available: !this.sessionActionBusy, onAction: () => { this.undoSidebarArchive(); } })
+            } else {
+              LoadingProgress().width(ComponentMetrics.iconInline).height(ComponentMetrics.iconInline)
+              Text($r('app.string.session_menu_generating')).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
+            }
+          }.width('100%').constraintSize({ minHeight: ComponentMetrics.touchSize })
+            .padding({ left: ComponentMetrics.spaceLg, right: ComponentMetrics.spaceSm })
+        }
+        ProjectSidebarFooter({ count: this.tasks.filter((task: TaskSession) => !!task.archived).length,
+          treeVisible: this.sidebarScope === 'tree', onToggleProjects: () => this.setSidebarScope(this.sidebarScope === 'tree' ? '' : 'tree'),
+          onSettings: () => this.openSettings(), onArchives: () => this.openArchives() })
       }.width('100%').height('100%').backgroundColor($r('app.color.sidebar_background'))
     }.id('project-list').width('100%').height('100%')
   }
@@ -2605,7 +3244,7 @@ struct Index {
       remoteDeleted: this.managedTask()?.deletion?.stage === 'local_pending' && !!this.managedTask()?.deletion?.hostname,
       removedHost: this.managedLocalOnly(), lastRecords: this.managedLastRecords(),
       projectName: this.managedTask()?.project ?? '', hostName: this.managedHostLabel(), directory: this.managedDirectory(),
-      onInsertDirectory: () => this.insertManagedDirectory(),
+      renameOnly: this.renameOnly, onCancelRename: () => this.finishManagement(), onInsertDirectory: () => this.insertManagedDirectory(),
       busy: this.managementBusy, error: this.managementError, deleteConfirm: this.historyDeleteConfirm,
       onName: (value: string) => { this.managedName = value; }, onSave: () => this.manageHistory('save'),
       onRegenerateTitle: () => { this.regenerateSessionTitle(); },
@@ -2619,7 +3258,8 @@ struct Index {
 
   @Builder
   private managementModal() {
-    CreationDialog({ title: this.managedKind === 'project' ? this.localized($r('app.string.chat_manage_project')) : this.localized($r('app.string.chat_manage_chat')),
+    CreationDialog({ title: this.renameOnly ? this.localized($r('app.string.session_menu_rename_title')) :
+      this.localized(this.managedKind === 'project' ? $r('app.string.chat_manage_project') : $r('app.string.chat_manage_chat')),
       dialogWidth: managementDialogSize(this.viewportWidth, this.viewportHeight).width,
       dialogHeight: managementDialogSize(this.viewportWidth, this.viewportHeight).height, fitContent: true, busy: this.managementBusy,
       body: (): void => { this.managementBody(); }, footer: (): void => {}, onDismiss: () => this.closeCreationDialog() })
@@ -2629,7 +3269,7 @@ struct Index {
     // Desktop windows can remain visible while another application owns keyboard focus.
     return !this.identityPageVisible() && this.ready && this.firstRunStep > 0 && !!this.selectedTaskId && this.chatVisible() &&
       !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
-      !this.toolFullscreen() && !this.taskDrawerVisible() && !this.creationDialogOpen() && !this.projectPageOpen &&
+      !this.workbenchFullscreen() && !this.taskDrawerVisible() && !this.creationDialogOpen() && !this.projectPageOpen &&
       !this.managedKind && !this.agentNeedsInteraction() &&
       (this.activeOverlay === '' || (this.activeOverlay === 'tasks' && this.canPinProjects())) &&
       !this.keyboardVisible && this.viewportHeight >= 520;
@@ -2746,17 +3386,14 @@ struct Index {
         if (this.ready && this.pinnedProjectsVisible()) Column().width(this.projectNavWidth()).height('100%')
         Stack() {
           if (!this.ready) {
-            Column({ space: 12 }) {
-              if (this.loadError) {
-                Text(this.loadError).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
-                Button({ type: ButtonType.Normal }) {
-                  ActionLabel({ label: this.localized($r('app.string.app_reload_128')), icon: 'refresh', color: this.appAccentContent, textSize: 13 })
-                }.accessibilityText(this.localized($r('app.string.app_retry_loading_129'))).constraintSize({ minHeight: ComponentMetrics.touchSize }).onClick(() => this.restore())
-              } else {
-                LoadingProgress().width(32).height(32)
-                Text(this.localized($r('app.string.app_opening_workbench_130'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
-              }
-            }.padding(24)
+            if (this.loadError) {
+              WorkbenchLoadFailure({ kind: this.loadErrorKind, reason: this.loadError, onRetry: () => { this.restore(); } })
+            } else {
+              Column({ space: ComponentMetrics.spaceMd }) {
+                LoadingProgress().width(ComponentMetrics.spaceSection).height(ComponentMetrics.spaceSection)
+                Text($r('app.string.app_opening_workbench_130')).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_secondary'))
+              }.padding(ComponentMetrics.spaceXl)
+            }
           } else if (this.selectedTaskId && this.tasks.length > 0) this.workbench()
           else EmptyWorkspace({ hasHosts: this.configuredHosts().length > 0, setupPending: this.setupPending,
             onNewSession: (): void => this.openNewConversation(), onAddConnection: (): void => this.addConnectionFromWorkspace(),
@@ -2785,12 +3422,15 @@ struct Index {
       }
       if (this.ready && this.canPinProjects() &&
         !this.archivesOpen && this.settingsPages.length === 0 && !this.setupOpen && !this.connectionOpen &&
-        !this.toolFullscreen() && !this.creationDialogOpen()) {
-        // Docked layouts toggle the sidebar from one stable edge handle; narrow layouts open the drawer
-        // from the chat header and dismiss it with the scrim or back gesture.
-        ProjectSidebarHandle({ expanded: this.pinnedProjectsVisible() || this.taskDrawerVisible(),
-          onToggle: () => this.changeLayout('projects') })
-          .position({ x: this.sidebarHandleX(), y: Math.max(0, (this.viewportHeight - 56) / 2) })
+        !this.workbenchFullscreen() && !this.creationDialogOpen()) {
+        if (this.pinnedProjectsVisible()) {
+          WorkbenchSplitter({ sidebar: true,
+            onResizeStart: () => { this.initialSidebarWidth = this.projectNavWidth(); },
+            onResize: (offset: number) => this.resizeSidebar(offset),
+            onResizeEnd: (offset: number) => this.resizeSidebar(offset),
+            onResizeCancel: () => { this.sidebarWidth = this.initialSidebarWidth; }
+          }).position({ x: this.projectNavWidth() - WORKBENCH_DIVIDER_WIDTH, y: 0 })
+        }
       }
       if (this.firstRunGuideVisible()) this.firstRunCard()
       if (this.settingsPages.length > 0) {
@@ -2840,6 +3480,8 @@ struct Index {
       }
       if (this.quickSwitchOpen) {
         QuickSwitcher({ hosts: this.configuredHosts(), projects: this.sessionProjects(), tasks: this.tasks, recent: this.recentTaskIds,
+          taskId: this.selectedTaskId, tools: this.selectedTaskId ?
+            toolRailEntries(workspaceArkWebAvailable(isGlobalTask(this.task()), this.workspaceHost()), !!this.workspaceHost()) : [],
           viewportWidth: this.viewportWidth, viewportHeight: this.viewportHeight,
           onChoose: (item: QuickSwitchItem): void => this.chooseQuickSwitch(item), onClose: (): void => this.closeQuickSwitcher() })
       }

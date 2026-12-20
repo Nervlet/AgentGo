@@ -59,6 +59,170 @@
     {
       "name": "remote_session_directory_missing",
       "value": "远端会话目录缺失，未自动重试任务"
+    },
+    {
+      "name": "wb_inbox",
+      "value": "活跃会话"
+    },
+    {
+      "name": "wb_all",
+      "value": "全部会话"
+    },
+    {
+      "name": "wb_search",
+      "value": "搜索"
+    },
+    {
+      "name": "wb_filter",
+      "value": "筛选项目和主机"
+    },
+    {
+      "name": "wb_tree",
+      "value": "主机与项目"
+    },
+    {
+      "name": "wb_clear_filter",
+      "value": "清除筛选"
+    },
+    {
+      "name": "wb_collapse",
+      "value": "收起会话栏"
+    },
+    {
+      "name": "wb_add_tool",
+      "value": "打开工具"
+    },
+    {
+      "name": "wb_return_to_tool",
+      "value": "返回%1$s"
+    },
+    {
+      "name": "wb_close_terminals_question",
+      "value": "结束这 %1$d 个终端？"
+    },
+    {
+      "name": "wb_end_terminal",
+      "value": "结束%1$s"
+    },
+    {
+      "name": "wb_cite",
+      "value": "引用到对话"
+    },
+    {
+      "name": "wb_ask_side",
+      "value": "旁聊追问"
+    },
+    {
+      "name": "wb_line",
+      "value": "第 %1$s 行"
+    },
+    {
+      "name": "wb_dock_show",
+      "value": "打开底部终端"
+    },
+    {
+      "name": "wb_dock_hide",
+      "value": "收起底部终端"
+    },
+    {
+      "name": "wb_dock_more",
+      "value": "更多终端操作"
+    },
+    {
+      "name": "wb_dock_resize",
+      "value": "拖动调整终端高度"
+    },
+    {
+      "name": "wb_dock_split",
+      "value": "并排显示终端"
+    },
+    {
+      "name": "wb_dock_split_new",
+      "value": "新建终端并排显示"
+    },
+    {
+      "name": "wb_dock_single",
+      "value": "仅显示当前终端"
+    },
+    {
+      "name": "wb_welcome",
+      "value": "想先做点什么？"
+    },
+    {
+      "name": "wb_welcome_skills",
+      "value": "技能与命令"
+    },
+    {
+      "name": "wb_welcome_image",
+      "value": "添加图片"
+    },
+    {
+      "name": "wb_project_tools",
+      "value": "项目与工具"
+    },
+    {
+      "name": "wb_review",
+      "value": "查看变更"
+    },
+    {
+      "name": "wb_same_project",
+      "value": "在此项目新建会话"
+    },
+    {
+      "name": "wb_tool_action",
+      "value": "在当前会话打开"
+    },
+    {
+      "name": "wb_empty",
+      "value": "暂无活跃会话"
+    },
+    {
+      "name": "wb_tools_empty",
+      "value": "选择工具"
+    },
+    {
+      "name": "wb_close_others",
+      "value": "关闭其他标签"
+    },
+    {
+      "name": "wb_resize",
+      "value": "拖动调整会话栏宽度"
+    },
+    {
+      "name": "wb_search_scope",
+      "value": "搜索主机或项目"
+    },
+    {
+      "name": "wb_scope_hosts",
+      "value": "主机"
+    },
+    {
+      "name": "wb_project_tree",
+      "value": "浏览项目树"
+    },
+    {
+      "name": "wb_archived",
+      "value": "已归档"
+    },
+    {
+      "name": "wb_show_projects",
+      "value": "展开 %1$s 的项目"
+    },
+    {
+      "name": "wb_hide_projects",
+      "value": "收起 %1$s 的项目"
+    },
+    {
+      "name": "wb_today",
+      "value": "今天"
+    },
+    {
+      "name": "wb_older",
+      "value": "更早"
+    },
+    {
+      "name": "wb_search_keys",
+      "value": "Ctrl K"
     }
   ]
 }

@@ -11,7 +11,8 @@ export struct HuaweiAccountPage {
   onClose: () => void = () => {};
   build() {
     Column() {
-      PageHeader({ title: this.title(), level: 2, backVisible: this.rootBackVisible, onBack: this.onClose })
+      PageHeader({ settingsStyle: true,
+        title: this.title(), level: 2, backVisible: this.rootBackVisible, onBack: this.onClose })
       Scroll() {
         HuaweiSignIn().padding(M.pageInset)
       }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Auto)

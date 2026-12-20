@@ -17,6 +17,7 @@ export struct WorkbenchSplitter {
     return localized(resource, ...args);
   }
 
+  @Prop sidebar: boolean = false;
   @Prop collapseProgress: number = 0;
   @Prop resizeEnabled: boolean = true;
   onResizeEnd: (offsetX: number) => void = () => {};
@@ -25,6 +26,7 @@ export struct WorkbenchSplitter {
   onResize: (offsetX: number) => void = () => {};
   @State private paneHeight: number = 0;
   @State private dragging: boolean = false;
+  @State private hovered: boolean = false;
   private resizeFrame: FrameUpdate = new FrameUpdate();
 
   aboutToDisappear(): void { this.cancelDrag(); }
@@ -52,29 +54,34 @@ export struct WorkbenchSplitter {
 
   build() {
     Stack() {
-      SafeAreaPaint({ coverTop: true, paintColor: $r('app.color.divider_color') })
+      SafeAreaPaint({ coverTop: true, paintColor: $r('app.color.workbench_divider') })
       Column() {
         if (this.collapseProgress > 0) {
           WorkbenchIcon({ name: 'chevron-right', iconSize: 12,
             color: this.collapseProgress > 0.5 ? $r('app.color.text_primary') : $r('app.color.text_muted') })
         } else {
-          Column().width(2).height(24).borderRadius(1)
-            .backgroundColor(this.dragging ? $r('app.color.text_primary') : $r('app.color.text_muted'))
+          Column().width(this.dragging || this.hovered ? 3 : 2).height(24).borderRadius(1)
+            .backgroundColor(this.dragging ? $r('app.color.text_primary') : $r('app.color.workbench_muted'))
+            .opacity(this.dragging || this.hovered ? 1 : 0.45)
         }
       }
         .width(this.collapseProgress > 0 ? 18 : HANDLE_WIDTH).height(this.collapseProgress > 0.5 ? 54 : HANDLE_HEIGHT).borderRadius(HANDLE_WIDTH / 2)
         .justifyContent(FlexAlign.Center)
-        .backgroundColor(this.dragging ? $r('app.color.selected_background') : $r('app.color.raised_background'))
+        .backgroundColor(this.dragging ? $r('app.color.selected_background') :
+          this.hovered ? $r('app.color.workbench_tab') : Color.Transparent)
         .animation({ duration: 120, curve: Curve.EaseOut })
         .hitTestBehavior(HitTestMode.None)
     }
-      .id('workbench-splitter')
+      .id(this.sidebar ? 'sidebar-splitter' : 'workbench-splitter')
       .width(WORKBENCH_DIVIDER_WIDTH).height('100%').clip(false).zIndex(2)
-      .accessibilityText(this.collapseProgress > 0.5 ? this.localized($r('app.string.workspace_release_to_collapse_the_tools_pane')) : this.localized($r('app.string.workspace_drag_to_resize_continue_dragging_right_to_collapse')))
+      .accessibilityText(this.sidebar ? this.localized($r('app.string.wb_resize')) : this.collapseProgress > 0.5 ?
+        this.localized($r('app.string.workspace_release_to_collapse_the_tools_pane')) :
+        this.localized($r('app.string.workspace_drag_to_resize_continue_dragging_right_to_collapse')))
       .onAreaChange((_oldArea: Area, newArea: Area) => { this.paneHeight = Number(newArea.height); })
       // The line consumes one vp; only the central handle expands its touch target into the panes.
       .responseRegion({ x: (WORKBENCH_DIVIDER_WIDTH - TOUCH_WIDTH) / 2,
         y: Math.max(0, (this.paneHeight - TOUCH_HEIGHT) / 2), width: TOUCH_WIDTH, height: TOUCH_HEIGHT })
+      .onHover((over: boolean) => { this.hovered = over; })
       .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 1 })
         .onActionStart(() => this.startDrag())
         .onActionUpdate((event: GestureEvent) => this.updateDrag(event.offsetX))

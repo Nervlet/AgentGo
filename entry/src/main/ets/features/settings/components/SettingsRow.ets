@@ -9,6 +9,7 @@ import { StatusChip } from '../../../shared/components/StatusChip';
  */
 @Component
 export struct SettingsRow {
+  @State private hovered: boolean = false;
   @Prop rowId: string = '';
   @Prop title: string = '';
   @Prop description: string = '';
@@ -20,8 +21,8 @@ export struct SettingsRow {
   onOpen: () => void = (): void => {};
 
   build() {
-    Button({ type: ButtonType.Normal }) {
-      Row({ space: M.spaceLg }) {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
+      Row({ space: M.spaceMd }) {
         if (this.provider || this.icon) {
           Row() {
             if (this.provider) ProviderIcon({ provider: this.provider, iconSize: M.iconAction })
@@ -29,7 +30,7 @@ export struct SettingsRow {
           }.width(M.spaceXl).flexShrink(0).justifyContent(FlexAlign.Center).accessibilityLevel('no')
         }
         Column({ space: M.spaceXs }) {
-          Text(this.title).fontSize(M.typeLabel).lineHeight(M.lineBody).fontWeight(FontWeight.Medium)
+          Text(this.title).fontSize(M.typeBody).lineHeight(M.lineBody).fontWeight(FontWeight.Medium)
             .fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.description) Text(this.description).fontSize(M.typeCaption).lineHeight(M.lineCaption)
             .fontColor($r('app.color.text_secondary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
@@ -41,10 +42,11 @@ export struct SettingsRow {
           .fontColor($r('app.color.text_secondary'))
           .constraintSize({ maxWidth: '26%' }).maxLines(2).textAlign(TextAlign.End).textOverflow({ overflow: TextOverflow.Ellipsis })
         WorkbenchIcon({ name: 'chevron-right', iconSize: M.iconInline, color: $r('app.color.text_muted') })
-      }.width('100%').padding({ top: M.spaceLg, bottom: M.spaceLg })
+      }.width('100%').padding({ top: M.spaceMd, bottom: M.spaceMd, left: M.spaceMd, right: M.spaceMd })
     }.id(this.rowId).width('100%').constraintSize({ minHeight: M.settingsRowHeight }).padding(0)
-      .borderRadius(0).backgroundColor(Color.Transparent)
-      .border({ width: { bottom: 0.5 }, color: $r('app.color.settings_divider') })
+      .borderRadius(M.controlRadius).hoverEffect(HoverEffect.None)
+      .onHover((over: boolean): void => { this.hovered = over; })
+      .backgroundColor(this.hovered ? $r('app.color.settings_hover') : Color.Transparent)
       .accessibilityText(this.title + (this.description ? ', ' + this.description : '') + (this.status ? ', ' + this.status : ''))
       .enabled(this.available).onClick(this.onOpen)
   }

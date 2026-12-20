@@ -1,3 +1,4 @@
+import { SettingsSection } from './SettingsSection';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { localized } from '../../../shared/i18n/Localization';
 import { PageHeader } from '../../../shared/components/PageHeader';
@@ -11,23 +12,28 @@ export struct GeneralSettingsPage {
   @Prop rootBackVisible: boolean = true;
   onClose: () => void = (): void => {};
 
-  private title(): string {
+  private label(resource: Resource): string {
     this.appLanguageRevision;
-    return localized($r('app.string.settings_general_preferences'));
+    return localized(resource);
   }
-  private parentTitle(): string {
-    this.appLanguageRevision;
-    return localized($r('app.string.settings_settings_184'));
+  @Builder private language() { SettingsLanguagePicker() }
+  @Builder private sessions() {
+    SessionNamingSetting()
+    Divider().strokeWidth(0.5).color($r('app.color.settings_divider'))
+    PromptSuggestionSetting()
   }
 
   build() {
     Column() {
-      PageHeader({ title: this.title(), level: 2, backVisible: this.rootBackVisible, backLabel: this.parentTitle(), onBack: this.onClose })
+      PageHeader({ settingsStyle: true,
+        title: this.label($r('app.string.settings_general_preferences')), level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.label($r('app.string.settings_settings_184')), onBack: this.onClose }).margin({ bottom: M.spaceLg })
       Scroll() {
         Column() {
-          SettingsLanguagePicker()
-          SessionNamingSetting()
-          PromptSuggestionSetting()
+          SettingsSection({ title: this.label($r('app.string.settings_interface_group')), icon: 'sliders', grouped: true,
+            body: () => { this.language(); } })
+          SettingsSection({ title: this.label($r('app.string.settings_sessions')), icon: 'messages', grouped: true,
+            body: () => { this.sessions(); } })
         }.width('100%').padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceXl })
           .alignItems(HorizontalAlign.Start)
       }.width('100%').layoutWeight(1).align(Alignment.TopStart).scrollBar(BarState.Auto)

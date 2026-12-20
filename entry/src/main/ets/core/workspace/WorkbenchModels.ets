@@ -108,7 +108,7 @@ export interface TaskSession {
   /** Remote history exists even when this device has not loaded the transcript yet. */
   remoteHistory?: boolean;
   reviewed: boolean;
-  /** Latest finished answer not yet displayed; absent when there is no unread answer. */
+  /** Finished answer awaiting display or explicitly marked unread in the sidebar. */
   unreadReplyId?: string;
   /** Last observed active run; distinguishes a newly finished answer from compaction of old history. */
   agentRunId?: string;
@@ -346,8 +346,12 @@ export function toolRailEntries(browser: boolean = false, remote: boolean = true
 }
 
 export function workbenchToolIcon(kind: ToolKind): string {
-  if (kind === 'ports' || kind === 'browser') return 'link';
-  return kind === 'side-chat' ? 'chat' : kind;
+  if (kind === 'tree') return 'files';
+  if (kind === 'browser') return 'globe';
+  if (kind === 'terminal') return 'terminal-square';
+  if (kind === 'git') return 'branch';
+  if (kind === 'ports') return 'link';
+  return kind === 'side-chat' ? 'messages' : kind;
 }
 
 /** The displayed tool and its launcher must resolve the same saved selection. */
@@ -405,7 +409,7 @@ export function addTool(workspace: ProjectWorkspace, kind: ToolKind): ProjectWor
   let terminalNumber: number = 1;
   tabs.forEach((tab: ToolSession) => {
     if (tab.kind === 'terminal') {
-      const labelNumber: number = Number(/(\d+)$/.exec(tab.label)?.[1] ?? 'NaN');
+      const labelNumber: number = terminalSessionNumber(tab);
       if (Number.isFinite(labelNumber)) {
         terminalNumber = Math.max(terminalNumber, labelNumber + 1);
       }
@@ -436,11 +440,16 @@ export function isDefaultTaskTitle(title: string): boolean {
   return ['新会话', '新任务', 'SSH 终端', 'New session', 'New chat', 'New task', 'SSH terminal'].includes(title);
 }
 
+/** Compact tabs use the saved terminal number even after another session has ended. */
+export function terminalSessionNumber(tab: ToolSession): number {
+  return Number(/(\d+)$/.exec(tab.label)?.[1] ?? 'NaN');
+}
+
 /** Render generated tool labels in the current language without mutating stored workspace state. */
 export function toolSessionLabel(tab: ToolSession): string {
   if (tab.kind !== 'terminal') return toolLabel(tab.kind);
-  const number = /(\d+)$/.exec(tab.label);
-  return number ? localized($r('app.string.workspace_terminal_number'), Number(number[1])) : tab.label;
+  const number = terminalSessionNumber(tab);
+  return Number.isFinite(number) ? localized($r('app.string.workspace_terminal_number'), number) : tab.label;
 }
 
 /** Only application placeholders change language; manual and generated titles remain intact. */

@@ -20,13 +20,12 @@ export struct ComposerPrimaryAction {
       Row({ space: 0 }) {
         Button({ type: ButtonType.Normal, stateEffect: false }) {
           Row() {
-            WorkbenchIcon({ name: this.icon, iconSize: 17,
-              color: this.available ? $r('app.color.text_primary') : $r('app.color.text_muted') })
+            WorkbenchIcon({ name: this.icon, iconSize: M.workbenchIcon,
+              color: this.available ? $r('app.color.workbench_background') : $r('app.color.workbench_secondary') })
           }.justifyContent(FlexAlign.Center).height(M.composerPrimarySize).width(M.composerPrimarySize).borderRadius(M.composerPrimarySize / 2)
-            .backgroundColor(this.available ? $r('app.color.component_chip') : $r('app.color.component_inset'))
-            .border({ width: 0.5, color: $r('app.color.component_border') })
+            .backgroundColor(this.available ? $r('app.color.text_primary') : $r('app.color.composer_send_idle'))
         }.id(this.buttonId).width(M.touchSize).height(M.touchSize).padding(0)
-          .backgroundColor(Color.Transparent).enabled(this.available).accessibilityText(this.label).onClick(this.onAction)
+          .backgroundColor(Color.Transparent).opacity(1).enabled(this.available).accessibilityText(this.label).onClick(this.onAction)
           .gesture(LongPressGesture({ repeat: false }).onAction(this.onLongPress))
       }.width(M.touchSize).height(M.touchSize).backgroundColor(Color.Transparent)
     }

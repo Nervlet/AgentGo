@@ -511,3 +511,38 @@ test('automatic connection progress stays in the composer while errors and requi
   p.agentConnected=true;p.agentError='';assert.equal(p.showConnectionFeedback(),false);
   p.accounts=[];assert.equal(p.showConnectionFeedback(),true);
 });
+
+test('only an identical run error at the current failed tail is suppressed above the composer', () => {
+  const h = harness();
+  const source = task('duplicate', 1);
+  Object.assign(source.messages.at(-1), { status: 'failed', error: 'HTTP 503' });
+  h.pane.failedRun = true;
+  h.open(source); h.flush();
+  Object.assign(h.pane, { agentConnected: true, agentError: 'HTTP 503', agentErrorKind: 'run', agentStatePending: false });
+  assert.equal(h.pane.connectionError(), '');
+  for (const agentErrorKind of ['auth', 'connection']) {
+    h.pane.agentErrorKind = agentErrorKind;
+    assert.equal(h.pane.connectionError(), 'HTTP 503');
+  }
+  Object.assign(h.pane, { agentErrorKind: 'run', history: { after: 'v2' } });
+  assert.equal(h.pane.connectionError(), 'HTTP 503');
+  Object.assign(h.pane, { history: undefined, agentError: 'later failure' });
+  assert.equal(h.pane.connectionError(), 'later failure');
+});
+
+test('rewrite has the correct send action at both widths and is separate from a new fork', () => {
+  const { pane } = harness();
+  pane.task = task('rewrite', 1);
+  pane.task.forkDraft = { editing: true, messageId: pane.task.messages[0].id, entryId: '2' };
+  for (const width of [310, 800]) {
+    pane.historyWidth = width;
+    assert.equal(pane.primaryActionLabel(), zh('chat_resend_edit'));
+    assert.equal(pane.showResendLabel(), width === 800);
+  }
+  pane.task.forkDraft = undefined;
+  pane.capabilities = ['session.fork']; pane.agentConnected = true;
+  const input = { ...pane.task.messages[0], piEntryId: '2' };
+  assert.equal(pane.canFork(input), true);
+  pane.task.scope = 'global'; assert.equal(pane.canFork(input), false);
+  pane.task.scope = 'project'; pane.task.workspace = {}; assert.equal(pane.canFork(input), false);
+});

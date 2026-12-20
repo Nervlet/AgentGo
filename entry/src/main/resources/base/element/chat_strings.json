@@ -306,7 +306,7 @@
     },
     {
       "name": "chat_retry_connection",
-      "value": "Retry connection"
+      "value": "Reconnect"
     },
     {
       "name": "chat_connect_agent",
@@ -626,7 +626,7 @@
     },
     {
       "name": "chat_edit_last_message",
-      "value": "Edit last message"
+      "value": "Rewriting the last message"
     },
     {
       "name": "chat_fork_draft",
@@ -1461,6 +1461,50 @@
       "value": "Save name"
     },
     {
+      "name": "session_menu_read",
+      "value": "Mark as read"
+    },
+    {
+      "name": "session_menu_unread",
+      "value": "Mark as unread"
+    },
+    {
+      "name": "session_menu_rename",
+      "value": "Rename…"
+    },
+    {
+      "name": "session_menu_rename_title",
+      "value": "Rename chat"
+    },
+    {
+      "name": "session_menu_title",
+      "value": "Chat title"
+    },
+    {
+      "name": "session_menu_path",
+      "value": "Project path"
+    },
+    {
+      "name": "session_menu_new_global",
+      "value": "New global chat"
+    },
+    {
+      "name": "session_menu_source",
+      "value": "Open original chat"
+    },
+    {
+      "name": "session_menu_undo",
+      "value": "Undo"
+    },
+    {
+      "name": "session_menu_generating",
+      "value": "Generating title…"
+    },
+    {
+      "name": "session_title_unchanged",
+      "value": "The generated title matches the current title."
+    },
+    {
       "name": "chat_regenerate_title",
       "value": "Regenerate title"
     },
@@ -1950,7 +1994,7 @@
     },
     {
       "name": "chat_sign_in_action",
-      "value": "Sign in"
+      "value": "Sign in again"
     },
     {
       "name": "chat_turn_failed",
@@ -2063,6 +2107,86 @@
     {
       "name": "side_chat_runtime_required",
       "value": "Side Chat needs a newer remote Runtime."
+    },
+    {
+      "name": "chat_rewrite",
+      "value": "Rewrite"
+    },
+    {
+      "name": "chat_fork_action",
+      "value": "Fork"
+    },
+    {
+      "name": "chat_quote_into_draft",
+      "value": "Quote in the main chat"
+    },
+    {
+      "name": "chat_cancel_rewrite",
+      "value": "Cancel rewrite"
+    },
+    {
+      "name": "chat_resend_edit",
+      "value": "Resend"
+    },
+    {
+      "name": "chat_fork_origin",
+      "value": "Fork of %1$s"
+    },
+    {
+      "name": "chat_return_to_origin",
+      "value": "Back to original"
+    },
+    {
+      "name": "chat_copy_details",
+      "value": "Copy details"
+    },
+    {
+      "name": "chat_view_error_details",
+      "value": "View details"
+    },
+    {
+      "name": "chat_ssh_disconnected",
+      "value": "SSH disconnected"
+    },
+    {
+      "name": "chat_login_draft",
+      "value": "Your draft is still here. Check your model credentials before sending."
+    },
+    {
+      "name": "chat_login_hint",
+      "value": "Check your account or API key in model settings."
+    },
+    {
+      "name": "chat_reconnect_draft",
+      "value": "Your draft is still here. Reconnect to continue."
+    },
+    {
+      "name": "chat_reconnect_hint",
+      "value": "Check the connection and try again."
+    },
+    {
+      "name": "chat_model_auth_failed",
+      "value": "Model authentication failed"
+    },
+    {
+      "name": "chat_rate_limited",
+      "value": "Model usage limit reached"
+    },
+    {
+      "name": "chat_provider_unavailable",
+      "value": "Model service temporarily unavailable"
+    },
+    {
+      "name": "chat_network_interrupted",
+      "value": "Network interrupted or timed out"
+    },
+    {
+      "name": "chat_context_limit",
+      "value": "Context full. Compact it or start a new chat."
+    },
+    {
+      "name": "chat_recovery_conflict",
+      "value": "This turn cannot resume. Start a new message."
     }
   ]
 }

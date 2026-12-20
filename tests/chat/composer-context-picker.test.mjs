@@ -15,6 +15,21 @@ function picker(clock = { setTimeout, clearTimeout }) {
 }
 function deferred() { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 
+test('machine, project, optional branch and Worktree fit the composer and keep full hit areas', () => {
+  const p = picker();
+  p.projectId = 'p1';
+  for (const width of [245, 256, 296, 355, 356, 420, 490, 900]) {
+    p.availableWidth = width;
+    for (const branch of ['', 'feature/very-long-branch-name']) {
+      p.branch = branch;
+      const fields = branch ? ['machine', 'project', 'branch'] : ['machine', 'project'];
+      const sizes = [...fields.map(name => p.pillMaxWidth(name)), p.worktreeWidth()];
+      assert.ok(sizes.every(size => size >= 44), String(width));
+      assert.ok(sizes.reduce((a, b) => a + b) + sizes.length * 6 <= width + 0.01, String(width));
+    }
+  }
+});
+
 test('browsing a machine is provisional and filters project identities without altering the current environment', () => {
   const p = picker(); let switches = 0; p.onProject = () => switches++; p.onGlobal = () => switches++;
   p.hosts = [{ id: 'h1', name: 'Dev', hostname: 'dev' }, { id: 'h2', name: 'Remote', hostname: 'remote' }, { id: 'old', name: 'Old', removed: true }];

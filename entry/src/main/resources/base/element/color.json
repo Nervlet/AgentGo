@@ -218,15 +218,27 @@
     },
     {
       "name": "settings_background",
-      "value": "#FAF9F7"
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "settings_group",
+      "value": "#F8F8F9"
+    },
+    {
+      "name": "settings_hover",
+      "value": "#EEEEF0"
+    },
+    {
+      "name": "settings_selected",
+      "value": "#E7E7E9"
     },
     {
       "name": "settings_navigation",
-      "value": "#F1F0ED"
+      "value": "#F7F7F8"
     },
     {
       "name": "settings_divider",
-      "value": "#E5E3E0"
+      "value": "#E6E6E8"
     },
     {
       "name": "settings_preview_light",
@@ -251,6 +263,30 @@
     {
       "name": "message_user_text",
       "value": "#191B20"
+    },
+    {
+      "name": "workbench_background",
+      "value": "#F9FAFC"
+    },
+    {
+      "name": "workbench_divider",
+      "value": "#DADDE3"
+    },
+    {
+      "name": "workbench_secondary",
+      "value": "#535353"
+    },
+    {
+      "name": "workbench_muted",
+      "value": "#676767"
+    },
+    {
+      "name": "workbench_tab",
+      "value": "#E4E9F1"
+    },
+    {
+      "name": "composer_send_idle",
+      "value": "#E4E9F1"
     }
   ]
 }

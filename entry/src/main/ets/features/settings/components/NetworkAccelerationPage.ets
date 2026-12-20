@@ -599,8 +599,10 @@ export struct NetworkAccelerationPage {
   }
   build() {
     Column() {
-      PageHeader({ title: this.localized($r('app.string.settings_network_acceleration_263')), level: 2, backVisible: this.rootBackVisible,
+      PageHeader({ settingsStyle: true,
+        title: this.localized($r('app.string.settings_network_acceleration_263')), level: 2, backVisible: this.rootBackVisible,
         backLabel: this.localized($r('app.string.settings_settings_184')), actionEnabled: true, onBack: (): void => this.back() })
+        .margin({ bottom: ComponentMetrics.spaceLg })
       this.targetPicker()
       Scroll(this.pageScroller) {
         Column() {

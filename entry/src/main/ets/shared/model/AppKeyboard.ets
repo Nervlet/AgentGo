@@ -8,12 +8,22 @@ export class AppKeyboardFocus {
   private static sequence: number = 0;
   private static owner: number = 0;
   private static current: KeyboardScope = '';
+  private static terminalZoom?: (action: string) => void;
   static nextOwner(): number { return ++AppKeyboardFocus.sequence; }
   static scope(): KeyboardScope { return AppKeyboardFocus.current; }
-  static claim(owner: number, scope: KeyboardScope): void { AppKeyboardFocus.owner = owner; AppKeyboardFocus.current = scope; }
+  static claim(owner: number, scope: KeyboardScope, zoom?: (action: string) => void): void {
+    AppKeyboardFocus.owner = owner;
+    AppKeyboardFocus.current = scope;
+    AppKeyboardFocus.terminalZoom = scope === 'terminal' ? zoom : undefined;
+  }
+  static zoomTerminal(action: string): boolean {
+    if (AppKeyboardFocus.current !== 'terminal') return false;
+    AppKeyboardFocus.terminalZoom?.(action);
+    return true;
+  }
   static release(owner: number): void {
     if (AppKeyboardFocus.owner !== owner) return;
-    AppKeyboardFocus.owner = 0; AppKeyboardFocus.current = '';
+    AppKeyboardFocus.owner = 0; AppKeyboardFocus.current = ''; AppKeyboardFocus.terminalZoom = undefined;
   }
 }
 

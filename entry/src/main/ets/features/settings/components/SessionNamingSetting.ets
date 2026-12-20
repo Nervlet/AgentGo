@@ -1,5 +1,4 @@
 import { localized } from '../../../shared/i18n/Localization';
-import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { PluginService, PluginSnapshot, PluginOperationError } from '../../../core/application/PluginService';
 import { FeatureSwitchRow } from './FeatureSwitchRow';
 import { reportSettingsResult, settingsSaved, settingsNotSaved } from '../model/SettingsBackgroundWork';
@@ -57,14 +56,11 @@ export struct SessionNamingSetting {
   }
 
   build() {
-    Column({ space: M.spaceSm }) {
-      Text(this.localized($r('app.string.settings_sessions'))).fontSize(M.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
-      FeatureSwitchRow({ rowId: 'session-naming', title: this.localized($r('app.string.settings_automatic_naming_268')),
+    FeatureSwitchRow({ rowId: 'session-naming', title: this.localized($r('app.string.settings_automatic_naming_268')),
         description: this.localized($r('app.string.settings_keep_manually_set_titles_269')),
         switchOn: this.requested ? this.requested === 'on' : this.loaded && this.namingEnabled, pending: !this.loaded && !this.error, canToggle: this.loaded && !this.busy,
         onToggle: (value: boolean): void => { this.change(value); }, error: this.error,
         actionId: 'session-naming-reload', actionLabel: this.error && !this.loaded ? this.localized($r('app.string.settings_reload_148')) : '',
         canAct: !this.busy, onAction: (): void => { this.load(); } })
-    }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: M.spaceMd })
   }
 }

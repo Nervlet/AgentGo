@@ -344,9 +344,10 @@ export struct AgentsInstructionsPage {
 
   build() {
     Column() {
-      PageHeader({ title: this.localized($r('app.string.settings_agent_instructions')), level: 2, backVisible: this.rootBackVisible,
+      PageHeader({ settingsStyle: true,
+        title: this.localized($r('app.string.settings_agent_instructions')), level: 2, backVisible: this.rootBackVisible,
         backLabel: this.localized($r('app.string.settings_settings_184')),
-        actionEnabled: true, onBack: (): void => this.back() })
+        actionEnabled: true, onBack: (): void => this.back() }).margin({ bottom: M.spaceLg })
       this.targetPicker()
       Scroll(this.editorScroller) {
         Column() { this.editor() }.width('100%')

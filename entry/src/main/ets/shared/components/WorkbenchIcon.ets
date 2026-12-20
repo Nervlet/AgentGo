@@ -21,8 +21,14 @@ export struct WorkbenchIcon {
 
   private glyphPath(): string {
     switch (this.name) {
+      case 'sliders': return 'M3 7 H8 M14 7 H21 M3 17 H12 M18 17 H21 M14 7 A3 3 0 1 1 8 7 A3 3 0 1 1 14 7 M18 17 A3 3 0 1 1 12 17 A3 3 0 1 1 18 17';
+      case 'bot': return 'M12 7 V3 H9 M7 7 H17 Q20 7 20 10 V17 Q20 20 17 20 H7 Q4 20 4 17 V10 Q4 7 7 7 Z M2 12 V15 M22 12 V15 M9 12 V15 M15 12 V15';
+      case 'cloud': return 'M7 19 A5 5 0 0 1 6 9.1 A7 7 0 0 1 19.5 10.6 A4.4 4.4 0 0 1 18 19 Z';
+      case 'info': return 'M3 12 A9 9 0 1 1 21 12 A9 9 0 1 1 3 12 M12 11 V16 M12 7.5 V7.7';
       case 'eye': return 'M2 12 C6 3 18 3 22 12 C18 21 6 21 2 12 Z M12 9 A3 3 0 1 1 12 15 A3 3 0 1 1 12 9';
       case 'eye-off': return 'M3 3 L21 21 M9 5.5 C14 4 19 7 22 12 C21 14 20 15 18 16 M6 6 C4 8 3 10 2 12 C6 19 12 21 17 18 M10 10 A3 3 0 0 0 14 14';
+      case 'quote': return 'M4 6 H10 V12 Q10 17 5 19 L4 17 Q7 15 7 12 H4 Z M14 6 H20 V12 Q20 17 15 19 L14 17 Q17 15 17 12 H14 Z';
+      case 'database': return 'M4 6 C4 1 20 1 20 6 C20 11 4 11 4 6 V18 C4 23 20 23 20 18 V6 M4 12 C4 17 20 17 20 12';
       case 'alert': return 'M12 3 L22 21 H2 Z M12 9 V14 M12 17 V17.2';
       case 'sun': return 'M12 7 A5 5 0 1 1 12 17 A5 5 0 1 1 12 7 M12 1 V3 M12 21 V23 M1 12 H3 M21 12 H23 M4 4 L6 6 M18 18 L20 20 M4 20 L6 18 M18 6 L20 4';
       case 'moon': return 'M20.5 14 A9 9 0 1 1 10 3 A7 7 0 0 0 20.5 14 Z';
@@ -30,9 +36,21 @@ export struct WorkbenchIcon {
       case 'bug': return 'M8 9 V7 A4 4 0 0 1 16 7 V9 M7 9 H17 V16 A5 5 0 0 1 7 16 Z M12 9 V21 M3 10 H7 M17 10 H21 M3 16 H7 M17 16 H21 M5 5 L8 8 M19 5 L16 8';
       case 'chat': return 'M4 3 H20 Q21 3 21 4 V16 Q21 17 20 17 H9 L4 21 V17 H3 V4 Q3 3 4 3 M7 8 H17 M7 12 H14';
       case 'layout': return 'M5 3 H19 Q21 3 21 5 V19 Q21 21 19 21 H5 Q3 21 3 19 V5 Q3 3 5 3 Z M3 9 H21 M9 9 V21';
-      case 'panel-left': return 'M4 3 H20 Q21 3 21 4 V20 Q21 21 20 21 H4 Q3 21 3 20 V4 Q3 3 4 3 M9 3 V21';
-      case 'panel-right-close': return 'M4 3 H20 Q21 3 21 4 V20 Q21 21 20 21 H4 Q3 21 3 20 V4 Q3 3 4 3 M14 3 V21 M6 9 L9 12 L6 15';
-      case 'panel-right': return 'M4 3 H20 Q21 3 21 4 V20 Q21 21 20 21 H4 Q3 21 3 20 V4 Q3 3 4 3 M15 3 V21';
+      case 'panel-left': return 'M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M9 3 V21 M14 9 L17 12 L14 15';
+      case 'panel-left-close': return 'M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M9 3 V21 M16 9 L13 12 L16 15';
+      case 'panel-bottom': return 'M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M3 15 H21';
+      case 'split-columns': return 'M8 4 H5 Q3 4 3 6 V18 Q3 20 5 20 H8 M16 4 H19 Q21 4 21 6 V18 Q21 20 19 20 H16 M12 3 V21';
+      case 'panel-right': return 'M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M15 3 V21';
+      case 'project-info': return 'M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M7 8 H17 M7 12 H17 M7 16 H17';
+      case 'maximize-diagonal': return 'M14 3 H21 V10 M21 3 L14 10 M10 21 H3 V14 M3 21 L10 14';
+      case 'restore-diagonal': return 'M14 3 V10 H21 M14 10 L21 3 M10 21 V14 H3 M10 14 L3 21';
+      case 'terminal-square': return 'M6 3 H18 Q21 3 21 6 V18 Q21 21 18 21 H6 Q3 21 3 18 V6 Q3 3 6 3 Z M7 8 L10 11 L7 14 M12 15 H17';
+      case 'files': return 'M10 2 H16 L21 7 V15 Q21 17 19 17 H10 Q8 17 8 15 V4 Q8 2 10 2 Z M16 2 V7 H21 M5 7 Q3 7 3 9 V20 Q3 22 5 22 H14 Q16 22 16 20';
+      case 'messages': return 'M5 3 H15 Q17 3 17 5 V11 Q17 13 15 13 H8 L3 17 V5 Q3 3 5 3 Z M20 8 Q21 8 21 10 V21 L16 17 H11 Q9 17 9 16';
+      case 'paperclip': return 'M21 11 L12 20 A6 6 0 0 1 3.5 11.5 L12 3 A4 4 0 0 1 18 9 L9.5 17.5 A2 2 0 0 1 6.5 14.5 L15 6';
+      case 'usage': return 'M4 19 V13 M9 19 V5 M14 19 V10 M19 19 V7';
+      case 'worktree': return 'M9 3 H15 V9 H9 Z M3 15 H9 V21 H3 Z M15 15 H21 V21 H15 Z M12 9 V12 M6 15 V12 H18 V15';
+      case 'branch': return 'M6 3 V16 M6 16 A3 3 0 1 0 6 22 A3 3 0 1 0 6 16 M18 2 A3 3 0 1 0 18 8 A3 3 0 1 0 18 2 M18 8 C18 15 6 11 6 16';
       case 'mic': return 'M9 5 A3 3 0 0 1 15 5 V11 A3 3 0 0 1 9 11 Z M5 10 V11 A7 7 0 0 0 19 11 V10 M12 18 V22 M8 22 H16';
       case 'send': return 'M12 20 V4 M5 11 L12 4 L19 11';
       case 'return': return 'M20 5 V12 Q20 15 17 15 H4 M9 10 L4 15 L9 20';
@@ -73,7 +91,10 @@ export struct WorkbenchIcon {
       case 'file': return 'M14 3 H7 Q5 3 5 5 V19 Q5 21 7 21 H18 Q20 21 20 19 V9 Z M14 3 V9 H20 M8 13 H16 M8 17 H14';
       case 'home': return 'M3 10 L12 3 L21 10 M5 9 V21 H10 V14 H14 V21 H19 V9';
       case 'folder-plus': return 'M3 6 H10 L12 9 H21 V20 H3 Z M12 11 V18 M8.5 14.5 H15.5';
+      case 'filter': return 'M3 5 H21 M6 12 H18 M10 19 H14';
       case 'compose': return 'M10 3 H7 Q3 3 3 7 V17 Q3 21 7 21 H17 Q21 21 21 17 V14 M9 15 L10 11 L18 3 Q19.5 1.5 21 3 Q22.5 4.5 21 6 L13 14 Z M17 4 L20 7';
+      case 'agentgo-mark': return 'M17 6 L19 3 M5 5 L18 6 Q22 6.5 21 12 L20 18 Q19 22 15 21 L5 20 Q1 19.5 2 15 L3 8 Q3 5 5 5 Z ' +
+        'M7 10 L10 13 L6.5 15.5 M12 16 L16 16.5 M19.5 1 A1 1 0 1 1 19.5 3 A1 1 0 1 1 19.5 1';
       case 'session-start': return 'M12 3 C15 1 19 4 19 7 C23 9 23 14 20 16 C20 20 15 23 12 20 C8 23 3 20 4 16 C1 13 2 8 5 7 C5 3 9 1 12 3 Z M8 9 L10 12 L8 15 M13 15 H17';
       case 'chat-plus': return 'M4 3 H20 Q21 3 21 4 V16 Q21 17 20 17 H9 L4 21 V17 H3 V4 Q3 3 4 3 M12 6 V14 M8 10 H16';
       case 'folder': return 'M3 7 Q3 5 5 5 H9 L11 8 H19 Q21 8 21 10 V18 Q21 20 19 20 H5 Q3 20 3 18 Z';
@@ -85,6 +106,11 @@ export struct WorkbenchIcon {
       case 'agent': return 'M12 2 L14 9 L21 12 L14 14 L12 22 L10 14 L3 12 L10 9 Z';
       case 'expand': return 'M4 9 V4 H9 M15 4 H20 V9 M20 15 V20 H15 M9 20 H4 V15';
       case 'collapse': return 'M9 4 V9 H4 M20 9 H15 V4 M15 20 V15 H20 M4 15 H9 V20';
+      case 'settings-gear':
+        return 'M10.5 2.5 H13.5 L14.1 4.7 Q15 5 15.8 5.4 L17.8 4.3 L19.7 6.2 L18.6 8.2 Q19 9 19.3 9.9 L21.5 10.5 V13.5 ' +
+          'L19.3 14.1 Q19 15 18.6 15.8 L19.7 17.8 L17.8 19.7 L15.8 18.6 Q15 19 14.1 19.3 L13.5 21.5 H10.5 L9.9 19.3 ' +
+          'Q9 19 8.2 18.6 L6.2 19.7 L4.3 17.8 L5.4 15.8 Q5 15 4.7 14.1 L2.5 13.5 V10.5 L4.7 9.9 Q5 9 5.4 8.2 ' +
+          'L4.3 6.2 L6.2 4.3 L8.2 5.4 Q9 5 9.9 4.7 Z M12 8.5 A3.5 3.5 0 1 1 12 15.5 A3.5 3.5 0 1 1 12 8.5';
       case 'settings': return 'M9 3 H15 L16 6 L19 7 L21 10 L19 12 L21 14 L19 17 L16 18 L15 21 H9 L8 18 L5 17 L3 14 L5 12 L3 10 L5 7 L8 6 Z M12 8 A4 4 0 1 1 12 16 A4 4 0 1 1 12 8';
       case 'server': return 'M5 3 H19 Q21 3 21 5 V8 Q21 10 19 10 H5 Q3 10 3 8 V5 Q3 3 5 3 Z M5 14 H19 Q21 14 21 16 V19 Q21 21 19 21 H5 Q3 21 3 19 V16 Q3 14 5 14 Z M7 6.5 H7.01 M7 17.5 H7.01';
       case 'device': return 'M6 6 H18 V18 H6 Z M9 9 H15 V15 H9 Z M9 3 V6 M15 3 V6 M9 18 V21 M15 18 V21 M3 9 H6 M3 15 H6 M18 9 H21 M18 15 H21';

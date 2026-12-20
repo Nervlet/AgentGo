@@ -54,8 +54,9 @@ export struct AboutPage {
 
   build() {
     Column() {
-      PageHeader({ title: this.localized($r('app.string.settings_about_agentgo_119')), level: 2, backVisible: this.rootBackVisible,
-        backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose })
+      PageHeader({ settingsStyle: true,
+        title: this.localized($r('app.string.settings_about_agentgo_119')), level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.localized($r('app.string.settings_settings_184')), onBack: this.onClose }).margin({ bottom: ComponentMetrics.spaceLg })
       Scroll() {
         Column({ space: ComponentMetrics.spaceXl }) {
           Column({ space: ComponentMetrics.spaceSm }) {

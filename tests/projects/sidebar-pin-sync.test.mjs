@@ -9,6 +9,7 @@ const management = loadEts('entry/src/main/ets/core/workspace/WorkbenchManagemen
 const navigation = loadEts('entry/src/main/ets/features/projects/model/ProjectNavigation.ets', { '../../../core/workspace/WorkbenchModels': models });
 const activity = loadEts('entry/src/main/ets/core/workspace/SessionActivity.ets');
 const metrics = loadEts('entry/src/main/ets/shared/model/ComponentMetrics.ets');
+const menu = loadEts('entry/src/main/ets/features/projects/model/SessionMenu.ets', { '../../../core/workspace/WorkbenchModels': models });
 const { ApplicationWorkbench } = loadEts('entry/src/main/ets/core/application/ApplicationWorkbench.ets', { '../workspace/WorkbenchModels': models });
 const source = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/ProjectNavigation.ets', import.meta.url), 'utf8');
 const code = compileArkUIController(source, 'ProjectNavigation');
@@ -17,6 +18,13 @@ function harness(locale = { language: 'zh-CN' }) {
   const calls = [], result = { exports: {} };
   runEts(code, { __testLocaleState: locale, exports: result.exports, ListScroller: class { closeAllSwipeActions() { calls.push(['closeSwipe']); } },
     require(name) {
+      if (name === '@kit.ArkUI') return { SymbolGlyphModifier: class {
+        constructor(symbol) { this.symbol = symbol; }
+        fontSize(size) { this.size = size; return this; }
+        fontColor(colors) { this.colors = colors; return this; }
+      } };
+      if (name === '../model/SessionMenu') return menu;
+      if (name === '../../../shared/model/Haptics') return { haptic: kind => calls.push(['haptic', kind]) };
       if (name === '../../../core/workspace/WorkbenchModels') return models;
       if (name === '../../../shared/model/ComponentMetrics') return metrics;
       assert.equal(name, '../../../core/workspace/SessionActivity'); return activity;
@@ -36,7 +44,7 @@ function harness(locale = { language: 'zh-CN' }) {
   view.onSetPinned = (task, pinned) => calls.push(['pin', task, pinned]);
   view.onSelectTask = (task, shortcut) => calls.push(['select', task, shortcut]);
   view.onArchiveTask = task => calls.push(['archive', task]);
-  view.onManageTask = task => calls.push(['manage', task]);
+  view.onSessionCommand = (id, command) => calls.push([command, id]);
   apply(state);
   // Models the $$ getter contract; native ArkUI rendering still requires device acceptance.
   const binding = id => ({ id, get row() { return view.currentRow(id); } });
@@ -95,7 +103,7 @@ test('deleted or hidden shortcuts ignore late actions; busy mutation controls do
   assert.equal(h.calls.length, 0);
   h.view.taskAction('recent-task-' + id, 'select'); assert.equal(h.calls.at(-1)[0], 'select'); assert.equal(h.calls.at(-1)[2], 'recent');
   h.view.actionBusy = false; h.apply(h.state); h.calls.length = 0;
-  for (const action of ['pin', 'unpin', 'archive', 'select', 'manage']) h.view.taskAction('pinned-task-' + id, action);
+  for (const action of ['pin', 'unpin', 'archive', 'select', 'rename']) h.view.taskAction('pinned-task-' + id, action);
   assert.equal(h.calls.length, 0);
   h.apply(management.setTaskArchived(h.state, id, true));
   h.view.taskAction('recent-task-' + id, 'pin'); h.view.taskAction('task-' + id, 'archive'); assert.equal(h.calls.length, 0);
@@ -116,7 +124,7 @@ test('title, shortcut context and unread changes use the same current binding, w
   h.apply(next); assert.equal(retained.row.task.title, 'Renamed'); assert.equal(retained.row.task.unreadReplyId, 'answer');
   assert.equal(h.view.taskContext(retained.row), 'Renamed machine · Renamed project');
   assert.match(h.view.statusDescription(retained.row.task), /新回复/);
-  h.view.taskAction(retained.id, 'manage'); assert.equal(h.calls.at(-1)[1], next.tasks[0]);
+  h.view.taskAction(retained.id, 'rename'); assert.deepEqual(h.calls.at(-1), ['rename', next.tasks[0].id]);
   assert.deepEqual(next.projectNavigation.recentTaskIds, h.state.projectNavigation.recentTaskIds);
 });
 
@@ -155,16 +163,64 @@ test('sidebar builders keep live task bindings and stable row identity', () => {
   assert.doesNotMatch(source, /this\.taskRow\(row.task|this\.taskActions\(row.task|onTogglePin\(task\)/);
 });
 
-// Long press opens a context menu on retained rows; like the swipe actions it must resolve the live
-// row and reuse taskAction's stale-row and busy guards. Native menu rendering needs device acceptance.
-test('session long-press menu reuses the live binding and guarded task actions', () => {
+test('secondary click and long press share a live row but present distinct menu surfaces', () => {
   assert.match(source, /@Builder private taskContextMenu\(id: string\)\s*\{\s*this.taskMenu\(\{ id, row: this.currentRow\(id\) \}\)/);
   // A direct builder call compiles to { builder }; a bare arrow function compiles unchanged and the
   // runtime silently shows no menu.
-  assert.match(source, /\.bindContextMenu\(this.taskContextMenu\(\$\$.id\), ResponseType.LongPress\)/);
+  assert.match(source, /\.bindContextMenu\(this.taskContextMenu\(\$\$.id\), ResponseType.RightClick/);
+  assert.match(source, /LongPressGesture[\s\S]*?event.source !== SourceType.Mouse[\s\S]*?this.openSessionSheet\(\$\$.id\)/);
+  assert.match(source, /\.bindSheet\(!!this.sheetRowId, this.sessionSheet,[\s\S]*?SheetType.BOTTOM/);
   assert.doesNotMatch(source, /\.bind(?:ContextMenu|Menu)\(\(\) =>/);
-  const menu = source.match(/@Builder private taskMenu\(\$\$: NavigationRowBinding\) \{[\s\S]*?\n  \}/)?.[0] ?? '';
-  for (const action of ['pin', 'archive', 'manage']) assert.match(menu, new RegExp(`this\\.taskAction\\(\\$\\$\\.id, '${action}'\\)`));
-  assert.doesNotMatch(menu, /onSetPinned|onArchiveTask|onManageTask/);
-  assert.doesNotMatch(source, /LongPressGesture/);
+  assert.match(source, /this.taskAction\(row.id, entry.command\)/);
+  assert.match(source, /this.sheetAction\(row.id, entry.command\)/);
+});
+
+test('a held row never selects on release, vibrates once, and a vanished target closes the sheet', () => {
+  const { view, state, calls } = harness();
+  const id = 'recent-task-' + state.tasks[1].id;
+  view.openSessionSheet(id); view.openSessionSheet(id); view.taskAction(id, 'select');
+  assert.deepEqual(calls, [['haptic', 'tap']]);
+  view.sheetAction(id, 'copy');
+  assert.equal(view.sheetCopy, true);
+  view.sheetAction(id, 'copy-id');
+  assert.equal(view.sheetRowId, '');
+  assert.deepEqual(calls.at(-1), ['copy-id', state.tasks[1].id]);
+  view.openSessionSheet(id);
+  view.rows = []; view.invalidateRows(); view.sheetAction(id, 'archive');
+  assert.equal(view.sheetRowId, '');
+  assert.ok(!calls.some(([op]) => op === 'archive' || op === 'select'));
+});
+
+test('menu reflects the clicked row, running state, actual reply, source availability and project path', () => {
+  const { view, state, calls } = harness();
+  const row = view.currentRow('task-' + state.tasks[0].id);
+  const commands = () => Array.from(view.menuGroups(row)).flatMap(group => Array.from(group.items, item => item.command));
+  assert.deepEqual(commands(), ['pin', 'rename', 'new', 'copy', 'archive']);
+  row.task.forkOrigin = { sourceTaskId: 'parent' };
+  view.hasForkSource = task => task.forkOrigin.sourceTaskId === 'parent';
+  row.task.messages.push({ role: 'assistant', text: 'done', status: 'completed', id: 'reply' });
+  assert.deepEqual(commands(), ['pin', 'unread', 'rename', 'regenerate', 'source', 'new', 'copy', 'archive']);
+  row.task.unreadReplyId = 'reply';
+  assert.ok(commands().includes('read') && !commands().includes('unread'));
+  row.task.status = 'running';
+  for (const action of ['regenerate', 'archive']) view.taskAction(row.id, action);
+  assert.deepEqual(calls, []);
+  row.group.host.removed = true;
+  assert.ok(!commands().includes('new') && !commands().includes('regenerate'));
+  assert.deepEqual(Array.from(menu.sessionCopyItems(row.task), item => item.command), ['copy-title', 'copy-path', 'copy-id']);
+  assert.deepEqual(Array.from(menu.sessionCopyItems(state.tasks[1]), item => item.command), ['copy-title', 'copy-id']);
+});
+
+test('unread requires a completed answer and never falls back to an earlier turn', () => {
+  const task = models.newGlobalTask();
+  const answer = { role: 'assistant', status: 'completed', text: 'answer', id: 'answer' };
+  task.messages = [answer];
+  assert.equal(menu.markableReply(task), answer.id);
+  for (const last of [{ role: 'user' }, { status: 'failed' }, { status: 'streaming' }, { error: 'retry' },
+    { content: [{ type: 'text', text: 'starting' }, { type: 'toolCall' }] }, { content: [{ type: 'thinking' }] }]) {
+    task.messages = [answer, { ...answer, ...last }];
+    assert.equal(menu.markableReply(task), '');
+  }
+  task.messages = [{ ...answer, text: '', content: [{ type: 'image', detailRef: 'image' }] }];
+  assert.equal(menu.markableReply(task), answer.id);
 });

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { loadEts, runEts } from '../helpers/ets-loader.mjs';
 import { compileArkUIController } from '../helpers/arkui-controller.mjs';
 import { KeyCode as K, KeyType, keyEvent } from '../helpers/key-events.mjs';
-import { harness, fixture, model } from '../helpers/workbench-harness.mjs';
+import { harness, fixture, model, touchWorkbench } from '../helpers/workbench-harness.mjs';
 const keyboard = () => loadEts('entry/src/main/ets/shared/model/AppKeyboard.ets', { '@kit.InputKit': { KeyCode: K } });
 const press = (index, code, modifiers) => {
   const result = index.handleShortcut(keyEvent(code, modifiers));
@@ -139,7 +139,7 @@ test('quick switch keyboard navigation preserves its query across reflow, drills
   const positions = [];
   runEts(compileArkUIController(source, 'QuickSwitcher'), { exports: module.exports,
     ListScroller: class { scrollToIndex(index) { positions.push(index); } },
-    __nativeDependencies: { '../model/QuickSwitch': quick } });
+    __nativeDependencies: { '../model/QuickSwitch': quick, '../../../core/workspace/WorkbenchModels': model } });
   const p = new module.exports.QuickSwitcher(); p.hosts = f.hosts; p.projects = f.projects; p.tasks = f.tasks;
   p.focusSearch = () => {}; p.searchFocused = true;
   const chosen = []; p.onChoose = item => chosen.push(item);
@@ -160,4 +160,115 @@ test('quick switch keyboard navigation preserves its query across reflow, drills
   p.handleKey(keyEvent(K.KEYCODE_ENTER, [], KeyType.Up)); p.searchFocused = false;
   assert.equal(p.handleKey(keyEvent(K.KEYCODE_ENTER)), false, 'native close/back buttons keep their own Enter action');
   assert.ok(positions.includes(1));
+});
+
+test('the in-pane tool picker has one new-terminal action and only handles available bare keys', () => {
+  const module = { exports: {} };
+  const source = readFileSync(new URL('../../entry/src/main/ets/features/workbench/components/WorkbenchToolPicker.ets', import.meta.url), 'utf8');
+  const codes = { ...K, KEYCODE_D: 2020, KEYCODE_F: 2022, KEYCODE_G: 2023, KEYCODE_P: 2032, KEYCODE_S: 2035, KEYCODE_T: 2036 };
+  runEts(compileArkUIController(source, 'WorkbenchToolPicker'), { exports: module.exports,
+    __nativeDependencies: { '@kit.InputKit': { KeyCode: codes }, '../../../core/workspace/WorkbenchModels': model } });
+  const picker = new module.exports.WorkbenchToolPicker();
+  const actions = [];
+  picker.onAdd = (tool, create) => actions.push([tool, create]);
+  const tools = () => Array.from(picker.tools(), tool => tool.kind);
+  assert.deepEqual(tools(), ['tree', 'side-chat']);
+  assert.equal(picker.handleKey(keyEvent(codes.KEYCODE_T)), false);
+  picker.browser = true;
+  assert.deepEqual(tools(), ['browser', 'tree', 'side-chat']);
+  picker.browser = false;
+  picker.remote = true;
+  assert.deepEqual(tools(), ['terminal', 'tree', 'diff', 'git', 'ports', 'side-chat']);
+  picker.browser = true;
+  assert.deepEqual(tools(), ['browser', 'terminal', 'tree', 'diff', 'git', 'ports', 'side-chat']);
+  assert.deepEqual(tools().map(model.workbenchToolIcon), ['globe', 'terminal-square', 'files', 'diff', 'branch', 'link', 'messages']);
+  picker.browser = false;
+  assert.equal(picker.handleKey(keyEvent(K.KEYCODE_B)), false);
+  for (const mod of ['Ctrl', 'Alt', 'Shift']) assert.equal(picker.handleKey(keyEvent(codes.KEYCODE_F, [mod])), false);
+  assert.equal(picker.handleKey(keyEvent(codes.KEYCODE_F, [], KeyType.Down, 1)), false);
+  for (const key of ['T', 'F', 'D', 'G', 'P', 'S']) {
+    assert.equal(picker.handleKey(keyEvent(codes['KEYCODE_' + key])), true);
+    picker.handleKey(keyEvent(codes['KEYCODE_' + key], [], KeyType.Up));
+  }
+  assert.deepEqual(actions, tools().map(kind => [kind, kind === 'terminal']));
+  picker.activeKind = 'terminal';
+  picker.activeId = 'two';
+  assert.equal(picker.title('terminal'), '新建终端');
+  picker.handleKey(keyEvent(codes.KEYCODE_T));
+  assert.deepEqual(actions.at(-1), ['terminal', true]);
+  assert.doesNotMatch(source, /terminal-select-|terminalGroup|this\.terminals/);
+});
+
+test('Escape and back dismiss the picker before the original tab even in fullscreen and after resizing', () => {
+  const h = touchWorkbench();
+  const f = fixture();
+  f.workspaces[0] = model.addTool(f.workspaces[0], 'terminal');
+  h.open(f);
+  const index = h.index;
+  index.restoreWorkspace();
+  index.setDraft('draft with an open terminal');
+  const terminal = index.workspace().activeTabId;
+  const ids = JSON.stringify(index.toolIds);
+  const frames = [];
+  index.shortcutFrame.request = (_, callback) => frames.push(callback);
+  const focus = [];
+  index.getUIContext = () => ({ getFocusController: () => ({ clearFocus() {}, requestFocus(id) { focus.push(id); } }) });
+  index.toggleToolPicker();
+  frames.shift()();
+  assert.deepEqual(focus, ['surface-tree']);
+  index.updateViewportWidth(400);
+  index.updateViewportWidth(1000);
+  assert.equal(index.toolPickerOpen, true);
+  assert.equal(press(index, K.KEYCODE_ESCAPE, []), true);
+  assert.equal(index.toolPickerOpen, false);
+  assert.equal(index.terminalFocusTarget, terminal);
+  index.toggleToolPicker();
+  index.toggleToolFullscreen();
+  assert.equal(index.onBackPress(), true);
+  assert.equal(index.toolPickerOpen, false);
+  assert.equal(index.toolFullscreen(), true);
+  frames.shift()();
+  assert.deepEqual(focus, ['surface-tree'], 'late picker focus is cancelled after returning to the tab');
+  assert.equal(JSON.stringify(index.toolIds), ids);
+  assert.equal(index.workspace().activeTabId, terminal);
+  assert.equal(index.task().draft, 'draft with an open terminal');
+  assert.deepEqual([h.calls.closes, h.calls.disconnects, h.calls.writes, h.calls.connects], [[], [], [], []]);
+});
+
+test('quick switch omits terminal commands and sessions but still finds matching chat titles and other tools', () => {
+  const h = touchWorkbench();
+  const f = fixture();
+  f.workspaces[0] = model.addTool(model.addTool(f.workspaces[0], 'terminal'), 'terminal');
+  h.open(f);
+  const index = h.index;
+  const module = { exports: {} };
+  const source = readFileSync(new URL('../../entry/src/main/ets/features/projects/components/QuickSwitcher.ets', import.meta.url), 'utf8');
+  const quick = loadEts('entry/src/main/ets/features/projects/model/QuickSwitch.ets', { '../../../core/workspace/WorkbenchModels': model });
+  runEts(compileArkUIController(source, 'QuickSwitcher'), { exports: module.exports, ListScroller: class {},
+    __nativeDependencies: { '../model/QuickSwitch': quick, '../../../core/workspace/WorkbenchModels': model } });
+  const picker = new module.exports.QuickSwitcher();
+  picker.taskId = index.selectedTaskId;
+  picker.tools = model.toolRailEntries(true, true);
+  for (const query of ['terminal', 'TERMINAL', '终端', '终端 1']) {
+    picker.changed(query);
+    assert.equal(picker.entries.length, 0);
+  }
+  picker.changed('git');
+  assert.ok(picker.entries.some(item => item.tool === 'git'));
+  picker.hosts = f.hosts;
+  picker.projects = f.projects;
+  picker.tasks = [{ ...f.tasks[0], title: '终端配色', titleSource: 'manual' }];
+  picker.changed('终端');
+  assert.deepEqual(Array.from(picker.entries, row => row.kind), ['task']);
+  const before = index.workspace().tabs.length;
+  index.chooseQuickSwitch({ kind: 'tool', tool: 'terminal', targetId: index.selectedTaskId });
+  assert.equal(index.workspace().tabs.length, before);
+  assert.deepEqual([h.calls.connects, h.calls.closes, h.calls.disconnects], [[], [], []]);
+  const anchor = picker.panelTop();
+  picker.changed('impossible match');
+  assert.equal(picker.panelTop(), anchor);
+  assert.ok(picker.panelHeight() < 130);
+  picker.viewportHeight = 230;
+  assert.ok(picker.panelHeight() + picker.panelTop() <= picker.viewportHeight);
+  assert.equal(picker.showHints(), false);
 });

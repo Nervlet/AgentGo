@@ -10,8 +10,7 @@ function terminalMenuLabel(label: string, icon: string) {
 
 /** Shared by workbench tabs and the standalone connection's status label. */
 @Builder
-export function TerminalActionsMenu(sessionId: string, hostName: string, directory: string, host?: HostProfile) {
-  Menu() {
+export function TerminalActionItems(sessionId: string, hostName: string, directory: string, host?: HostProfile) {
     MenuItem({ content: hostName + ' · ' + directory }).enabled(false)
     MenuItem(terminalMenuLabel(localized($r('app.string.workspace_interrupt_ctrl_c')), 'close')).accessibilityText($r('app.string.workspace_interrupt_ctrl_c')).enabled(TerminalRuntime.manager().state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager().write(sessionId, '\x03'); })
@@ -23,6 +22,12 @@ export function TerminalActionsMenu(sessionId: string, hostName: string, directo
       .onClick(() => { TerminalRuntime.manager().write(sessionId, '\x1b[A'); })
     MenuItem(terminalMenuLabel(localized($r('app.string.workspace_next_command')), 'chevron-down')).accessibilityText($r('app.string.workspace_next_command')).enabled(TerminalRuntime.manager().state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager().write(sessionId, '\x1b[B'); })
+}
+
+@Builder
+export function TerminalActionsMenu(sessionId: string, hostName: string, directory: string, host?: HostProfile) {
+  Menu() {
+    TerminalActionItems(sessionId, hostName, directory, host)
     MenuItem(terminalMenuLabel(localized($r('app.string.workspace_disconnect')), 'exit')).accessibilityText($r('app.string.workspace_disconnect')).enabled(TerminalRuntime.manager().state(sessionId).phase === 'ready')
       .onClick(() => { TerminalRuntime.manager().disconnect(sessionId); })
   }

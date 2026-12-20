@@ -1,5 +1,6 @@
 import { localized } from '../../shared/i18n/Localization';
 import { ApplicationWorkbench } from './ApplicationWorkbench';
+import { ApplicationSessions } from './ApplicationSessions';
 import { SessionNamingPreferences } from './SessionNamingPreferences';
 import { AgentRuntime, AgentView } from '../agent/AgentRuntime';
 import { LocalAgentRuntime } from '../agent/local/LocalAgentRuntime';
@@ -14,7 +15,7 @@ export class SessionNamingCoordinator {
   private timers: Map<string, number> = new Map<string, number>();
   private active: Set<string> = new Set<string>();
   private manualRequests: Set<string> = new Set<string>();
-  private syncing: Set<string> = new Set<string>();
+  private syncing: Map<string, Promise<void>> = new Map<string, Promise<void>>();
   private attempted: Map<string, string> = new Map<string, string>();
   private disposed: boolean = false;
   private stopState: () => void;
@@ -43,7 +44,8 @@ export class SessionNamingCoordinator {
     this.timers.set(view.taskId, setTimeout(() => { this.timers.delete(view.taskId); this.consider(view.taskId); }, 0));
   }
   private available(task: TaskSession | undefined, view: AgentView | undefined): boolean {
-    if (!task || !view?.snapshot || !view.connected || view.busy || view.snapshot.activeRunId || task.archived || sessionDeletionPending(task.id)) return false;
+    if (!task || !view?.snapshot || !view.connected || view.busy || view.snapshot.activeRunId ||
+      task.archived || sessionDeletionPending(task.id, task)) return false;
     const parent = this.state.snapshot().projects.find((p) => p.id === task.projectId);
     return isGlobalTask(task) || !!parent && view.capabilities.includes('session.title');
   }
@@ -59,15 +61,17 @@ export class SessionNamingCoordinator {
     const task = this.state.snapshot().tasks.find((t: TaskSession) => t.id === id); const view = this.views.get(id);
     if (this.active.has(id) && (!SessionNamingPreferences.view().enabled && !this.manualRequests.has(id) || !this.available(task, view))) this.cancel(id);
     if (!task) { this.views.delete(id); this.attempted.delete(id); return; }
-    if (!view?.snapshot || sessionDeletionPending(id)) return;
+    // A title sync cancels generation in both runtimes. Keep reconnect events from
+    // starting a sync or a second model request while a manual request owns this chat.
+    if (this.manualRequests.has(id) || !view?.snapshot || sessionDeletionPending(id, task)) return;
     const durable = this.state.durableSnapshot().tasks.find((t: TaskSession) => t.id === id);
     // Sync only committed names: a failed save must not rename remote history.
     const saved = durable?.title === task.title && (durable?.titleRevision ?? 0) === (task.titleRevision ?? 0);
     // This also propagates manual edits made through Agent tools and catches up after reconnecting.
     if (saved && view.connected && !view.busy && (isGlobalTask(task) || view.capabilities.includes('session.title')) && !this.syncing.has(id) &&
       (view.snapshot.title !== task.title || (view.snapshot.titleRevision ?? 0) !== (task.titleRevision ?? 0))) {
-      this.syncing.add(id);
       const operation = isGlobalTask(task) ? LocalAgentRuntime.manager().syncTitle(task) : AgentRuntime.manager().syncTitle(task);
+      this.syncing.set(id, operation);
       operation.then(() => {
         this.syncing.delete(id); const latest = this.views.get(id);
         if (latest?.snapshot?.title === task.title && (latest.snapshot.titleRevision ?? 0) === (task.titleRevision ?? 0)) this.observe(latest);
@@ -77,18 +81,52 @@ export class SessionNamingCoordinator {
     }
     if (!saved || this.syncing.has(id) || !SessionNamingPreferences.view().enabled || this.active.has(id) || !this.available(task, view) ||
       !['placeholder', 'fallback'].includes(task.titleSource ?? '')) return;
+    // A freshly forked snapshot can already contain a completed turn from the parent.
+    if (task.forkOrigin && (!task.forkOrigin.contextReady || !durable?.lastSentOrder)) return;
     const key = this.turnKey(view); if (!key || this.attempted.get(id) === key) return;
-    this.attempted.set(id, key);
     this.generate(id, false).catch(() => {});
   }
-  async regenerate(id: string): Promise<string> { return this.generate(id, true); }
+  /** Only explicit UI actions supply a connector. Agent tools retain their connected-session scope. */
+  async regenerate(id: string, sessions?: ApplicationSessions): Promise<string> {
+    if (this.disposed || !this.state.isReady()) throw new Error(localized($r('app.string.application_workbench_is_not_ready')));
+    if (this.active.has(id) || this.manualRequests.has(id))
+      throw new Error(localized($r('app.string.application_title_generation_is_in_progress_try_again_later')));
+    const before = this.state.snapshot().tasks.find((task: TaskSession) => task.id === id);
+    if (!before) throw new Error(localized($r('app.string.application_chat_does_not_exist_list_chats_first')));
+    this.manualRequests.add(id);
+    try {
+      if (sessions) {
+        const ready = await sessions.prepareTitle(id);
+        if (this.disposed || ready.taskId !== id) throw new Error(localized($r('app.string.agent_connection_canceled_152')));
+        this.views.set(id, ready);
+      }
+      const sync = this.syncing.get(id);
+      if (sync) await sync;
+      const current = this.state.snapshot().tasks.find((task: TaskSession) => task.id === id);
+      if (this.disposed || !current || current.archived || sessionDeletionPending(id, current) ||
+        current.hostId !== before.hostId || current.projectId !== before.projectId || current.directory !== before.directory ||
+        current.title !== before.title || current.titleSource !== before.titleSource || current.titleRevision !== before.titleRevision)
+        throw new Error(localized($r('app.string.application_chat_or_title_changed_the_latest_name_was_preserved')));
+      return await this.generate(id, true);
+    } finally {
+      this.manualRequests.delete(id);
+      const latest = this.views.get(id);
+      if (!this.disposed && latest) this.observe(latest);
+    }
+  }
   private async generate(id: string, manual: boolean): Promise<string> {
     const initial = this.state.snapshot().tasks.find((task: TaskSession) => task.id === id); const view = this.views.get(id);
-    if (!initial || !this.available(initial, view)) throw new Error(localized($r('app.string.application_connect_to_the_chat_and_wait_for_the_reply_to_finish')));
+    if (view?.busy || view?.snapshot?.activeRunId)
+      throw new Error(localized($r('app.string.agent_wait_for_the_current_response_before_generating_a_title_137')));
+    if (view?.connected && initial && !isGlobalTask(initial) && !view.capabilities.includes('session.title'))
+      throw new Error(localized($r('app.string.application_remote_title_unsupported')));
+    if (!initial || !this.available(initial, view))
+      throw new Error(view?.connectionError || localized($r('app.string.application_connect_to_the_chat_and_wait_for_the_reply_to_finish')));
     if (this.active.has(id)) throw new Error(localized($r('app.string.application_title_generation_is_in_progress_try_again_later')));
     const revision = initial.titleRevision ?? 0; const turn = this.turnKey(view!); const config = SessionNamingPreferences.view();
     if (!turn) throw new Error(localized($r('app.string.application_not_enough_chat_content_to_generate_a_title_yet')));
-    this.active.add(id); if (manual) this.manualRequests.add(id);
+    this.active.add(id);
+    this.attempted.set(id, turn);
     try {
       const title = isGlobalTask(initial) ? await LocalAgentRuntime.manager().generateTitle(initial) : await AgentRuntime.manager().generateTitle(initial);
       if (!title || !title.trim() || title.length > 80 || /[\r\n\u0000-\u001f]/.test(title)) throw new Error(localized($r('app.string.application_no_suitable_title_was_generated_the_original_name_was_preserved')));
@@ -103,6 +141,6 @@ export class SessionNamingCoordinator {
         selectedTaskId: base.selectedTaskId, setupDraft: base.setupDraft, projectNavigation: base.projectNavigation };
       await this.state.commit(base, changed);
       return title;
-    } finally { this.active.delete(id); this.manualRequests.delete(id); }
+    } finally { this.active.delete(id); }
   }
 }

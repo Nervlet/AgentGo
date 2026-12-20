@@ -21,8 +21,7 @@ export struct SettingsDevicePicker {
   @Prop includesThisDevice: boolean = true;
   @Prop @Watch('revealSelection') selectedIndex: number = 0;
   @Prop available: boolean = true;
-  @StorageProp('appAccentColor') private accent: string = '#355ADB';
-  @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
+  @State private hovered: number = -1;
   onSelect: (index: number) => void = (_index: number): void => {};
   private scroller: Scroller = new Scroller();
   private segmentStarts: Map<number, number> = new Map<number, number>();
@@ -52,20 +51,22 @@ export struct SettingsDevicePicker {
   }
 
   @Builder private segment(label: string, index: number) {
-    Button({ type: ButtonType.Normal }) {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: M.spaceXs }) {
         WorkbenchIcon({ name: index === 0 && this.includesThisDevice ? 'device' : 'server', iconSize: M.iconInline,
-          color: index === this.selectedIndex ? this.accent : $r('app.color.text_secondary') })
-        Text(label).fontSize(M.typeBody).lineHeight(M.lineBody)
+          color: index === this.selectedIndex ? $r('app.color.text_primary') : $r('app.color.text_secondary') })
+        Text(label).fontSize(M.sessionTitle).lineHeight(M.lineBody)
           .fontWeight(index === this.selectedIndex ? FontWeight.Medium : FontWeight.Regular)
-          .fontColor(index === this.selectedIndex ? this.accent : $r('app.color.text_primary'))
+          .fontColor(index === this.selectedIndex ? $r('app.color.text_primary') : $r('app.color.text_secondary'))
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).flexShrink(1)
       }
     }.id(this.pickerId + '-' + index)
       .constraintSize({ minHeight: M.touchSize, maxWidth: M.settingsDevicePickerMaxWidth })
       .padding({ left: M.spaceMd, right: M.spaceMd, top: M.spaceXs, bottom: M.spaceXs })
       .borderRadius(M.controlRadius)
-      .backgroundColor(index === this.selectedIndex ? this.accentBackground : $r('app.color.component_chip'))
+      .hoverEffect(HoverEffect.None).onHover((over: boolean): void => { this.hovered = over ? index : -1; })
+      .backgroundColor(index === this.selectedIndex ? $r('app.color.settings_selected') :
+        this.hovered === index ? $r('app.color.settings_hover') : Color.Transparent)
       .enabled(this.available).accessibilityText(this.accessibleName(label, index))
       .onAreaChange((_old: Area, area: Area): void => this.measured(index, area))
       .onClick((): void => this.onSelect(index))
@@ -73,7 +74,7 @@ export struct SettingsDevicePicker {
 
   build() {
     Scroll(this.scroller) {
-      Row({ space: M.spaceSm }) {
+      Row({ space: M.spaceXs }) {
         ForEach(this.options, (label: string, index: number) => {
           this.segment(label, index)
         }, (label: string, index: number): string => index + ':' + label)

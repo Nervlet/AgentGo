@@ -19,6 +19,7 @@ export struct PageHeader {
 
   @Prop title: string = '';
   @Prop level: number = 2;
+  @Prop settingsStyle: boolean = false;
   @Prop description: string = '';
   @Prop icon: string = '';
   @Prop provider: string = '';
@@ -45,8 +46,9 @@ export struct PageHeader {
   }
 
   build() {
-    WindowHeader() {
-      Row({ space: M.spaceMd }) {
+    WindowHeader({ desktopHeight: this.settingsStyle ? M.workbenchHeaderHeight : M.desktopHeaderHeight,
+      separatorWidth: this.settingsStyle ? 0.5 : 0, separatorColor: $r('app.color.settings_divider') }) {
+      Row({ space: this.settingsStyle ? M.spaceXs : M.spaceMd }) {
         if (this.backVisible) {
           Button({ type: ButtonType.Normal }) {
             WorkbenchIcon({ name: 'chevron-left', iconSize: M.iconAction, color: $r('app.color.text_secondary') })
@@ -62,7 +64,8 @@ export struct PageHeader {
             .backgroundColor($r('app.color.component_inset')).borderRadius(M.controlRadius)
         }
         Column({ space: M.spaceXs }) {
-          Text(this.title).fontSize(this.level >= 3 ? M.pageNestedTitle : M.pageTitle).fontWeight(FontWeight.Bold)
+          Text(this.title).fontSize(this.settingsStyle ? M.typeLabel : this.level >= 3 ? M.pageNestedTitle : M.pageTitle)
+            .fontWeight(this.settingsStyle ? FontWeight.Medium : FontWeight.Bold)
             .fontColor($r('app.color.text_primary')).width('100%').maxLines(2).textOverflow({ overflow: TextOverflow.Ellipsis })
           if (this.description) Text(this.description).fontSize(M.typeCaption).lineHeight(M.lineCaption)
             .fontColor($r('app.color.text_secondary')).width('100%')
@@ -85,10 +88,11 @@ export struct PageHeader {
               onDisappear: (): void => { this.actionMenuOpen = false; } })
         }
         this.accessory()
-      }.width('100%').alignItems(VerticalAlign.Center).constraintSize({ minHeight: M.touchSize })
+      }.width('100%').alignItems(VerticalAlign.Center).constraintSize({ minHeight: this.settingsStyle ? M.workbenchHeaderHeight : M.touchSize })
       // A visible back button sits in the leading inset so its glyph lines up with the page content.
-      .padding({ left: this.backVisible ? M.spaceSm : M.pageInset, right: M.pageInset,
-        top: this.backVisible ? M.spaceSm : M.spaceXl, bottom: M.spaceLg })
+      .padding({ left: this.backVisible ? (this.settingsStyle ? M.spaceXs : M.spaceSm) : M.pageInset,
+        right: this.settingsStyle && this.actionLabel ? M.spaceSm : M.pageInset,
+        top: this.settingsStyle ? 0 : this.backVisible ? M.spaceSm : M.spaceXl, bottom: this.settingsStyle ? 0 : M.spaceLg })
     }
   }
 }

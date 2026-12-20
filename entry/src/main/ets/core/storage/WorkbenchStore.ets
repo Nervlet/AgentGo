@@ -17,8 +17,15 @@ const STATE_KEY: string = 'workbench_v1';
 const CHUNK_SIZE: number = 2000;
 /** Consolidate existing project archive groups into their sessions when saving the unified state. */
 interface SavedProjectArchiveGroup extends ProjectProfile { archived?: boolean; }
-class UnsupportedWorkbenchVersion extends Error {
-  constructor() { super(localized($r('app.string.app_this_workbench_data_version_is_no_longer_supported_existing_142'))); }
+export type WorkbenchFailureKind = 'version' | 'read' | 'other';
+
+export class WorkbenchLoadError extends Error {
+  readonly workbenchFailure: WorkbenchFailureKind;
+  constructor(kind: 'version' | 'read') {
+    super(localized(kind === 'version' ? $r('app.string.app_this_workbench_data_version_is_no_longer_supported_existing_142') :
+      $r('app.string.app_could_not_read_workbench_data_existing_records_are_preserved_148')));
+    this.workbenchFailure = kind;
+  }
 }
 
 interface ChunkManifest {
@@ -59,7 +66,7 @@ async function readSnapshot(storage: preferences.Preferences): Promise<string> {
   if (typeof value !== 'string') throw new Error(localized($r('app.string.app_invalid_workbench_storage_format_143')));
   if (value.length === 0) return '';
   const manifest: ChunkManifest = JSON.parse(value) as ChunkManifest;
-  if (!manifest || manifest.format !== 'chunks-v1') throw new UnsupportedWorkbenchVersion();
+  if (!manifest || manifest.format !== 'chunks-v1') throw new WorkbenchLoadError('version');
   if (!validManifest(manifest)) {
     throw new Error(localized($r('app.string.app_incomplete_workbench_storage_index_144')));
   }
@@ -337,7 +344,7 @@ export class WorkbenchStore {
         return emptyWorkbench();
       }
       const state: PersistedWorkbench = JSON.parse(value) as PersistedWorkbench;
-      if (state?.version !== CURRENT_WORKBENCH_VERSION) throw new UnsupportedWorkbenchVersion();
+      if (state?.version !== CURRENT_WORKBENCH_VERSION) throw new WorkbenchLoadError('version');
       if (!validState(state)) throw new Error(localized($r('app.string.app_invalid_workbench_history_references_146')));
       const restored = persistedCopy(state, true);
       if (!validState(restored)) throw new Error(localized($r('app.string.app_invalid_workbench_history_147')));
@@ -345,8 +352,8 @@ export class WorkbenchStore {
       return restored;
     } catch (error) {
       this.loadFailed = true;
-      if (error instanceof UnsupportedWorkbenchVersion) throw error;
-      throw new Error(localized($r('app.string.app_could_not_read_workbench_data_existing_records_are_preserved_148')));
+      if (error instanceof WorkbenchLoadError) throw error;
+      throw new WorkbenchLoadError('read');
     }
   }
 

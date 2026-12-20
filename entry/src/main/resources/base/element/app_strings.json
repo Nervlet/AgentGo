@@ -521,10 +521,6 @@
       "value": "Could not read language settings. Following the system language; the original file is preserved."
     },
     {
-      "name": "app_read_failed_records_preserved",
-      "value": "Could not load: %1$s. Existing records have not been overwritten. Check and try again."
-    },
-    {
       "name": "app_upload_files_for_host",
       "value": "Upload Files · %1$s"
     },
@@ -603,6 +599,26 @@
     {
       "name": "first_run_done",
       "value": "Done"
+    },
+    {
+      "name": "app_workbench_version_title",
+      "value": "Unsupported workbench version"
+    },
+    {
+      "name": "app_workbench_version_hint",
+      "value": "Open your workbench with a compatible version of AgentGo."
+    },
+    {
+      "name": "app_workbench_unavailable",
+      "value": "Can’t open the workbench"
+    },
+    {
+      "name": "app_workbench_records_safe",
+      "value": "Couldn’t read local data. Your records haven’t been overwritten."
+    },
+    {
+      "name": "app_workbench_reopen_hint",
+      "value": "If retrying doesn’t work, close and reopen AgentGo."
     }
   ]
 }

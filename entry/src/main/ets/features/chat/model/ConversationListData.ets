@@ -17,6 +17,7 @@ export class ConversationListRow {
   changedFile?: ProcessFileChange;
   text: string = '';
   inset: boolean = false;
+  linkedStep: boolean = false;
   constructor(id: string, kind: string, message: ChatMessageState) {
     this.id = id; this.kind = kind; this.message = message; this.messageId = message.id;
   }
@@ -63,7 +64,8 @@ export class ConversationListData implements IDataSource {
     this.heights.set(id, height);
   }
   private estimate(row: ConversationListRow): number {
-    if (row.kind === 'header') return 24;
+    if (row.kind === 'header') return ComponentMetrics.lineBody + ComponentMetrics.spaceSm;
+    if (row.kind === 'process' || row.kind === 'changedFiles') return ComponentMetrics.touchSize;
     if (row.kind === 'replyActions') return ComponentMetrics.touchSize + 5;
     if (row.kind === 'toolDiff' && row.diff) return 37 + row.diff.lines.length * 22;
     if (row.kind === 'toolNote') return 32;
@@ -107,6 +109,9 @@ export class ConversationListData implements IDataSource {
       const row = existing.get(key) ?? new ConversationListRow(key, kind, message);
       row.kind = kind; row.message = message; row.messageId = message.id; row.content = content; row.markdown = markdown;
       row.inset = inset; row.text = text; row.diff = diff;
+      // Only join adjacent summaries. Expanded content and live progress occupy their own space.
+      row.linkedStep = (kind === 'process' || kind === 'changedFiles') && !message.running &&
+        !message.expanded && message.items.length > 0 && message.changeCount > 0;
       next.push(row);
     };
     const addMarkdown = (message: ChatMessageState, content: ChatContentBlockState, inset: boolean): void => {
@@ -189,7 +194,7 @@ export class ConversationListData implements IDataSource {
         if (assistantReplyText(message).trim()) add(message.id + ':reply-actions', 'replyActions', message);
       }
       // A stop before the first reply, or during tool use, still belongs to this turn's tail.
-      if (message.id === recoveryMessageId && next[next.length - 1]?.kind !== 'replyActions')
+      if (message.id === recoveryMessageId && !message.error && next[next.length - 1]?.kind !== 'replyActions')
         add(message.id + ':reply-actions', 'replyActions', message);
     });
     // Keep collapsed blocks cached, but release content from deleted messages and previous tasks.

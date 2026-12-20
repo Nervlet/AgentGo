@@ -661,6 +661,10 @@
       "value": "Could not verify the actual working directory"
     },
     {
+      "name": "application_remote_title_unsupported",
+      "value": "This remote Agent does not support title generation. Update it and try again."
+    },
+    {
       "name": "application_connect_to_the_chat_and_wait_for_the_reply_to_finish",
       "value": "Connect to the chat and wait for the reply to finish"
     },

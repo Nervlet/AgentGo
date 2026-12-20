@@ -52,6 +52,24 @@ function harness(initial=new Map(), durableViews=new Map(), locale={language:'zh
   const task=model.newGlobalTask();runtime.open(task);runtime.receive(JSON.stringify({kind:'ready'}));
   return {runtime,task,records,durableViews,commands,views,http,account,instructions,failSave:()=>{failSave=true;},async start(){await tick();task.draft='查询项目';await runtime.send(task);return commands.find(c=>c.kind==='start');}};
 }
+test('title preparation awaits local history restoration without sending a chat turn', async () => {
+  const task = model.newGlobalTask();
+  const saved = { taskId: task.id, receipts: [], durableReady: true };
+  const reply = { id: 'a', role: 'assistant', text: '回复完成', content: [{ type: 'text', text: '回复完成' }],
+    status: 'completed', runId: 'r', createdAt: new Date().toISOString() };
+  const history = { messages: [reply], accountId: 'a', provider: 'deepseek', modelId: 'deepseek-chat', thinkingLevel: '',
+    history: { total: 1, revision: '1' }, execution: { status: 'idle' }, retiredReceipts: [] };
+  const h = harness(new Map([[task.id, saved]]), new Map([[task.id, history]]));
+  await tick();
+  const view = await h.runtime.openForTitle(task);
+  assert.equal(view.taskId, task.id);
+  assert.equal(view.busy, false);
+  assert.equal(view.snapshot.messages.at(-1).text, reply.text);
+  const commands = h.commands.filter(command => command.taskId === task.id);
+  assert.deepEqual(commands.map(command => command.kind), ['session', 'reply']);
+  assert.equal(commands[1].id, 'initialized');
+});
+
 test('global tool images read through the durable viewer and share a bounded thumbnail cache without changing the transcript', async () => {
   const h=harness();await tick();
   const before=JSON.stringify(h.runtime.view(h.task.id).snapshot),ref='durable-12-0:1';

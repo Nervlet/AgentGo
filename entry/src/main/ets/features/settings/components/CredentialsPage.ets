@@ -318,7 +318,9 @@ export struct CredentialsPage {
         ForEach(this.visibleItems(), (item: CredentialInfo) => {
           this.credentialRow(item)
         }, (item: CredentialInfo) => item.id)
-      }.id('credential-list').width('100%').border({ width: { top: 0.5 }, color: $r('app.color.settings_divider') })
+      }.id('credential-list').width('100%')
+        .padding(ComponentMetrics.spaceXs).backgroundColor($r('app.color.settings_group')).borderRadius(ComponentMetrics.surfaceRadius)
+        .border({ width: 0.5, color: $r('app.color.settings_divider') })
     }
   }
   @Builder private fieldLabel(label: string) {
@@ -425,11 +427,12 @@ export struct CredentialsPage {
   }
   build() {
     Column() {
-      PageHeader({ title: this.title(), level: this.page === 'list' ? 2 : 3, backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_keys_passwords_50')),
+      PageHeader({ settingsStyle: true,
+        title: this.title(), level: this.page === 'list' ? 2 : 3, backLabel: this.page === 'list' ? this.localized($r('app.string.settings_settings_184')) : this.localized($r('app.string.settings_keys_passwords_50')),
         backVisible: this.rootBackVisible || this.page !== 'list', actionEnabled: !this.busy,
         actionLabel: this.page === 'list' ? this.localized($r('app.string.settings_add_185')) : '', actionId: 'credential-add',
         actionMenu: this.page === 'list' ? this.creationMenu() : [],
-        onBack: () => this.back(), onAction: (): void => this.openCreation('password') })
+        onBack: () => this.back(), onAction: (): void => this.openCreation('password') }).margin({ bottom: ComponentMetrics.spaceLg })
 
       Scroll() {
         Column({ space: ComponentMetrics.spaceMd }) {

@@ -17,7 +17,7 @@ const pinch = loadEts('entry/src/main/ets/shared/model/PinchTracker.ets', {}, {
 export const flushTerminalTasks = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
 const plain = value => JSON.parse(JSON.stringify(value));
 
-export function terminalPaneHarness() {
+export function terminalPaneHarness(deviceType = 'phone', overrides = {}) {
   const calls = { focus: 0, keyboard: 0, handled: [], code: [], saves: [], copied: [], toasts: [] }, timers = new Map(), frames = [];
   let sequence = 0, pane, saved = preferences.defaultTerminalPreferences();
   const behavior = { script: async () => 'true', keyboard: async () => {}, save: () => {}, copy: async () => {} };
@@ -26,6 +26,7 @@ export function terminalPaneHarness() {
     runJavaScript(code) { calls.code.push(code); return code.includes('focus()') ? behavior.script(code) : Promise.resolve(''); }
   }
   const dependencies = {
+    '@kit.BasicServicesKit': { deviceInfo: { deviceType } },
     '@kit.ArkWeb': { webview: { WebviewController: Controller } },
     '@kit.IMEKit': { inputMethod: { getController: () => ({ showTextInput: () => { calls.keyboard++; return behavior.keyboard(); }, stopInputSession: async () => {} }) } },
     '../../../core/settings/TerminalPreferences': preferences,
@@ -36,7 +37,7 @@ export function terminalPaneHarness() {
     '../service/TerminalBridge': bridge,
     '../service/TerminalClipboard': { writeTerminalSelection: async text => { calls.copied.push(text); await behavior.copy(); } },
     '../../../shared/model/PinchTracker': pinch,
-    '../service/TerminalViewStateStore': { TerminalViewStateStore: {} },
+    '../service/TerminalViewStateStore': loadEts('entry/src/main/ets/features/terminal/service/TerminalViewStateStore.ets'),
     '../service/TerminalLinkService': { validateTerminalLink: () => undefined },
     '../../../core/credentials/CredentialRuntime': { CredentialRuntime: { vault: () => ({ list: async () => [] }) } },
     '../../../core/workspace/TerminalRuntime': { TerminalRuntime: { manager: () => ({
@@ -45,7 +46,7 @@ export function terminalPaneHarness() {
     '../../../core/ssh/SshRuntime': { SshRuntime: { manager: () => ({ setViewVisible() {}, ensureConnected() {} }) } }
   };
   const module = { exports: {} };
-  runEts(compiled, { exports: module.exports, TouchType: { Down: 'down', Move: 'move', Up: 'up', Cancel: 'cancel' },
+  runEts(compiled, { __nativeDependencies: overrides, exports: module.exports, TouchType: { Down: 'down', Move: 'move', Up: 'up', Cancel: 'cancel' },
     require(name) { assert.ok(name in dependencies, name); return dependencies[name]; },
     setTimeout(fn) { timers.set(++sequence, fn); return sequence; }, clearTimeout(id) { timers.delete(id); } });
   pane = new module.exports.TerminalPane(); pane.host = { removed: false }; pane.active = true; pane.state = { phase: 'ready' };

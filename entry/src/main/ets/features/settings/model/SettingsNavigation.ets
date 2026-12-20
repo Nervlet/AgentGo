@@ -24,7 +24,7 @@ export function settingsCategory(pages: SettingsPageRoute[]): SettingsCategory {
 
 /** A wide overview selects its first category; resizing an editor never changes its route. */
 export function adaptSettingsPages(pages: SettingsPageRoute[], width: number): SettingsPageRoute[] {
-  return settingsUseSplit(width) && pages[pages.length - 1] === 'overview' ? pages.concat(['connections']) : pages;
+  return settingsUseSplit(width) && pages[pages.length - 1] === 'overview' ? pages.concat(['general']) : pages;
 }
 
 export function selectSettingsCategory(pages: SettingsPageRoute[], category: SettingsCategory): SettingsPageRoute[] {
@@ -62,26 +62,75 @@ export function settingsGroups(showLocalEnvironments: boolean = false): Settings
   const connections: SettingsNavigationItem[] = [
     { category: 'connections', icon: 'server', title: localized($r('app.string.settings_ssh_connections_48')) }
   ];
-  if (showLocalEnvironments) connections.push({ category: 'local-environments', icon: 'terminal',
+  if (showLocalEnvironments) connections.push({ category: 'local-environments', icon: 'device',
     title: localized($r('app.string.settings_local_development_environments')) });
   connections.push(
     { category: 'credentials', icon: 'key', title: localized($r('app.string.settings_keys_passwords_50')) },
     { category: 'network', icon: 'globe', title: localized($r('app.string.settings_network_acceleration_263')) });
   return [
-    { title: localized($r('app.string.settings_connections_47')), items: connections },
+    { title: localized($r('app.string.settings_application_group')), items: [
+      { category: 'general', icon: 'sliders', title: localized($r('app.string.settings_general_preferences')) },
+      { category: 'appearance', icon: 'palette', title: localized($r('app.string.settings_app_appearance_60')) },
+      { category: 'terminal', icon: 'terminal-square', title: localized($r('app.string.settings_terminal')) }
+    ] },
     { title: localized($r('app.string.settings_agent_group')), items: [
-      { category: 'accounts', icon: 'agent', title: localized($r('app.string.settings_model_services_52')) },
+      { category: 'accounts', icon: 'bot', title: localized($r('app.string.settings_model_services_52')) },
       { category: 'agents', icon: 'file', title: localized($r('app.string.settings_agent_instructions')) },
       { category: 'mcp', icon: 'plug', title: localized($r('app.string.settings_mcp_services_55')) },
       { category: 'web-access', icon: 'search', title: localized($r('app.string.settings_web_access')) },
       { category: 'agent-browser', icon: 'browser', title: localized($r('app.string.settings_agent_browser')) }
     ] },
-    { title: localized($r('app.string.settings_application_group')), items: [
-      { category: 'identity', icon: 'key', title: localized($r('app.string.identity_title')) },
-      { category: 'general', icon: 'settings', title: localized($r('app.string.settings_general_preferences')) },
-      { category: 'cloud-sync', icon: 'globe', title: localized($r('app.string.sync_title')) },
-      { category: 'appearance', icon: 'palette', title: localized($r('app.string.settings_app_appearance_60')) },
-      { category: 'terminal', icon: 'terminal', title: localized($r('app.string.settings_terminal')) }
+    { title: localized($r('app.string.settings_connections_47')), items: connections },
+    { title: localized($r('app.string.settings_account_group')), items: [
+      { category: 'identity', icon: 'user', title: localized($r('app.string.identity_title')) },
+      { category: 'cloud-sync', icon: 'cloud', title: localized($r('app.string.sync_title')) }
     ] }
   ];
+}
+
+export interface SettingsDestination extends SettingsNavigationItem {
+  heading: string;
+  detail: string;
+}
+
+// Only index labels and public feature names. Never search private account or device data.
+function settingsTerms(category: SettingsCategory): string[] {
+  switch (category) {
+    case 'general': return [localized($r('app.string.settings_language')), localized($r('app.string.settings_automatic_naming_268')),
+      localized($r('app.string.settings_interface_group')), localized($r('app.string.settings_sessions')),
+      localized($r('app.string.settings_prompt_suggestions')), localized($r('app.string.settings_title_search'))];
+    case 'appearance': return [localized($r('app.string.workspace_color_scheme')), localized($r('app.string.workspace_accent_color')),
+      localized($r('app.string.settings_theme_search')), localized($r('app.string.settings_font_size_search')),
+      localized($r('app.string.workspace_interface_scale')), localized($r('app.string.workspace_interface_text_size')),
+      localized($r('app.string.workspace_light')), localized($r('app.string.workspace_dark'))];
+    case 'terminal': return [localized($r('app.string.workspace_terminal_font')), localized($r('app.string.workspace_terminal_text_size')),
+      localized($r('app.string.settings_font_size_search'))];
+    case 'cloud-sync': return [localized($r('app.string.sync_secrets'))];
+    case 'accounts': return ['OpenAI Codex', 'ChatGPT', 'DeepSeek', 'API Key'];
+    case 'local-environments': return [localized($r('app.string.settings_hishell')), localized($r('app.string.settings_linux_dev_engine'))];
+    case 'network': return [localized($r('app.string.settings_proxy_search'))];
+    default: return [];
+  }
+}
+
+export function settingsDestinations(desktop: boolean, query: string): SettingsDestination[] {
+  const words = query.toLowerCase().trim().split(/\s+/).filter((word: string) => word.length > 0);
+  const groups = settingsGroups(desktop);
+  if (words.length) groups.push({ title: '', items: [
+    { category: 'about', title: localized($r('app.string.settings_about_agentgo_119')), icon: 'info' }
+  ] });
+  const result: SettingsDestination[] = [];
+  for (const group of groups) {
+    for (const item of group.items) {
+      const fields = [item.title, item.category, group.title];
+      const terms = words.length ? settingsTerms(item.category) : [];
+      const index = fields.concat(terms).join(' ').toLowerCase();
+      if (!words.every((word: string) => index.includes(word))) continue;
+      const matched = terms.find((term: string) => words.some((word: string) => term.toLowerCase().includes(word) &&
+        !item.title.toLowerCase().includes(word)));
+      result.push({ category: item.category, title: item.title, icon: item.icon,
+        heading: words.length || item !== group.items[0] ? '' : group.title, detail: matched ?? '' });
+    }
+  }
+  return result;
 }

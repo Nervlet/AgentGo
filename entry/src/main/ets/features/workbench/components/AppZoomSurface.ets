@@ -1,3 +1,4 @@
+import { AppKeyboardFocus } from '../../../shared/model/AppKeyboard';
 import { localized } from '../../../shared/i18n/Localization';
 import { APP_ZOOM_STEP, MAX_APP_ZOOM, MIN_APP_ZOOM, scaledAppZoom } from '../../../core/settings/AppZoom';
 import { KeyCode } from '@kit.InputKit';
@@ -80,7 +81,8 @@ export struct AppZoomSurface {
   }
 
   private handleKey(event: KeyEvent): boolean {
-    if (!this.active || !this.scalingEnabled || this.imagePreviewActive || !this.foreground || !this.available) return false;
+    if (!this.active || !this.scalingEnabled || this.imagePreviewActive || !this.foreground) return false;
+    if (!this.available && AppKeyboardFocus.scope() !== 'terminal') return false;
     const action = this.zoomKeyAction(event);
     if (!action) return false;
     if (event.type === KeyType.Down) this.zoomFromKeyboard(action);
@@ -88,7 +90,8 @@ export struct AppZoomSurface {
   }
 
   private zoomFromKeyboard(action: string): void {
-    if (!this.active || !this.scalingEnabled || this.imagePreviewActive || !this.foreground || !this.available) return;
+    if (!this.active || !this.scalingEnabled || this.imagePreviewActive || !this.foreground) return;
+    if (AppKeyboardFocus.zoomTerminal(action) || !this.available) return;
     this.finishPinch();
     const current = AppZoomRuntime.percent();
     this.previewPercent = action === 'reset' ? 100 :

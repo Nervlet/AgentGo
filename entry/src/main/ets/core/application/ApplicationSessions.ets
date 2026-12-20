@@ -72,7 +72,7 @@ export class ApplicationSessions {
   private view(task: TaskSession): AgentView {
     return isGlobalTask(task) ? LocalAgentRuntime.manager().view(task.id) : AgentRuntime.manager().view(task.id);
   }
-  private input(task: TaskSession, sourceId: string): void {
+  private input(task: TaskSession, sourceId: string = ''): void {
     if (task.id === sourceId) throw new Error(localized($r('app.string.application_the_assistant_cannot_modify_its_own_running_chat')));
     if (task.archived) throw new Error(localized($r('app.string.application_restore_the_archived_chat_first')));
     if (task.forkDraft || (task.forkOrigin && !task.forkOrigin.contextReady)) throw new Error(localized($r('app.string.application_complete_or_cancel_the_fork_draft_first')));
@@ -95,6 +95,17 @@ export class ApplicationSessions {
       try { await Promise.race<void>([manager.connect(task, host), interaction]); }
       finally { manager.unsubscribe(listener); }
     }
+  }
+  /** Use the same SSH trust and credential checks as history reads, without selecting the chat. */
+  async prepareTitle(sessionId: string): Promise<AgentView> {
+    const task = this.task(sessionId);
+    this.input(task);
+    if (isGlobalTask(task)) return LocalAgentRuntime.manager().openForTitle(task);
+    if (!this.view(task).connected) await this.connect(task);
+    const view = this.view(task);
+    if (!view.connected) throw new Error(view.connectionError || localized($r('app.string.agent_agent_connection_is_no_longer_valid_150')));
+    if (!view.snapshot) throw new Error(localized($r('app.string.agent_remote_session_snapshot_is_missing_161')));
+    return view;
   }
   async loadHistory(sessionId: string, direction: SessionHistoryDirection, entryId?: string): Promise<void> {
     const task = this.task(sessionId); await this.connect(task);

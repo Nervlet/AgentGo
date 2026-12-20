@@ -4,6 +4,7 @@ import { WorkspaceListData } from '../model/WorkspaceListData';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { highlightCode, MarkdownHighlight } from '../../../vendor/chat-markdown/index';
 import { DiffLine } from '../model/WorkspaceModels';
+import { FormAction } from '../../../shared/components/FormAction';
 import { IconButton } from '../../../shared/components/IconButton';
 import { ComponentMetrics as M } from '../../../shared/model/ComponentMetrics';
 import { ChatTextSelectionOwner } from '../../chat/service/ChatTextSelection';
@@ -21,6 +22,10 @@ export struct RemoteCodeView {
   @Prop @Watch('resetPosition') identity: string = '';
   @Prop @Watch('prepareDiff') lines: DiffLine[] = [];
   @Prop diffMode: boolean = false;
+  @Prop selected: number = -1;
+  @Prop canQuote: boolean = false;
+  onSelect: (index: number) => void = () => {};
+  onQuote: (side: boolean) => void = () => {};
   private rows: WorkspaceListData<CodeRow> = new WorkspaceListData<CodeRow>();
   private diffRows: WorkspaceListData<DiffLine> = new WorkspaceListData<DiffLine>();
   @State private diffContentWidth: number = 300;
@@ -80,13 +85,28 @@ export struct RemoteCodeView {
           if (this.diffMode) {
             LazyForEach(this.diffRows, (line: DiffLine, index: number) => {
               ListItem() {
-                Row({ space: 0 }) {
-                  Text(line.oldLine).width(36).fontSize(10).fontColor($r('app.color.text_muted')).textAlign(TextAlign.End).margin({ right: 4 })
+                Column() {
+                  Button({ type: ButtonType.Normal, stateEffect: this.canQuote }) {
+                    Row({ space: 0 }) {
+                      Text(line.oldLine).width(36).fontSize(10).fontColor($r('app.color.text_muted')).textAlign(TextAlign.End).margin({ right: 4 })
                   Text(line.newLine).width(36).fontSize(10).fontColor($r('app.color.text_muted')).textAlign(TextAlign.End).margin({ right: 8 })
                   Text(line.text.replace(/\r$/, '').replace(/\t/g, '    ') || ' ').fontSize(12).fontFamily('monospace').lineHeight(21)
                     .fontColor(this.color(line.kind)).layoutWeight(1)
-                }.width('100%').constraintSize({ minHeight: 21 }).alignItems(VerticalAlign.Top)
-                  .backgroundColor(line.kind === 'add' ? '#1275AA70' : line.kind === 'delete' ? '#12DD6575' : Color.Transparent)
+                    }.width('100%').alignItems(VerticalAlign.Center)
+                  }.width('100%').constraintSize({ minHeight: this.canQuote && (line.newLine || line.oldLine) ? M.touchSize : 21 })
+                    .padding(0).borderRadius(0).id('diff-line-' + index)
+                    .backgroundColor(this.selected === index ? $r('app.color.selected_background') :
+                      line.kind === 'add' ? '#1275AA70' : line.kind === 'delete' ? '#12DD6575' : Color.Transparent)
+                    .onClick(() => { if (this.canQuote && (line.newLine || line.oldLine)) this.onSelect(index); })
+                  if (this.canQuote && this.selected === index) {
+                    Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+                      FormAction({ label: this.localized($r('app.string.wb_cite')), icon: 'chat', quiet: true,
+                        actionId: 'diff-quote-main', onAction: () => this.onQuote(false) })
+                      FormAction({ label: this.localized($r('app.string.wb_ask_side')), quiet: true,
+                        actionId: 'diff-quote-side', onAction: () => this.onQuote(true) })
+                    }.width(this.viewportWidth).backgroundColor($r('app.color.component_inset'))
+                  }
+                }.width('100%').alignItems(HorizontalAlign.Start)
               }
             }, (line: DiffLine, index: number) => index + ':' + JSON.stringify(line))
           } else {

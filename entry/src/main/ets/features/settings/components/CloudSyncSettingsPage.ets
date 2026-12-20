@@ -71,12 +71,13 @@ export struct CloudSyncSettingsPage {
   @Builder private content() {
       Column({ space: M.spaceMd }) {
         FeatureSwitchRow({ rowId: 'cloud-sync-enabled', title: this.text($r('app.string.sync_switch')),
-          icon: 'globe', description: this.text($r('app.string.sync_description')),
+          icon: 'cloud', description: this.text($r('app.string.sync_description')),
           switchOn: this.syncEnabled, canToggle: !this.busy && this.phase !== 'syncing',
           onToggle: (value: boolean): void => {
             this.syncEnabled = value; void this.action(() => CloudSyncRuntime.current().enable(value));
           } })
         if (this.syncEnabled) {
+          Divider().strokeWidth(0.5).color($r('app.color.settings_divider'))
           FeatureSwitchRow({ rowId: 'cloud-sync-secrets', title: this.text($r('app.string.sync_secrets')),
             icon: 'key', description: this.text($r('app.string.sync_secrets_description')),
             switchOn: this.secrets, canToggle: !this.busy && this.phase !== 'syncing',
@@ -101,11 +102,15 @@ export struct CloudSyncSettingsPage {
         if (this.syncEnabled) { ForEach(this.conflicts, (conflict: SyncConflictView) => { this.conflict(conflict) },
           (conflict: SyncConflictView): string => conflict.key) }
       }.id('cloud-sync-settings').width('100%').alignItems(HorizontalAlign.Start)
+        .padding({ left: M.spaceLg, right: M.spaceLg, bottom: this.phase !== 'off' ? M.spaceMd : 0 })
+        .backgroundColor($r('app.color.settings_group')).borderRadius(M.surfaceRadius)
+        .border({ width: 0.5, color: $r('app.color.settings_divider') })
   }
   build() {
     Column() {
-      PageHeader({ title: this.text($r('app.string.sync_title')), level: 2, backVisible: this.rootBackVisible,
-        backLabel: this.text($r('app.string.settings_settings_184')), onBack: this.onClose })
+      PageHeader({ settingsStyle: true,
+        title: this.text($r('app.string.sync_title')), level: 2, backVisible: this.rootBackVisible,
+        backLabel: this.text($r('app.string.settings_settings_184')), onBack: this.onClose }).margin({ bottom: M.spaceLg })
       Scroll() {
         Column() { this.content() }.width('100%')
           .padding({ left: M.pageInset, right: M.pageInset, bottom: M.spaceXl })

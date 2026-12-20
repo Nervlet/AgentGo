@@ -45,6 +45,7 @@ export struct WorkspacePane {
   @Prop @Watch('attach') host: HostProfile | undefined = undefined;
   @Prop @Watch('activate') kind: string = 'tree';
   @Prop @Watch('activate') visible: boolean = true;
+  onQuote: (id: string, text: string, side: boolean) => void = () => {};
   @Prop topReserved: number = 0;
   @StorageProp('workbenchForeground') @Watch('foregroundChanged') private foreground: boolean = true;
   onManageCredentials: () => void = (): void => {};
@@ -544,7 +545,9 @@ export struct WorkspacePane {
         Column() {
           if (this.view.change) {
             if (this.wide()) this.note(displayPath(this.view.change.path) + (this.changeLabel(this.view.change) ? ' · ' + this.changeLabel(this.view.change) : ''))
-            RemoteDiffPreview({ lines: this.view.diff, loading: this.view.diffLoading, error: this.view.diffError, identity: this.view.change.id,
+            RemoteDiffPreview({ lines: this.view.diff, loading: this.view.diffLoading, error: this.view.diffError,
+              identity: this.taskId + ':' + this.view.change.id,
+              path: this.view.change.path, onQuote: (text: string, side: boolean) => this.onQuote(this.taskId, text, side),
               empty: this.view.change.status ? this.localized($r('app.string.workspace_no_text_diff_to_display')) : this.localized($r('app.string.workspace_this_file_has_no_changes_in_the_selected')),
               onRetry: () => { if (this.view.changesError) this.handle?.controller.status(); else if (this.view.change) this.handle?.controller.openChange(this.view.change); } }).layoutWeight(1)
           } else this.note(this.localized($r('app.string.workspace_select_a_changed_file_to_view_its_diff')))
@@ -568,7 +571,8 @@ export struct WorkspacePane {
           Text(displayPath(this.view.commitChange.path)).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).maxLines(1).layoutWeight(1)
         }.constraintSize({ minHeight: 36 }).width('100%').padding({ left: 10, right: 10, top: ComponentMetrics.spaceXs, bottom: ComponentMetrics.spaceXs })
         RemoteDiffPreview({ lines: this.view.commitDiff, loading: this.view.commitDiffLoading, error: this.view.commitDiffError,
-          identity: this.view.commit.hash + this.view.commitChange.id,
+          identity: this.taskId + ':' + this.view.commit.hash + this.view.commitChange.id,
+          path: this.view.commitChange.path, onQuote: (text: string, side: boolean) => this.onQuote(this.taskId, text, side),
           onRetry: () => { if (this.view.commitChange) this.handle?.controller.openCommitDiff(this.view.commitChange); } }).layoutWeight(1)
       } else {
         List() {

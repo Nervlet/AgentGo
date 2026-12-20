@@ -202,11 +202,11 @@
     },
     {
       "name": "workspace_close_tab",
-      "value": "关闭 %1$s"
+      "value": "关闭「%1$s」标签"
     },
     {
       "name": "workspace_close_terminal_question",
-      "value": "关闭 %1$s？"
+      "value": "结束「%1$s」？"
     },
     {
       "name": "workspace_collapse_link_actions",

@@ -16,6 +16,7 @@ export struct ConversationReplyActions {
   @ObjectLink @Watch('messageChanged') message: ChatMessageState;
   @Prop recovery: boolean = false;
   @Prop recoveryEnabled: boolean = false;
+  onQuoteReply?: (text: string, side: boolean) => void;
   onContinue: () => void = () => {};
   @State private copied: boolean = false;
   @State private copying: boolean = false;
@@ -66,18 +67,24 @@ export struct ConversationReplyActions {
   build() {
     // The same icon row as user messages, left-aligned under the reply; a failed or stopped turn leads with recovery.
     Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
-      if (this.recovery) {
-        Text(this.message.error || this.message.status === 'failed' ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
+      if (this.recovery && !this.message.error) {
+        Text(this.message.status === 'failed' ? this.localized($r('app.string.chat_execution_failed')) : this.localized($r('app.string.chat_stopped')))
           .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).margin({ right: ComponentMetrics.spaceSm })
         FormAction({ actionId: 'conversation-continue', label: this.localized($r('app.string.chat_continue_execution')), icon: 'play',
-          available: this.recoveryEnabled, onAction: () => { if (this.recoveryEnabled) this.onContinue(); } })
+          compact: true, emphasized: true, available: this.recoveryEnabled, onAction: () => { if (this.recoveryEnabled) this.onContinue(); } })
           .margin({ right: ComponentMetrics.spaceXs })
       }
       if (assistantReplyText(this.message).trim()) {
         IconButton({ buttonId: 'reply-copy-' + this.message.id, icon: this.copied ? 'check' : 'copy',
-          iconSize: ComponentMetrics.iconInline, available: !this.copying,
+          iconSize: ComponentMetrics.iconSmall, subtleHover: true, available: !this.copying,
           label: this.copying ? this.localized($r('app.string.chat_copying_reply')) : this.copied ? this.localized($r('app.string.chat_reply_copied')) : this.localized($r('app.string.chat_copy_full_reply')),
           onAction: () => { this.copyReply(); } })
+        if (this.onQuoteReply) {
+          IconButton({ buttonId: 'reply-quote-' + this.message.id, icon: 'quote', iconSize: ComponentMetrics.iconSmall, subtleHover: true,
+            label: this.localized($r('app.string.chat_quote_into_draft')), onAction: () => this.onQuoteReply?.(assistantReplyText(this.message), false) })
+          IconButton({ buttonId: 'reply-side-' + this.message.id, icon: 'messages', iconSize: ComponentMetrics.iconSmall, subtleHover: true,
+            label: this.localized($r('app.string.wb_ask_side')), onAction: () => this.onQuoteReply?.(assistantReplyText(this.message), true) })
+        }
       }
     }.width('100%')
   }

@@ -2,7 +2,7 @@ import { WINDOW_MEDIUM_MIN_WIDTH } from '../../shared/model/WindowLayout';
 
 export type WorkbenchPaneMode = 'chat' | 'split' | 'tools';
 export const WORKBENCH_SPLIT_MIN_WIDTH: number = WINDOW_MEDIUM_MIN_WIDTH;
-export const WORKBENCH_PROJECT_WIDTH: number = 232;
+export const WORKBENCH_PROJECT_WIDTH: number = 230;
 export const WORKBENCH_DIVIDER_WIDTH: number = 1;
 export const WORKBENCH_TOOL_MIN_WIDTH: number = 308;
 export const FULLSCREEN_TOOL_ACTION_HEIGHT: number = 48;
@@ -32,8 +32,12 @@ export function canDockWorkbenchProjects(viewportWidth: number): boolean {
   return viewportWidth >= WORKBENCH_PROJECT_WIDTH + WORKBENCH_SPLIT_MIN_WIDTH;
 }
 
-export function workbenchContentWidth(viewportWidth: number, projectsDocked: boolean): number {
-  return Math.max(0, viewportWidth - (projectsDocked ? WORKBENCH_PROJECT_WIDTH : 0));
+export function projectPaneWidth(viewportWidth: number, width: number): number {
+  return Math.min(Math.max(218, Math.min(340, width)), Math.max(0, viewportWidth - WORKBENCH_SPLIT_MIN_WIDTH));
+}
+
+export function workbenchContentWidth(viewportWidth: number, projectsDocked: boolean, width: number = WORKBENCH_PROJECT_WIDTH): number {
+  return Math.max(0, viewportWidth - (projectsDocked ? width : 0));
 }
 
 export function workbenchChatWidth(contentWidth: number, ratio: number): number {

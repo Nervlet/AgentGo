@@ -202,11 +202,11 @@
     },
     {
       "name": "workspace_close_tab",
-      "value": "Close %1$s"
+      "value": "Close %1$s tab"
     },
     {
       "name": "workspace_close_terminal_question",
-      "value": "Close %1$s?"
+      "value": "End %1$s?"
     },
     {
       "name": "workspace_collapse_link_actions",

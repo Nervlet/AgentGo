@@ -1,6 +1,6 @@
 import { groupedSelectionCopy, localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
-import { StatusChip } from '../../../shared/components/StatusChip';
+import { ConversationAuthor } from './ConversationAuthor';
 import { localized } from '../../../shared/i18n/Localization';
 import { ConversationDetail } from './ConversationDetail';
 import { AgentDetail } from '../../../core/agent/AgentProtocol';
@@ -31,6 +31,8 @@ export struct ConversationListItem {
   @Prop forkVisible: boolean = true;
   @Prop editVisible: boolean = false;
   @Prop editEnabled: boolean = false;
+  @Prop failureCode: string = '';
+  onAccounts: () => void = () => {};
   @Prop recovery: boolean = false;
   @Prop recoveryEnabled: boolean = false;
   onContinue: () => void = () => {};
@@ -44,11 +46,17 @@ export struct ConversationListItem {
   onBeforeResize: () => void = () => {};
   onToggleProcess: () => void = () => {};
   onToggleFiles: () => void = () => {};
+  onQuoteReply?: (text: string, side: boolean) => void;
   onLoadFiles: () => void = () => {};
   onOpenProcessFile: (path: string) => void = () => {};
   onContentChanged: () => void = () => {};
   private selections: ChatTextSelectionOwner = new ChatTextSelectionOwner();
   aboutToDisappear(): void { this.selections.dispose(); }
+  private bottomGap(): number {
+    if (this.row.kind === 'process' || this.row.kind === 'changedFiles') return 0;
+    return this.row.kind === 'header' ? ComponentMetrics.spaceXs : 7;
+  }
+
   build() {
     Column() {
       if (this.row.kind === 'message') {
@@ -58,21 +66,23 @@ export struct ConversationListItem {
           taskId: this.taskId, feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,
           onFeedback: this.onFeedback, onReadDetail: this.onReadDetail, onBeforeResize: () => this.onBeforeResize() })
       } else if (this.row.kind === 'header') {
-        Row({ space: 6 }) {
-          Image($r('app.media.agentgo_brand')).width(18).height(18).objectFit(ImageFit.Contain)
-            .borderRadius(4).clip(true).draggable(false).accessibilityLevel('no')
-          Text($r('app.string.EntryAbility_label')).fontSize(13).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-          StatusChip({ label: this.localized($r('app.string.chat_ai_generated')) }).id('ai-generated-' + this.row.message.id)
-          Blank()
-          Text(this.row.message.time).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted'))
-        }.width('100%').padding({ top: 2 })
+        ConversationAuthor({ message: this.row.message }).padding({ top: ComponentMetrics.spaceXs })
       } else if (this.row.kind === 'replyActions') {
-        ConversationReplyActions({ message: this.row.message, recovery: this.recovery,
+        ConversationReplyActions({ message: this.row.message, recovery: this.recovery, onQuoteReply: this.onQuoteReply,
           recoveryEnabled: this.recoveryEnabled, onContinue: this.onContinue })
-      } else if (this.row.kind === 'process') {
-        ConversationProcess({ message: this.row.message, onToggle: () => this.onToggleProcess() })
-      } else if (this.row.kind === 'changedFiles') {
-        ConversationChangedFiles({ count: this.row.message.changeCount, expanded: this.row.message.filesExpanded, onToggle: this.onToggleFiles })
+      } else if (this.row.kind === 'process' || this.row.kind === 'changedFiles') {
+        Stack({ alignContent: this.row.kind === 'process' ? Alignment.BottomStart : Alignment.TopStart }) {
+          if (this.row.kind === 'process') {
+            ConversationProcess({ message: this.row.message, onToggle: () => this.onToggleProcess() })
+          } else {
+            ConversationChangedFiles({ count: this.row.message.changeCount, expanded: this.row.message.filesExpanded, onToggle: this.onToggleFiles })
+          }
+          if (this.row.linkedStep) {
+            Row().width(1).height((ComponentMetrics.touchSize - ComponentMetrics.iconInline) / 2 - ComponentMetrics.spaceXs)
+              .margin({ left: ComponentMetrics.iconInline / 2 - 0.5 }).backgroundColor($r('app.color.workbench_divider'))
+              .hitTestBehavior(HitTestMode.None).accessibilityLevel('no')
+          }
+        }.width('100%')
       } else if (this.row.kind === 'changedFilesState') {
         RemoteReadState({ loading: this.row.message.filesLoading, error: this.row.message.filesError, onRetry: this.onLoadFiles })
       } else if (this.row.kind === 'changedFile' && this.row.changedFile) {
@@ -92,6 +102,8 @@ export struct ConversationListItem {
           onBeforeResize: () => this.onBeforeResize(), onContentChanged: () => this.onContentChanged() })
       } else if (this.row.kind === 'error') {
         ConversationError({ groupedSelection: this.groupedSelection, message: this.row.message, taskId: this.taskId, sendingId: this.feedbackSendingId,
+          recovery: this.recovery, recoveryEnabled: this.recoveryEnabled, onContinue: this.onContinue,
+          failureCode: this.failureCode, onAccounts: this.onAccounts,
           sentIds: this.feedbackSentIds, onFeedback: this.onFeedback, onBeforeResize: this.onBeforeResize,
           onContentChanged: this.onContentChanged })
       } else if (this.row.text) {
@@ -103,7 +115,7 @@ export struct ConversationListItem {
           .onTextSelectionChange((start: number, end: number) => this.selections.changed('text', start, end))
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
-      .padding({ left: this.row.inset ? 10 : 0, right: this.row.inset ? 2 : 0, bottom: 7 })
+      .padding({ left: this.row.inset ? 10 : 0, right: this.row.inset ? 2 : 0, bottom: this.bottomGap() })
       .border({ width: { left: this.row.inset ? 0.5 : 0 }, color: $r('app.color.subtle_border') })
   }
 }

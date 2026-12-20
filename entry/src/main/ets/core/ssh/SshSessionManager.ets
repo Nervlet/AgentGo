@@ -57,6 +57,9 @@ export class SshSessionManager {
     terminal.state = { phase, message, nativeMessage, fingerprint, previousFingerprint: terminal.knownFingerprint,
       keyType, generation: terminal.epoch, hostId: terminal.hostId, credentialId: terminal.credentialId,
       credentialKind: terminal.credentialKind, credentialBusy: terminal.credentialBusy };
+    if (phase === 'verify' && terminal.trusted && fingerprint && terminal.knownFingerprint === fingerprint) {
+      terminal.state.requiresInteraction = false;
+    }
     terminal.listeners.forEach((listener: TerminalListener) => listener(terminal.state, output));
   }
   /** View restoration only starts an unused terminal. Cancelled or failed connections require an explicit retry. */

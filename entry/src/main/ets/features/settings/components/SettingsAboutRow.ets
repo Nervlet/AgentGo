@@ -8,7 +8,7 @@ import { BuildVersions } from '../model/BuildVersions';
 @Component
 export struct SettingsAboutRow {
   @StorageProp('appLanguageRevision') private appLanguageRevision: number = 0;
-  @StorageProp('appAccentBackground') private accentBackground: string = '#E9EEFC';
+  @State private hovered: boolean = false;
   @Prop rowId: string = 'settings-about';
   @Prop selected: boolean = false;
   /** The sidebar uses a tighter brand than the full-width overview. */
@@ -21,16 +21,16 @@ export struct SettingsAboutRow {
   }
 
   build() {
-    Button({ type: ButtonType.Normal }) {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
       Row({ space: M.spaceSm }) {
-        AppBrand({ iconSize: this.compact ? 22 : 26, textSize: this.compact ? M.typeBody : M.typeLabel }).layoutWeight(1)
+        AppBrand({ iconSize: this.compact ? M.iconAction : M.spaceXl, textSize: this.compact ? M.sessionTitle : M.typeLabel }).layoutWeight(1)
         Text(BuildVersions.appVersion).fontSize(M.typeCaption).fontColor($r('app.color.text_muted'))
-        WorkbenchIcon({ name: 'chevron-right', iconSize: M.iconInline, color: $r('app.color.text_muted') })
-      }.width('100%').padding({ left: this.compact ? 10 : 0, right: M.spaceSm })
-    }.id(this.rowId).width('100%').constraintSize({ minHeight: M.settingsRowHeight }).padding(0)
-      .margin({ top: M.spaceLg }).borderRadius(M.controlRadius)
-      .backgroundColor(this.selected ? this.accentBackground : Color.Transparent)
-      .border({ width: { top: 0.5 }, color: $r('app.color.settings_divider') })
+        if (!this.compact) WorkbenchIcon({ name: 'chevron-right', iconSize: M.iconInline, color: $r('app.color.text_muted') })
+      }.width('100%').padding({ left: M.spaceMd, right: M.spaceSm })
+    }.id(this.rowId).width('100%').constraintSize({ minHeight: M.touchSize }).padding(0)
+      .borderRadius(M.controlRadius).hoverEffect(HoverEffect.None)
+      .onHover((over: boolean): void => { this.hovered = over; })
+      .backgroundColor(this.selected ? $r('app.color.settings_selected') : this.hovered ? $r('app.color.settings_hover') : Color.Transparent)
       .accessibilityText(this.label()).onClick(this.onOpen)
   }
 }

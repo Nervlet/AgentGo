@@ -176,6 +176,8 @@ export class ApplicationForks {
       throw new Error(localized($r('app.string.application_project_execution_location_changed_reopen_it_and_retry')));
     const title = localized($r('app.string.application_fork_title'), source.title).slice(0, 80);
     const target = newProjectTask(project, location, host, title);
+    // The inherited label is provisional until the branch gets a reply of its own.
+    target.titleSource = 'fallback';
     target.draft = attachmentDraftFromPrompt(message.text, message.images);
     target.attachments = this.imageAttachments(message.images, source);
     target.forkOrigin = { sourceTaskId: source.id, messageId: 'pi-' + message.piEntryId!, contextReady: false };

@@ -59,6 +59,170 @@
     {
       "name": "remote_session_directory_missing",
       "value": "The remote session directory is missing. The task was not retried automatically."
+    },
+    {
+      "name": "wb_inbox",
+      "value": "Active chats"
+    },
+    {
+      "name": "wb_all",
+      "value": "All chats"
+    },
+    {
+      "name": "wb_search",
+      "value": "Search"
+    },
+    {
+      "name": "wb_filter",
+      "value": "Filter by project or host"
+    },
+    {
+      "name": "wb_tree",
+      "value": "Hosts and projects"
+    },
+    {
+      "name": "wb_clear_filter",
+      "value": "Clear filter"
+    },
+    {
+      "name": "wb_collapse",
+      "value": "Collapse sidebar"
+    },
+    {
+      "name": "wb_add_tool",
+      "value": "Open tool"
+    },
+    {
+      "name": "wb_return_to_tool",
+      "value": "Return to %1$s"
+    },
+    {
+      "name": "wb_close_terminals_question",
+      "value": "End these %1$d terminals?"
+    },
+    {
+      "name": "wb_end_terminal",
+      "value": "End %1$s"
+    },
+    {
+      "name": "wb_cite",
+      "value": "Quote in chat"
+    },
+    {
+      "name": "wb_ask_side",
+      "value": "Ask in side chat"
+    },
+    {
+      "name": "wb_line",
+      "value": "Line %1$s"
+    },
+    {
+      "name": "wb_dock_show",
+      "value": "Show bottom terminal"
+    },
+    {
+      "name": "wb_dock_hide",
+      "value": "Hide bottom terminal"
+    },
+    {
+      "name": "wb_dock_more",
+      "value": "More terminal actions"
+    },
+    {
+      "name": "wb_dock_resize",
+      "value": "Drag to resize the terminal"
+    },
+    {
+      "name": "wb_dock_split",
+      "value": "Split terminals side by side"
+    },
+    {
+      "name": "wb_dock_split_new",
+      "value": "Create a second terminal side by side"
+    },
+    {
+      "name": "wb_dock_single",
+      "value": "Show only the selected terminal"
+    },
+    {
+      "name": "wb_welcome",
+      "value": "What would you like to do?"
+    },
+    {
+      "name": "wb_welcome_skills",
+      "value": "Skills and commands"
+    },
+    {
+      "name": "wb_welcome_image",
+      "value": "Add image"
+    },
+    {
+      "name": "wb_project_tools",
+      "value": "Project and tools"
+    },
+    {
+      "name": "wb_review",
+      "value": "Review changes"
+    },
+    {
+      "name": "wb_same_project",
+      "value": "New chat in this project"
+    },
+    {
+      "name": "wb_tool_action",
+      "value": "Open in current chat"
+    },
+    {
+      "name": "wb_empty",
+      "value": "No active chats"
+    },
+    {
+      "name": "wb_tools_empty",
+      "value": "Choose a tool"
+    },
+    {
+      "name": "wb_close_others",
+      "value": "Close other tabs"
+    },
+    {
+      "name": "wb_resize",
+      "value": "Drag to resize the chat list"
+    },
+    {
+      "name": "wb_search_scope",
+      "value": "Search hosts or projects"
+    },
+    {
+      "name": "wb_scope_hosts",
+      "value": "Hosts"
+    },
+    {
+      "name": "wb_project_tree",
+      "value": "Browse project tree"
+    },
+    {
+      "name": "wb_archived",
+      "value": "Archived"
+    },
+    {
+      "name": "wb_show_projects",
+      "value": "Show projects on %1$s"
+    },
+    {
+      "name": "wb_hide_projects",
+      "value": "Hide projects on %1$s"
+    },
+    {
+      "name": "wb_today",
+      "value": "Today"
+    },
+    {
+      "name": "wb_older",
+      "value": "Earlier"
+    },
+    {
+      "name": "wb_search_keys",
+      "value": "Ctrl K"
     }
   ]
 }

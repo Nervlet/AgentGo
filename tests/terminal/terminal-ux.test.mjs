@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { loadEts } from '../helpers/ets-loader.mjs';
+import { readFileSync } from 'node:fs';
+import { compileArkUIController } from '../helpers/arkui-controller.mjs';
+import { loadEts, runEts } from '../helpers/ets-loader.mjs';
 import { createWebTerminal } from '../helpers/web-terminal-harness.mjs';
 
 const { TerminalViewStateStore: views } = loadEts('entry/src/main/ets/features/terminal/service/TerminalViewStateStore.ets');
@@ -166,4 +168,40 @@ test('terminal focus acknowledges the real input element and refuses hidden or r
   web.api.setActive(false);assert.equal(web.api.focus(),false);assert.equal(web.terminal.focusCount,1);
   web.api.setActive(true);web.api.setReadOnly(true);assert.equal(web.api.focus(),false);
   web.api.setReadOnly(false);assert.equal(web.api.focus(),true);assert.equal(web.terminal.focusCount,2);
+});
+
+test('terminal progress only replaces unattended SSH transitions; prompts and errors remain interactive', () => {
+  const code = readFileSync(new URL('../../entry/src/main/ets/features/connections/components/SshConnectionPane.ets', import.meta.url), 'utf8');
+  const exported = {};
+  runEts(compileArkUIController(code, 'SshConnectionPane'), { exports: exported, require: () => ({}) });
+  const view = new exported.SshConnectionPane();
+  view.host = { authentication: 'password' };
+  view.state = { phase: 'connecting' };
+  assert.equal(view.inlineProgress(), false);
+  view.terminalSurface = true;
+  assert.equal(view.inlineProgress(), true);
+  for (const phase of ['idle', 'failed', 'error', 'closed', 'verify', 'auth']) {
+    view.state = { phase };
+    assert.equal(view.inlineProgress(), false, phase);
+  }
+  view.state = { phase: 'verify', requiresInteraction: false };
+  assert.equal(view.inlineProgress(), true);
+  view.state = { phase: 'auth' };
+  view.credentialBusy = true;
+  assert.equal(view.inlineProgress(), true);
+  view.credentialBusy = false;
+  view.state = { phase: 'authenticating' };
+  assert.equal(view.inlineProgress(), true);
+  view.secret = 'test';
+  assert.equal(view.inlineProgress(), false);
+});
+
+test('per-terminal keyboard zoom is discarded on removal and on workspace reset', () => {
+  views.setFontSize('one', 12);
+  views.setFontSize('two', 18);
+  views.remove('one');
+  assert.equal(views.fontSize('one', 14), 14);
+  assert.equal(views.fontSize('two', 14), 18);
+  views.clear();
+  assert.equal(views.fontSize('two', 14), 14);
 });

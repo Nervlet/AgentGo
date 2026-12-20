@@ -48,6 +48,96 @@ test('manual rename of an unchanged fallback still establishes ownership',()=>{
  const task={...model.newGlobalTask(),title:'新会话'};const renamed=management.renameTask({...model.emptyWorkbench(),tasks:[task]},task.id,'新会话').tasks[0];assert.equal(renamed.titleSource,'manual');assert.equal(renamed.titleRevision,1);
 });
 
+test('one sidebar request reconnects offscreen and owns the first ready event, even with automatic naming on', async () => {
+  const h = harness('project');
+  h.view.connected = false;
+  h.emit();
+  let finish;
+  const sessions = { prepareTitle: async id => {
+    assert.equal(id, 'task');
+    await new Promise(resolve => { finish = resolve; });
+    h.view.connected = true;
+    h.emit();
+    await wait();
+    return h.view;
+  } };
+  const pending = h.coordinator.regenerate('task', sessions);
+  await assert.rejects(h.coordinator.regenerate('task', sessions), /正在生成/);
+  assert.equal(h.calls, 0);
+  finish();
+  await wait(); await wait();
+  assert.equal(h.calls, 1);
+  h.resolve('离线会话的新标题');
+  assert.equal(await pending, '离线会话的新标题');
+  await wait();
+  assert.equal(h.task.titleSource, 'manual');
+  assert.equal(h.view.snapshot.title, h.task.title);
+  assert.equal(h.calls, 1);
+  h.coordinator.dispose();
+});
+
+test('a manual request can use a previously unseen chat with auto naming off', async () => {
+  const h = harness('project');
+  h.disable();
+  const pending = h.coordinator.regenerate('task', { prepareTitle: async () => h.view });
+  await wait();
+  assert.equal(h.calls, 1);
+  h.resolve('点一次即可');
+  assert.equal(await pending, '点一次即可');
+  h.coordinator.dispose();
+});
+
+test('connection failures preserve the original name, expose the cause and release the request', async () => {
+  const h = harness('project');
+  const original = h.task.title;
+  await assert.rejects(h.coordinator.regenerate('task', { prepareTitle: async () => { throw Error('SSH trust required'); } }), /SSH trust/);
+  assert.equal(h.task.title, original);
+  assert.equal(h.calls, 0);
+  h.view.snapshot.activeRunId = 'busy';
+  await assert.rejects(h.coordinator.regenerate('task', { prepareTitle: async () => h.view }), /当前回复/);
+  h.view.snapshot.activeRunId = null;
+  h.view.capabilities = [];
+  await assert.rejects(h.coordinator.regenerate('task', { prepareTitle: async () => h.view }), /不支持生成标题/);
+  assert.equal(h.calls, 0);
+  h.coordinator.dispose();
+});
+
+for (const change of [{ title: '我的新标题', titleSource: 'manual', titleRevision: 1 }, { archived: true }, { hostId: 'changed' }]) {
+  test('a reconnect cannot generate against a changed target: ' + Object.keys(change)[0], async () => {
+    const h = harness('project');
+    h.disable();
+    await assert.rejects(h.coordinator.regenerate('task', { prepareTitle: async () => {
+      h.change(change);
+      return h.view;
+    } }), /会话或标题已变化/);
+    assert.equal(h.calls, 0);
+    assert.equal(h.task.title, change.title ?? '修复登录超时');
+    h.coordinator.dispose();
+  });
+}
+
+test('a new fork waits for its own sent turn, then gets one automatic title', async () => {
+  const h = harness('project');
+  h.change({ forkOrigin: { sourceTaskId: 'other', contextReady: true }, title: '原会话 · 分叉' });
+  h.emit();
+  await wait();
+  assert.equal(h.calls, 0, 'copied history is not a turn on the fork');
+  h.view.snapshot.messages.push({ role: 'user', id: 'new', runId: 'fork', text: '检查分支差异' });
+  h.change({ lastSentOrder: 4 });
+  h.emit();
+  await wait();
+  assert.equal(h.calls, 0);
+  h.view.snapshot.messages.push({ role: 'assistant', id: 'reply', runId: 'fork', text: '检查完成', status: 'completed' });
+  h.emit();
+  await wait();
+  assert.equal(h.calls, 1);
+  h.resolve('检查分支差异');
+  await wait();
+  assert.equal(h.task.titleSource, 'auto');
+  assert.equal(h.task.title, '检查分支差异');
+  h.coordinator.dispose();
+});
+
  test('automatic generation waits for fallback persistence before starting its background request',async()=>{
   const h=harness();h.stage({title:'刚生成的首条消息摘要'});h.emit();await wait();assert.equal(h.calls,0);
   h.persist();await wait();assert.equal(h.calls,1);h.resolve('概括真实任务');await wait();assert.equal(h.task.titleSource,'auto');h.coordinator.dispose();

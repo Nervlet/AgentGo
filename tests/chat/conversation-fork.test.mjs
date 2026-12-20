@@ -71,6 +71,7 @@ test('running source is never staged or blocked; the fork opens a separate unsen
   assert.equal(result.requiresInteraction, true); assert.equal(result.sent, false);
   assert.equal(h.state.selectedTaskId, 'branch-1');
   assert.equal(h.task('branch-1').draft, 'Historical question');
+  assert.equal(h.task('branch-1').titleSource, 'fallback');
   assert.deepEqual(plain(h.task('branch-1').forkOrigin), { sourceTaskId: 'source', messageId: 'pi-historical', contextReady: true });
   assert.equal(models.isTaskDraft(h.task('branch-1')), false);
   assert.deepEqual(plain(h.task('source')), { ...before, draft: 'New source input' });

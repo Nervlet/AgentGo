@@ -67,8 +67,10 @@ export struct FeaturePage {
 
   build() {
     Column() {
-      PageHeader({ title: this.title(), level: 2, backVisible: this.rootBackVisible,
+      PageHeader({ settingsStyle: true,
+        title: this.title(), level: 2, backVisible: this.rootBackVisible,
         backLabel: this.localized($r('app.string.settings_settings_184')), actionEnabled: !this.busy, onBack: this.onClose })
+        .margin({ bottom: ComponentMetrics.spaceLg })
       if (this.targetId) {
         SettingsDevicePicker({ pickerId: 'feature-target', options: this.targetOptions(), selectedIndex: this.targetIndex(),
           includesThisDevice: false, available: !this.busy, onSelect: (index: number): void => { this.selectTarget(index); } })
