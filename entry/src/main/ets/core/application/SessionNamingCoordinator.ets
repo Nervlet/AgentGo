@@ -49,12 +49,25 @@ export class SessionNamingCoordinator {
     const parent = this.state.snapshot().projects.find((p) => p.id === task.projectId);
     return isGlobalTask(task) || !!parent && view.capabilities.includes('session.title');
   }
-  private turnKey(view: AgentView): string {
-    const messages = view.snapshot?.messages ?? [];
+  private automaticTurnKey(view: AgentView): string {
+    const snapshot = view.snapshot;
+    if (!snapshot || snapshot.lastError || snapshot.status === 'failed' || snapshot.status === 'interrupted') return '';
+    const messages = snapshot.messages;
     const assistant = messages.slice().reverse().find((m) => m.role === 'assistant');
     const user = messages.slice().reverse().find((m) => m.role === 'user');
     return assistant && user && assistant.runId === user.runId && messages.indexOf(assistant) > messages.indexOf(user) &&
-      assistant.status === 'completed' && !!assistant.text.trim() && !view.snapshot?.lastError ? user.id + ':' + assistant.id : '';
+      assistant.status === 'completed' && !!assistant.text.trim() ? user.id + ':' + assistant.id : '';
+  }
+  /** A manual title can use earlier history, even if the newest request never got a reply. */
+  private manualContextKey(view: AgentView, local: boolean): string {
+    const snapshot = view.snapshot;
+    if (!snapshot) return '';
+    const messages = snapshot.messages;
+    // The SSH title service also reads the first user entry outside the displayed history page.
+    const pagedRemote = !local && (snapshot.history?.before || snapshot.history?.after);
+    if (!pagedRemote && !messages.some((m) => m.role === 'user' && (!m.status || m.status === 'completed') && !!m.text.trim())) return '';
+    const tail = messages[messages.length - 1];
+    return JSON.stringify([snapshot.latestSeq, snapshot.history?.revision, tail?.runId, tail?.id, tail?.status]);
   }
   private consider(id: string): void {
     if (!this.state.isReady() || this.disposed) return;
@@ -83,7 +96,7 @@ export class SessionNamingCoordinator {
       !['placeholder', 'fallback'].includes(task.titleSource ?? '')) return;
     // A freshly forked snapshot can already contain a completed turn from the parent.
     if (task.forkOrigin && (!task.forkOrigin.contextReady || !durable?.lastSentOrder)) return;
-    const key = this.turnKey(view); if (!key || this.attempted.get(id) === key) return;
+    const key = this.automaticTurnKey(view); if (!key || this.attempted.get(id) === key) return;
     this.generate(id, false).catch(() => {});
   }
   /** Only explicit UI actions supply a connector. Agent tools retain their connected-session scope. */
@@ -123,16 +136,20 @@ export class SessionNamingCoordinator {
     if (!initial || !this.available(initial, view))
       throw new Error(view?.connectionError || localized($r('app.string.application_connect_to_the_chat_and_wait_for_the_reply_to_finish')));
     if (this.active.has(id)) throw new Error(localized($r('app.string.application_title_generation_is_in_progress_try_again_later')));
-    const revision = initial.titleRevision ?? 0; const turn = this.turnKey(view!); const config = SessionNamingPreferences.view();
-    if (!turn) throw new Error(localized($r('app.string.application_not_enough_chat_content_to_generate_a_title_yet')));
+    const revision = initial.titleRevision ?? 0;
+    const turn = this.automaticTurnKey(view!);
+    const config = SessionNamingPreferences.view();
+    const contextKey = manual ? this.manualContextKey(view!, isGlobalTask(initial)) : turn;
+    if (!contextKey) throw new Error(localized($r('app.string.application_not_enough_chat_content_to_generate_a_title_yet')));
     this.active.add(id);
-    this.attempted.set(id, turn);
+    if (turn) this.attempted.set(id, turn);
     try {
       const title = isGlobalTask(initial) ? await LocalAgentRuntime.manager().generateTitle(initial) : await AgentRuntime.manager().generateTitle(initial);
       if (!title || !title.trim() || title.length > 80 || /[\r\n\u0000-\u001f]/.test(title)) throw new Error(localized($r('app.string.application_no_suitable_title_was_generated_the_original_name_was_preserved')));
       const base = this.state.snapshot(); const current = base.tasks.find((task: TaskSession) => task.id === id); const latest = this.views.get(id);
       if (this.disposed || !current || !this.available(current, latest) || (current.titleRevision ?? 0) !== revision ||
-        current.title !== initial.title || current.titleSource !== initial.titleSource || this.turnKey(latest!) !== turn ||
+        current.title !== initial.title || current.titleSource !== initial.titleSource ||
+        (manual ? this.manualContextKey(latest!, isGlobalTask(current)) : this.automaticTurnKey(latest!)) !== contextKey ||
         (!manual && (!SessionNamingPreferences.view().enabled || SessionNamingPreferences.view().revision !== config.revision)))
         throw new Error(localized($r('app.string.application_chat_or_title_changed_the_latest_name_was_preserved')));
       const next = copyTaskSession(current); next.title = title; next.titleSource = manual ? 'manual' : 'auto'; next.titleRevision = revision + 1;

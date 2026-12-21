@@ -44,6 +44,72 @@ test('failed generation is not retried on every view update',async()=>{
 test('explicit regeneration replaces manual title only while original revision is unchanged',async()=>{
  const h=harness();h.change({titleSource:'manual'});h.emit();await wait();const pending=h.coordinator.regenerate('task');h.resolve('用户请求的新标题');assert.equal(await pending,'用户请求的新标题');assert.equal(h.task.titleSource,'manual');h.coordinator.dispose();
 });
+for (const scope of ['global', 'project']) {
+  for (const status of ['failed', 'interrupted']) {
+    test(scope + ' allows manual naming after ' + status + ' turns without starting automatic naming', async t => {
+      const h = harness(scope);
+      t.after(() => h.coordinator.dispose());
+      const snapshot = h.view.snapshot;
+      snapshot.status = status;
+      snapshot.latestSeq = 42;
+      if (status === 'failed') snapshot.lastError = { code: 'NETWORK', message: 'timeout' };
+      snapshot.messages.push(
+        { id: 'u2', runId: 'r2', role: 'user', text: '登陆好了' },
+        { id: 'a2', runId: 'r2', role: 'assistant', text: '', status }
+      );
+      h.change({ forkOrigin: { sourceTaskId: 'parent', contextReady: true }, lastSentOrder: 2 });
+      h.emit();
+      await wait();
+      assert.equal(h.calls, 0);
+      const pending = h.coordinator.regenerate('task');
+      if (h.calls) h.resolve('登录超时排查');
+      assert.equal(await pending, '登录超时排查');
+      await wait();
+      assert.equal(h.calls, 1);
+      assert.equal(h.task.titleSource, 'manual');
+      assert.equal(snapshot.status, status);
+      assert.equal(snapshot.messages.length, 4);
+    });
+  }
+}
+
+test('manual naming can use the first user request even if the first reply failed, but rejects a stale result', async t => {
+  const h = harness('project');
+  t.after(() => h.coordinator.dispose());
+  h.view.snapshot.messages.pop();
+  h.view.snapshot.lastError = { code: 'NETWORK', message: 'timeout' };
+  h.view.snapshot.latestSeq = 30;
+  h.emit();
+  const pending = h.coordinator.regenerate('task');
+  h.view.snapshot.latestSeq++;
+  h.view.snapshot.messages.push({ id: 'u2', runId: 'r2', role: 'user', text: '换个项目' });
+  h.emit();
+  if (h.calls) h.resolve('迟到的标题');
+  await assert.rejects(pending, /会话或标题已变化/);
+  assert.equal(h.task.titleRevision, 0);
+});
+
+test('an SSH tail containing only tool calls can use the original question on the server', async t => {
+  const h = harness('project');
+  t.after(() => h.coordinator.dispose());
+  h.view.snapshot.history = { before: 'earlier', revision: '4' };
+  h.view.snapshot.messages = [{ id: 'tool', runId: 'r', role: 'assistant', status: 'completed', text: '' }];
+  h.emit();
+  const pending = h.coordinator.regenerate('task');
+  if (h.calls) h.resolve('原始问题');
+  assert.equal(await pending, '原始问题');
+});
+
+test('blank prompts and failed reply fragments alone are not usable naming context', async t => {
+  const h = harness();
+  t.after(() => h.coordinator.dispose());
+  h.view.snapshot.messages = [{ id: 'u', runId: 'r', role: 'user', text: '   ' },
+    { id: 'a', runId: 'r', role: 'assistant', text: 'partial', status: 'failed' }];
+  h.emit();
+  await assert.rejects(h.coordinator.regenerate('task'), e => e.message === zh('application_not_enough_chat_content_to_generate_a_title_yet'));
+  assert.equal(h.calls, 0);
+});
+
 test('manual rename of an unchanged fallback still establishes ownership',()=>{
  const task={...model.newGlobalTask(),title:'新会话'};const renamed=management.renameTask({...model.emptyWorkbench(),tasks:[task]},task.id,'新会话').tasks[0];assert.equal(renamed.titleSource,'manual');assert.equal(renamed.titleRevision,1);
 });

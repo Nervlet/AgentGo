@@ -674,7 +674,7 @@
     },
     {
       "name": "application_not_enough_chat_content_to_generate_a_title_yet",
-      "value": "会话内容不足，暂时无法生成标题"
+      "value": "会话中还没有可用于生成标题的用户文字"
     },
     {
       "name": "application_no_suitable_title_was_generated_the_original_name_was_preserved",

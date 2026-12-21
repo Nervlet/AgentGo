@@ -674,7 +674,7 @@
     },
     {
       "name": "application_not_enough_chat_content_to_generate_a_title_yet",
-      "value": "Not enough chat content to generate a title yet"
+      "value": "This chat has no user text to generate a title from yet."
     },
     {
       "name": "application_no_suitable_title_was_generated_the_original_name_was_preserved",

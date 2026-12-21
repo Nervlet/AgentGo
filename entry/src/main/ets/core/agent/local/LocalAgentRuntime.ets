@@ -433,11 +433,11 @@ export class LocalAgentRuntime {
       if (!current() || !this.foreground || session.runId) { this.cancelAuxiliaryText(key); return null; }
       job.account = account;
       const messages: LocalNamingMessage[] = [];
-      const appendVisible = (role: string, text: string, status?: string): void => {
-        if (['user', 'assistant'].includes(role) && text && status !== 'failed' && status !== 'interrupted') messages.push({ role, text });
-      };
-      if (runId) session.snapshot.messages.forEach((m) => appendVisible(m.role, m.text, m.status));
-      else task.messages.forEach((m) => appendVisible(m.role, m.text, m.status));
+      // Offscreen chats can have restored history before the workbench has projected task.messages.
+      session.snapshot.messages.forEach((m: AgentMessage): void => {
+        if (['user', 'assistant'].includes(m.role) && (!m.status || m.status === 'completed') && m.text.trim())
+          messages.push({ role: m.role, text: m.text });
+      });
       const selected = runId ? messages.slice(-4) : messages.length > 6 ? [messages[0]].concat(messages.slice(-5)) : messages;
       identity();
       await this.sendCommand({ kind: 'name', taskId: task.id, runId: job.runId, title: task.title, suggestPrompt: !!runId,

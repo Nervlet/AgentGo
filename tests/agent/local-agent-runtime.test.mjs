@@ -70,6 +70,31 @@ test('title preparation awaits local history restoration without sending a chat 
   assert.equal(commands[1].id, 'initialized');
 });
 
+test('offscreen naming uses restored local history and omits the failed reply and tool output', async () => {
+  const task = model.newGlobalTask();
+  const saved = { taskId: task.id, receipts: [], durableReady: true };
+  const messages = [
+    { id: 'u', runId: 'r', role: 'user', text: '检查应用上架进度' },
+    { id: 'a', runId: 'r', role: 'assistant', text: '请扫码登录', status: 'completed',
+      content: [{ type: 'text', text: '请扫码登录' }, { type: 'toolCall', toolCallId: 'action', output: 'private tool data' }] },
+    { id: 'u2', runId: 'r2', role: 'user', text: '登录好了' },
+    { id: 'a2', runId: 'r2', role: 'assistant', text: 'failed partial', status: 'failed', content: [{ type: 'text', text: 'failed partial' }] }
+  ].map(m => ({ ...m, createdAt: new Date().toISOString() }));
+  const history = { messages, accountId: 'a', provider: 'deepseek', modelId: 'deepseek-chat', thinkingLevel: '',
+    history: { total: messages.length, revision: '4' }, execution: { status: 'failed', reason: 'network timeout' }, retiredReceipts: [] };
+  const h = harness(new Map([[task.id, saved]]), new Map([[task.id, history]]));
+  await tick();
+  await h.runtime.openForTitle(task);
+  assert.equal(task.messages.length, 0);
+  const pending = h.runtime.generateTitle(task);
+  await tick(); await tick();
+  const name = h.commands.find(command => command.kind === 'name');
+  assert.ok(name);
+  assert.deepEqual(JSON.parse(name.context), messages.slice(0, 3).map(({ role, text }) => ({ role, text })));
+  await h.runtime.handle(JSON.stringify({ ...name, kind: 'name.result', title: '应用上架进度' }));
+  assert.equal(await pending, '应用上架进度');
+});
+
 test('global tool images read through the durable viewer and share a bounded thumbnail cache without changing the transcript', async () => {
   const h=harness();await tick();
   const before=JSON.stringify(h.runtime.view(h.task.id).snapshot),ref='durable-12-0:1';
