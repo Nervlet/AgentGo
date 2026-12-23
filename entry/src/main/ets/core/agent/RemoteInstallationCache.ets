@@ -16,8 +16,9 @@ export interface CachedRemoteInstallation {
 const MAX_RECORDS: number = 256;
 const MAX_BYTES: number = 256 * 1024;
 
-/** An installation belongs to an SSH identity, regardless of project or profile label. */
+/** All device-local HiShell connections share one runtime. Its native Node must be probed on every connect. */
 export function remoteInstallationKey(host: HostProfile): string {
+  if (host.localEnvironment === 'hishell') return 'hishell';
   return JSON.stringify([host.hostname.trim().toLowerCase(), host.port, host.username,
     host.authentication, host.credentialId ?? '']);
 }

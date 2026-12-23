@@ -221,7 +221,8 @@ export class ApplicationRuntime {
       files: (task, host) => new WorkspaceFilesAdapter(WorkspaceRuntime.open(context, host, workspaceKey(task.hostId, task.directory), host ? task.directory : '/workspace'), task.hostId),
       workspace: (task, host) => {
         const handle = WorkspaceRuntime.open(context, host, workspaceKey(task.hostId, task.directory), host ? task.directory : '/workspace');
-        if (host && handle.connection.state.phase !== 'ready' && (!AgentRuntime.manager().view(task.id).connected || !host.credentialId || handle.connection.state.requiresInteraction))
+        if (host && handle.connection.state.phase !== 'ready' && (!AgentRuntime.manager().view(task.id).connected ||
+          (host.localEnvironment !== 'hishell' && !host.credentialId) || handle.connection.state.requiresInteraction))
           throw new Error(localized($r('app.string.app_connect_to_this_machine_before_loading_branches_10')));
         return handle;
       },

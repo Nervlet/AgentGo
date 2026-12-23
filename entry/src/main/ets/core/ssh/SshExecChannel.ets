@@ -80,13 +80,25 @@ export class SshExecChannel implements SshTextWriter {
     if (host.removed) throw new Error(localized($r('app.string.workspace_select_an_available_ssh_connection')));
     this.host = host; this.epoch += 1;
     this.endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;
-    this.credentialId = host.credentialId ?? ''; this.credentialKind = host.authentication;
+    const direct = host.localEnvironment === 'hishell';
+    this.credentialId = direct ? '' : host.credentialId ?? ''; this.credentialKind = direct ? '' : host.authentication;
     this.ready = new Promise<void>((resolve, reject) => { this.readyResolve = resolve; this.readyReject = reject; });
     this.done = new Promise<SshExecResult>((resolve, reject) => { this.doneResolve = resolve; this.doneReject = reject; });
     // Consumers may wait for authentication before awaiting completion.
     this.ready.catch(() => {}); this.done.catch(() => {});
     this.publish('connecting', localized($r('app.string.workspace_connecting_to_the_remote_workspace')));
     try {
+      if (direct) {
+        this.initialPassword = '';
+        if (!this.transport.createHiShell || host.hostname !== '127.0.0.1') throw new Error(localized($r('app.string.settings_hishell_service_hint')));
+        const mode = this.textFile ? 'edit' : this.downloading ? 'download' : uploadPath ? 'upload' : 'exec';
+        const handle = await this.transport.createHiShell(mode, uploadPath || command, resumeOffset);
+        if (this.closed) { if (handle) this.transport.close(handle); return; }
+        if (!handle) throw new Error(localized($r('app.string.workspace_native_hishell_channel_error')));
+        this.handle = handle;
+        this.timer = setInterval(() => this.tick(), 30);
+        return;
+      }
       this.known = await this.trustStore.get(this.endpoint);
       if (this.closed) return;
       this.handle = this.textFile ? (this.transport.createTextFile?.(host.hostname.trim(), host.port, command) ?? 0) : this.downloading ? (this.transport.createDownload?.(host.hostname.trim(), host.port, command) ?? 0) : uploadPath ? this.transport.createUpload(host.hostname.trim(), host.port, uploadPath, 384, resumeOffset) :

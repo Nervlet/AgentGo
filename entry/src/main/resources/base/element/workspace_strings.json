@@ -2735,6 +2735,34 @@
     {
       "name": "workspace_show_preview",
       "value": "Preview"
+    },
+    {
+      "name": "workspace_native_hishell_offline",
+      "value": "HiShell service is offline. Run the startup script in HiShell."
+    },
+    {
+      "name": "workspace_native_hishell_channel_error",
+      "value": "The HiShell operation failed. Check the file or restart the script."
+    },
+    {
+      "name": "workspace_native_hishell_pair_error",
+      "value": "Could not verify HiShell. Stop any other AgentGo script and run the matching script."
+    },
+    {
+      "name": "workspace_native_hishell_connecting",
+      "value": "Connecting to HiShell on this device…"
+    },
+    {
+      "name": "workspace_native_hishell_python",
+      "value": "Install Python 3 in HiShell to use the terminal."
+    },
+    {
+      "name": "workspace_native_hishell_conflict",
+      "value": "The file changed in HiShell. Reload before saving."
+    },
+    {
+      "name": "workspace_hishell_ports",
+      "value": "HiShell runs on this device. Use the local service address directly."
     }
   ]
 }

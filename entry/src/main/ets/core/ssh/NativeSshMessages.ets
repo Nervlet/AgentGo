@@ -3,6 +3,12 @@ import { localized } from '../../shared/i18n/Localization';
 /** Only native-authored message tokens are localized. Server data and terminal output are never passed here. */
 function messageResource(code: string): Resource | undefined {
   switch (code) {
+    case 'workspace_native_hishell_offline': return $r('app.string.workspace_native_hishell_offline');
+    case 'workspace_native_hishell_channel_error': return $r('app.string.workspace_native_hishell_channel_error');
+    case 'workspace_native_hishell_pair_error': return $r('app.string.workspace_native_hishell_pair_error');
+    case 'workspace_native_hishell_connecting': return $r('app.string.workspace_native_hishell_connecting');
+    case 'workspace_native_hishell_python': return $r('app.string.workspace_native_hishell_python');
+    case 'workspace_native_hishell_conflict': return $r('app.string.workspace_native_hishell_conflict');
     case 'workspace_native_could_not_calculate_the_file_checksum': return $r('app.string.workspace_native_could_not_calculate_the_file_checksum');
     case 'workspace_native_only_regular_files_with_complete_attributes_can_be': return $r('app.string.workspace_native_only_regular_files_with_complete_attributes_can_be');
     case 'workspace_native_the_file_has_special_permissions_or_extended_attributes': return $r('app.string.workspace_native_the_file_has_special_permissions_or_extended_attributes');

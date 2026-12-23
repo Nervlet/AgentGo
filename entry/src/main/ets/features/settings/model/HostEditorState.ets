@@ -37,6 +37,7 @@ export class HostEditorState {
     this.username = host?.username ?? (this.localEnvironment === 'hishell' ? 'ohos' : '');
     this.port = host ? host.port.toString() : this.localEnvironment === 'hishell' ? '8022' : this.localEnvironment === 'linux' ? '' : '22';
     this.authentication = host?.authentication ?? 'privateKey'; this.credentialId = host?.credentialId ?? '';
+    if (this.localEnvironment === 'hishell') this.credentialId = '';
     this.error = ''; this.deleteConfirm = false; this.deleteBusy = false; this.baseline = this.signature();
     const draft = SettingsDrafts.read<HostDraft>(this.draftKey());
     if (draft) {

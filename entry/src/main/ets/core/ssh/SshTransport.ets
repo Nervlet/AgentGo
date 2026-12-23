@@ -8,6 +8,7 @@ export interface SshSnapshot {
   output: string;
 }
 export interface SshTransport {
+  createHiShell?(mode: string, target: string, offset: number): Promise<number>;
   create(hostname: string, port: number, directory: string): number;
   poll(id: number): SshSnapshot;
   trust(id: number, fingerprint: string): boolean;

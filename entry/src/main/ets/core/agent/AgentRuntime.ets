@@ -406,7 +406,7 @@ export class AgentRuntime {
   /** Resume is reserved for entering a task or returning to the foreground, not ordinary view updates. */
   ensureConnected(task: TaskSession, host: HostProfile, resume: boolean = false): Promise<void> {
     const session = this.session(task.id); session.sourceTask = task; session.hostId = host.id;
-    if (host.removed || !host.credentialId || !this.foregroundActive ||
+    if (host.removed || (host.localEnvironment !== 'hishell' && !host.credentialId) || !this.foregroundActive ||
       (host.authentication !== 'password' && host.authentication !== 'privateKey')) return Promise.resolve();
     const connectionTarget = this.target(task, host);
     this.prepareAutomaticTarget(session, this.automaticTarget(task, host));

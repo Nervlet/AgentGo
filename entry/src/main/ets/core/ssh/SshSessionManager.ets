@@ -69,7 +69,7 @@ export class SshSessionManager {
       terminal.hostId = host.id; terminal.directory = directory; terminal.username = host.username;
       terminal.endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;
     }
-    if (host.removed || !host.credentialId ||
+    if (host.removed || (host.localEnvironment !== 'hishell' && !host.credentialId) ||
       (host.authentication !== 'password' && host.authentication !== 'privateKey') || this.state(id).phase !== 'idle')
       return Promise.resolve();
     return this.connect(id, host, directory);
@@ -101,17 +101,31 @@ export class SshSessionManager {
       this.publish(terminal, 'removed', localized($r('app.string.workspace_connection_removed_history_is_preserved_create_a_new'))); return;
     }
     terminal.trusted = false; terminal.knownFingerprint = ''; terminal.username = host.username;
-    terminal.credentialId = host.credentialId ?? ''; terminal.credentialKind = host.authentication;
+    const direct = host.localEnvironment === 'hishell';
+    terminal.credentialId = direct ? '' : host.credentialId ?? ''; terminal.credentialKind = direct ? '' : host.authentication;
     terminal.credentialAttempted = false; terminal.credentialBusy = false; terminal.credentialError = '';
     terminal.authRequest += 1;
     terminal.endpoint = '[' + host.hostname.trim().toLowerCase() + ']:' + host.port;
     terminal.history = []; terminal.historySize = 0;
-    this.publish(terminal, 'connecting', localized($r('app.string.workspace_establishing_ssh_connection')));
+    this.publish(terminal, 'connecting', localized(direct ? $r('app.string.workspace_native_hishell_connecting') :
+      $r('app.string.workspace_establishing_ssh_connection')));
     try {
-      const known = await this.trustStore.get(terminal.endpoint);
-      if (terminal.epoch !== epoch || this.terminals.get(id) !== terminal) return;
-      terminal.knownFingerprint = known;
-      terminal.handle = this.transport.create(host.hostname.trim(), host.port, directory);
+      if (direct) {
+        terminal.initialPassword = '';
+        if (!this.transport.createHiShell || host.hostname !== '127.0.0.1') throw new Error(localized($r('app.string.settings_hishell_service_hint')));
+        const handle = await this.transport.createHiShell('terminal', directory, 0);
+        if (terminal.epoch !== epoch || this.terminals.get(id) !== terminal) {
+          if (handle) this.transport.close(handle);
+          return;
+        }
+        if (!handle) throw new Error(localized($r('app.string.workspace_native_hishell_channel_error')));
+        terminal.handle = handle;
+      } else {
+        const known = await this.trustStore.get(terminal.endpoint);
+        if (terminal.epoch !== epoch || this.terminals.get(id) !== terminal) return;
+        terminal.knownFingerprint = known;
+        terminal.handle = this.transport.create(host.hostname.trim(), host.port, directory);
+      }
       if (!terminal.handle) throw new Error(localized($r('app.string.workspace_could_not_create_an_ssh_session_up_to')));
       this.transport.resize(terminal.handle, terminal.columns, terminal.rows);
       if (this.timer === -1) this.timer = setInterval(() => this.tick(), 40);
@@ -173,7 +187,7 @@ export class SshSessionManager {
   }
   authenticate(id: string, kind: string, secret: string, passphrase: string): boolean {
     const terminal = this.terminals.get(id);
-    if (!terminal || (terminal.localEnvironment === 'hishell' && kind !== 'privateKey')) return false;
+    if (!terminal || terminal.localEnvironment === 'hishell') return false;
     terminal.credentialAttempted = true; terminal.credentialError = '';
     terminal.authRequest += 1;
     const submitted = terminal.handle !== 0 && terminal.trusted && terminal.state.phase === 'auth' &&
@@ -184,7 +198,7 @@ export class SshSessionManager {
   selectCredential(id: string, credentialId: string, kind: string): boolean {
     const terminal = this.terminals.get(id);
     if (!terminal || terminal.state.phase !== 'auth' || terminal.credentialBusy ||
-      !credentialId || (kind !== 'password' && kind !== 'privateKey') || (terminal.localEnvironment === 'hishell' && kind !== 'privateKey')) return false;
+      !credentialId || (kind !== 'password' && kind !== 'privateKey') || terminal.localEnvironment === 'hishell') return false;
     terminal.authRequest += 1; terminal.credentialId = credentialId; terminal.credentialKind = kind;
     terminal.credentialAttempted = true; terminal.credentialError = '';
     this.publish(terminal, 'auth', localized($r('app.string.workspace_using_selected_credentials')), terminal.state.fingerprint, terminal.state.keyType);

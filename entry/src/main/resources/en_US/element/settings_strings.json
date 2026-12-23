@@ -66,7 +66,7 @@
     },
     {
       "name": "settings_hishell_setup_guide",
-      "value": "Start an SSH server in HiShell that listens only on 127.0.0.1. Match its port below. Generate or select an SSH key, then add its public key to HiShell’s authorized_keys."
+      "value": "Save the script in Downloads and run it in HiShell to pair automatically. Requires Harmonybrew Node.js 26+ and Python 3 for the terminal."
     },
     {
       "name": "settings_linux_setup_guide",
@@ -78,7 +78,7 @@
     },
     {
       "name": "settings_local_ssh_invalid_endpoint",
-      "value": "Local development environments must use 127.0.0.1. HiShell also requires the ohos user and SSH key authentication."
+      "value": "Local environments must use 127.0.0.1. Keep the built-in ohos identity for HiShell."
     },
     {
       "name": "settings_local_ssh_port_used",
@@ -86,7 +86,7 @@
     },
     {
       "name": "settings_hishell_service_hint",
-      "value": "Check that the SSH server in HiShell is running and listening on this loopback port."
+      "value": "Run your saved startup script in HiShell."
     },
     {
       "name": "settings_linux_service_hint",
@@ -2815,6 +2815,90 @@
     {
       "name": "settings_technical_information",
       "value": "Technical Information"
+    },
+    {
+      "name": "settings_hishell_not_paired",
+      "value": "Pair HiShell in Settings → Local development environments first."
+    },
+    {
+      "name": "settings_hishell_running",
+      "value": "Running in the background. Keep one HiShell window open. You can minimize it."
+    },
+    {
+      "name": "settings_hishell_failed",
+      "value": "Could not start the HiShell service. Try again."
+    },
+    {
+      "name": "settings_hishell_new_file",
+      "value": "Save as a new .sh file. Existing files will not be overwritten."
+    },
+    {
+      "name": "settings_hishell_title",
+      "value": "Direct connection"
+    },
+    {
+      "name": "settings_hishell_export",
+      "value": "Export startup script"
+    },
+    {
+      "name": "settings_hishell_exported",
+      "value": "Run the command in HiShell. Pairing starts automatically. If it times out, run the same script again."
+    },
+    {
+      "name": "settings_hishell_paired",
+      "value": "Paired. Run the saved script in HiShell to reconnect."
+    },
+    {
+      "name": "settings_hishell_reset",
+      "value": "Pair again"
+    },
+    {
+      "name": "settings_hishell_waiting",
+      "value": "Waiting for AgentGo. Open HiShell settings in AgentGo within 3 minutes. Keep at least one HiShell window open."
+    },
+    {
+      "name": "settings_hishell_copy",
+      "value": "Copy start command"
+    },
+    {
+      "name": "settings_hishell_copied",
+      "value": "Copied. Paste in HiShell"
+    },
+    {
+      "name": "settings_hishell_locate",
+      "value": "Show in Files"
+    },
+    {
+      "name": "settings_hishell_locate_failed",
+      "value": "Open the folder where you saved the script in Files."
+    },
+    {
+      "name": "settings_hishell_stop",
+      "value": "Stop service"
+    },
+    {
+      "name": "settings_hishell_stop_failed",
+      "value": "Could not stop the service. Disconnect active sessions and try again."
+    },
+    {
+      "name": "settings_hishell_busy",
+      "value": "The port is already in use. Check the connection in AgentGo."
+    },
+    {
+      "name": "settings_hishell_restore",
+      "value": "Export another copy"
+    },
+    {
+      "name": "settings_hishell_recover_hint",
+      "value": "Already paired. If you lost your script, export another copy from Settings → Local development environments → HiShell."
+    },
+    {
+      "name": "settings_hishell_missing",
+      "value": "No saved pairing in HiShell. Choose Pair again in AgentGo."
+    },
+    {
+      "name": "settings_hishell_exists",
+      "value": "HiShell is already set up. Open the existing HiShell settings."
     }
   ]
 }

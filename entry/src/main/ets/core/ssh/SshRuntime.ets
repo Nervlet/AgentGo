@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { HiShellLink } from './HiShellLink';
 import { nativeSshTransport } from './SshCore';
 import { KnownHostsStore } from './KnownHostsStore';
 import { SshSessionManager } from './SshSessionManager';
@@ -7,6 +8,7 @@ export class SshRuntime {
   private static instance?: SshSessionManager;
   static configure(context: common.UIAbilityContext): void {
     CredentialRuntime.configure(context);
+    HiShellLink.configure(context);
     if (!SshRuntime.instance) SshRuntime.instance = new SshSessionManager(nativeSshTransport(), new KnownHostsStore(context), CredentialRuntime.connections());
   }
   static manager(): SshSessionManager {

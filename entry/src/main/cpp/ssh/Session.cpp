@@ -37,11 +37,12 @@ static std::string quote(const std::string& value) {
 Session::Session(std::string hostname, int port, std::string target, Mode mode, int permissions, uint64_t resumeOffset)
     : hostname_(std::move(hostname)), target_(std::move(target)), port_(port), mode_(mode),
       permissions_(permissions), resumeOffset_(resumeOffset) {}
-bool Session::start() {
+bool Session::start() { return launch(&Session::run); }
+bool Session::launch(void (Session::*worker)()) {
     // Count workers, including cancelled DNS lookups which have not returned yet.
     static std::atomic<int> workers{0};
     if (workers.fetch_add(1) >= 16) { --workers; return false; }
-    try { std::thread([self = shared_from_this()] { self->run(); --workers; }).detach(); }
+    try { std::thread([self = shared_from_this(), worker] { (self.get()->*worker)(); --workers; }).detach(); }
     catch (...) { --workers; return false; }
     return true;
 }

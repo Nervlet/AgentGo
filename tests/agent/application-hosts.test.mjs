@@ -66,9 +66,13 @@ test('loopback presets keep explicit identity and device-only credentials throug
   assert.equal(ordinary.localEnvironment, undefined);
   const hishell = await h.service.save({ ...loopback, localEnvironment: 'hishell', credentialId: 'key' });
   assert.equal(hishell.host.localEnvironment, 'hishell');
+  assert.equal(hishell.host.credentialId, undefined);
+  assert.equal(hishell.needsCredential, false);
   assert.equal(h.credentials.find(c => c.id === 'key').deviceOnly, undefined, 'a selected shared key stays shared');
   await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'hishell', username: 'root' }), /ohos/);
   await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'hishell', hostname: 'example.test' }), /127\.0\.0\.1/);
+  const fusion = await h.service.save({ ...loopback, localEnvironment: 'linux' });
+  assert.equal(fusion.host.localEnvironment, 'linux');
   await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'linux' }), /已使用此端口/);
   await assert.rejects(h.service.save({ ...loopback, localEnvironment: 'hishell' }, ordinary.id), /127\.0\.0\.1/);
   await assert.rejects(h.service.save({ ...loopback, hostname: 'example.test' }, hishell.host.id, hishell.revision), /127\.0\.0\.1/);

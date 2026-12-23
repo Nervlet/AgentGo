@@ -1,3 +1,4 @@
+import { HiShellStart } from '../../connections/components/HiShellStart';
 import { WorkbenchIcon } from '../../../shared/components/WorkbenchIcon';
 import { IconButton } from '../../../shared/components/IconButton';
 import { localized } from '../../../shared/i18n/Localization';
@@ -23,6 +24,7 @@ export struct AgentConnectionPane {
   @State private detailsOpen: boolean = false;
   @Prop connected: boolean = false;
   @Prop busy: boolean = false;
+  @Prop hiShellOffline: boolean = false;
   @Prop sshDisconnected: boolean = false;
   @Prop hasDraft: boolean = false;
   @Prop @Watch('resetDetails') feedbackId: string = '';
@@ -37,6 +39,7 @@ export struct AgentConnectionPane {
   private failed(): boolean { return !!this.error && !this.busy; }
   private signInRequired(): boolean { return this.failed() && this.errorKind === 'auth'; }
   private failedLabel(): Resource {
+    if (this.hiShellOffline) return $r('app.string.workspace_native_hishell_offline');
     if (this.errorKind === 'connection' && this.sshDisconnected) return $r('app.string.chat_ssh_disconnected');
     return agentErrorLabel(this.errorKind);
   }
@@ -75,7 +78,9 @@ export struct AgentConnectionPane {
           }.constraintSize({ maxWidth: '100%' })
           this.connectionAction()
         }.width('100%')
-        if (this.signInRequired() || this.reconnectable()) {
+        if (this.hiShellOffline && !this.connected) {
+          HiShellStart({ retry: true, onReady: () => this.onConnect() })
+        } else if (this.signInRequired() || this.reconnectable()) {
           Text(this.hint()).fontSize(M.typeCaption).lineHeight(M.lineCaption).fontColor($r('app.color.text_secondary'))
             .margin({ bottom: M.spaceSm })
         }

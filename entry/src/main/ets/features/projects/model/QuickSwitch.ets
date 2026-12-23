@@ -20,7 +20,7 @@ export function quickSwitchItems(hosts: HostProfile[], projects: ProjectProfile[
     rows.push({ id: 'local', kind: 'local', label: localLabel, detail: '', hostId: 'local', targetId: '' });
     available.forEach((host: HostProfile): void => {
       rows.push({ id: 'host-' + host.id, kind: 'host', label: host.name,
-        detail: host.username + '@' + host.hostname, hostId: host.id, targetId: host.id });
+        detail: host.localEnvironment === 'hishell' ? '' : host.username + '@' + host.hostname, hostId: host.id, targetId: host.id });
     });
   }
   projects.forEach((project: ProjectProfile): void => {

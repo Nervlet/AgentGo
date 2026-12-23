@@ -83,7 +83,7 @@ export class ApplicationSessions {
       const manager = AgentRuntime.manager();
       const host = this.host(task);
       const current = manager.view(task.id);
-      if (!current.connected && !host.credentialId) throw new ApplicationSessionInteractionError(task.id, 'auth');
+      if (!current.connected && host.localEnvironment !== 'hishell' && !host.credentialId) throw new ApplicationSessionInteractionError(task.id, 'auth');
       if (current.sshState?.requiresInteraction) throw new ApplicationSessionInteractionError(task.id, current.sshState.phase);
       let rejectInteraction: (error: ApplicationSessionInteractionError) => void = (_error: ApplicationSessionInteractionError): void => {};
       const interaction = new Promise<void>((_resolve, reject) => { rejectInteraction = reject; });

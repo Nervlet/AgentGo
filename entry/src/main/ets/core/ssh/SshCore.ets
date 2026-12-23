@@ -1,3 +1,4 @@
+import { HiShellLink } from './HiShellLink';
 import sshCore from 'libssh_core.so';
 import { SshTransport, SshSnapshot } from './SshTransport';
 import { SshDataTransport, SshDataSnapshot, SshForwardTransport } from './SshDataTransport';
@@ -5,6 +6,9 @@ import { nativeSshMessage } from './NativeSshMessages';
 
 /** Keep localization at the native status boundary, outside terminal and data streams. */
 class LocalizedSshTransport implements SshTransport, SshForwardTransport {
+  createHiShell(mode: string, target: string, offset: number): Promise<number> {
+    return HiShellLink.open(mode, target, offset);
+  }
   create(hostname: string, port: number, directory: string): number { return sshCore.create(hostname, port, directory); }
   poll(id: number): SshSnapshot {
     const snapshot = sshCore.poll(id);

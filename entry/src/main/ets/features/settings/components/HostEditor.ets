@@ -1,3 +1,6 @@
+import { HiShellStart } from '../../connections/components/HiShellStart';
+import { common } from '@kit.AbilityKit';
+import { HiShellLink } from '../../../core/ssh/HiShellLink';
 import { localized } from '../../../shared/i18n/Localization';
 import { SettingsDrafts } from '../../../core/storage/SettingsDrafts';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
@@ -34,7 +37,106 @@ export struct HostEditor {
   onSave: () => void = (): void => {};
   onDelete: () => void = (): void => {};
 
-  aboutToDisappear(): void { this.hostEditor.keepDraft(); SettingsDrafts.flush(); }
+  @State private busy: boolean = false;
+  @State private paired: boolean = false;
+  @State private exported: boolean = false;
+  @State private scriptUri: string = '';
+  @State private running: boolean = false;
+  @State private linkError: Resource | undefined = undefined;
+  private timer: number = -1;
+  private revision: number = 0;
+
+  aboutToAppear(): void {
+    if (this.isHiShell()) this.refreshLink();
+  }
+  aboutToDisappear(): void {
+    this.revision++;
+    clearTimeout(this.timer);
+    this.hostEditor.keepDraft();
+    SettingsDrafts.flush();
+  }
+
+  private async refreshLink(): Promise<void> {
+    clearTimeout(this.timer);
+    const revision = ++this.revision;
+    this.paired = HiShellLink.paired();
+    this.exported = HiShellLink.pending();
+    this.scriptUri = HiShellLink.scriptUri();
+    if (!this.paired && !this.exported) return;
+    try {
+      const status = await HiShellLink.check();
+      if (this.revision !== revision) return;
+      this.running = status === 'running';
+      this.paired = HiShellLink.paired();
+      this.exported = HiShellLink.pending();
+      if (this.linkError?.id === $r('app.string.workspace_native_hishell_pair_error').id ||
+        (!this.running && this.linkError?.id === $r('app.string.settings_hishell_stop_failed').id)) this.linkError = undefined;
+    } catch (_) {
+      if (this.revision !== revision) return;
+      this.running = false;
+      this.linkError = $r('app.string.workspace_native_hishell_pair_error');
+    }
+    this.timer = setTimeout(() => { this.refreshLink(); }, this.running ? 6000 : 1500);
+  }
+
+  private async link(action: 'export' | 'restore' | 'stop' | 'cancel'): Promise<void> {
+    if (this.busy) return;
+    this.busy = true;
+    this.linkError = undefined;
+    clearTimeout(this.timer);
+    const revision = ++this.revision;
+    try {
+      if (action === 'export' || action === 'restore') {
+        await HiShellLink.exportScript(this.getUIContext().getHostContext() as common.UIAbilityContext, action === 'restore');
+      } else if (action === 'stop') await HiShellLink.stop();
+      else await HiShellLink.cancelExport();
+    } catch (_) {
+      this.linkError = action === 'stop' ? $r('app.string.settings_hishell_stop_failed') : $r('app.string.settings_hishell_new_file');
+    } finally {
+      this.busy = false;
+      if (revision === this.revision) this.refreshLink();
+    }
+  }
+
+  @Builder private directLink() {
+    Column({ space: ComponentMetrics.spaceMd }) {
+      this.field(this.localized($r('app.string.settings_name_360')), this.hostEditor.name, 'HiShell',
+        (value: string) => { this.hostEditor.name = value; })
+      if (this.running) {
+        FormFeedback({ message: this.localized($r('app.string.settings_hishell_running')) })
+        if (this.scriptUri) {
+          FormAction({ actionId: 'hishell-stop', label: this.localized($r('app.string.settings_hishell_stop')), quiet: true,
+            available: !this.busy, onAction: () => this.link('stop') })
+        }
+      } else {
+        if (this.exported || this.paired) {
+          if (this.scriptUri) {
+            FormFeedback({ neutral: true, message: this.localized(this.exported ?
+              $r('app.string.settings_hishell_exported') : $r('app.string.settings_hishell_paired')) })
+          }
+          HiShellStart({ uri: this.scriptUri })
+        } else {
+          Text(this.localized($r('app.string.settings_hishell_setup_guide'))).fontSize(ComponentMetrics.typeBody)
+            .lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
+        }
+        if (this.exported) {
+          FormAction({ actionId: 'hishell-cancel', label: this.localized($r('app.string.workspace_cancel')), quiet: true,
+            available: !this.busy, onAction: () => this.link('cancel') })
+        } else if (this.paired) {
+          Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
+            FormAction({ actionId: 'hishell-restore', label: this.localized($r('app.string.settings_hishell_restore')),
+              quiet: !!this.scriptUri, available: !this.busy, onAction: () => this.link('restore') }).margin({ right: ComponentMetrics.spaceMd })
+            FormAction({ actionId: 'hishell-reset', label: this.localized($r('app.string.settings_hishell_reset')),
+              quiet: true, available: !this.busy, onAction: () => this.link('export') })
+          }.width('100%')
+        } else {
+          FormAction({ actionId: 'hishell-export', label: this.localized($r('app.string.settings_hishell_export')),
+            available: !this.busy, onAction: () => this.link('export') })
+        }
+      }
+      if (this.linkError) FormFeedback({ message: this.localized(this.linkError), error: true })
+    }.alignItems(HorizontalAlign.Start).width('100%')
+  }
 
   @Builder
   private field(label: string, value: string, placeholder: string, changed: (value: string) => void) {
@@ -95,7 +197,7 @@ export struct HostEditor {
     Column({ space: ComponentMetrics.spaceSm }) {
       Text(this.localized($r('app.string.settings_only_this_device')))
         .fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text(this.localized(this.isHiShell() ? $r('app.string.settings_hishell_setup_guide') : $r('app.string.settings_linux_setup_guide')))
+      Text(this.localized($r('app.string.settings_linux_setup_guide')))
         .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -111,15 +213,10 @@ export struct HostEditor {
           this.localized($r('app.string.settings_ip_address_or_domain_name_498')), (value: string) => { this.hostEditor.address = value; })
       }
       this.field(this.localized(this.hostEditor.localEnvironment === 'linux' ? $r('app.string.settings_linux_forwarded_port') :
-        $r('app.string.settings_port_499')), this.hostEditor.port, this.isHiShell() ? '8022' : this.hostEditor.localEnvironment ? '' : '22',
+        $r('app.string.settings_port_499')), this.hostEditor.port, this.hostEditor.localEnvironment ? '' : '22',
         (value: string) => { this.hostEditor.port = value; })
-      if (this.isHiShell()) {
-        FormField({ fieldId: 'host-local-username', label: this.localized($r('app.string.settings_username_500')),
-          value: this.hostEditor.username, editable: false })
-      } else {
-        this.field(this.localized($r('app.string.settings_username_500')), this.hostEditor.username,
-          this.localized($r('app.string.settings_for_example_dev_501')), (value: string) => { this.hostEditor.username = value; })
-      }
+      this.field(this.localized($r('app.string.settings_username_500')), this.hostEditor.username,
+        this.localized($r('app.string.settings_for_example_dev_501')), (value: string) => { this.hostEditor.username = value; })
     }.width('100%')
   }
   @Builder private authenticationSegment(kind: 'privateKey' | 'password', label: string) {
@@ -146,14 +243,12 @@ export struct HostEditor {
   }
   @Builder private authenticationFields() {
     Column({ space: ComponentMetrics.spaceSm }) {
-      if (!this.isHiShell()) {
-        Row() {
+      Row() {
           this.authenticationSegment('privateKey', this.localized($r('app.string.settings_ssh_key_365')))
           this.authenticationSegment('password', this.localized($r('app.string.settings_password_364')))
         }.width('100%').constraintSize({ maxWidth: AUTHENTICATION_CONTROL_MAX_WIDTH })
           .backgroundColor($r('app.color.component_inset'))
           .border({ width: 1, color: $r('app.color.component_border'), radius: ComponentMetrics.controlRadius }).clip(true)
-      }
       if (this.hostEditor.authentication === 'password') this.passwordField()
       else {
       Text(this.localized($r('app.string.settings_login_credentials_408'))).fontSize(ComponentMetrics.typeLabel).fontWeight(FontWeight.Medium)
@@ -175,15 +270,20 @@ export struct HostEditor {
   }
   @Builder private hostForm() {
     Column({ space: ComponentMetrics.spaceXl }) {
-      if (this.hostEditor.localEnvironment) this.localGuide()
-      SettingsSection({ title: this.localized($r('app.string.settings_address')), body: () => { this.connectionFields(); } })
-      SettingsSection({ title: this.localized($r('app.string.settings_authentication_503')), body: () => { this.authenticationFields(); } })
+      if (this.isHiShell()) {
+        SettingsSection({ title: this.localized($r('app.string.settings_hishell_title')), body: () => { this.directLink(); } })
+      } else {
+        if (this.hostEditor.localEnvironment) this.localGuide()
+        SettingsSection({ title: this.localized($r('app.string.settings_address')), body: () => { this.connectionFields(); } })
+        SettingsSection({ title: this.localized($r('app.string.settings_authentication_503')), body: () => { this.authenticationFields(); } })
+      }
       if (this.hostEditor.error) FormFeedback({ message: this.hostEditor.error, error: true }).id('host-error')
       SettingsSaveBar({ actionId: 'host-save', label: this.localized($r('app.string.settings_save_170')),
         status: this.hostEditor.dirty() ? '' : this.hostEditor.id ? this.localized($r('app.string.settings_saved_225')) : '',
-        actionEnabled: !this.hostEditor.deleteBusy, busy: this.hostEditor.saving, onSave: () => this.onSave() })
+        actionEnabled: !this.hostEditor.deleteBusy && !this.busy && (!this.isHiShell() || (this.paired && !this.exported)),
+        busy: this.hostEditor.saving, onSave: () => this.onSave() })
       FormAction({ actionId: 'host-test', label: this.localized($r('app.string.settings_test_connection_286')), icon: 'terminal',
-        available: !this.hostEditor.saving,
+        available: !this.hostEditor.saving && !this.busy && (!this.isHiShell() || this.running),
         onAction: (): void => this.onTest() })
     }.padding({ left: ComponentMetrics.pageInset, right: ComponentMetrics.pageInset, bottom: ComponentMetrics.pageInset }).width('100%')
       .constraintSize({ maxWidth: ComponentMetrics.formMaxWidth + ComponentMetrics.pageInset * 2 }).alignItems(HorizontalAlign.Start)

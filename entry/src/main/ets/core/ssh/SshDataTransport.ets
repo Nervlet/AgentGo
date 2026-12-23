@@ -19,6 +19,7 @@ export interface SshDataSnapshot {
   totalBytes?: number;
 }
 export interface SshDataTransport {
+  createHiShell?(mode: string, target: string, offset: number): Promise<number>;
   /** Executes the supplied command without requesting a PTY. No implicit cd. */
   createExec(hostname: string, port: number, command: string): number;
   /** Zero offset creates with EXCL. Positive offset resumes a regular file with exact size/mode.

@@ -2903,6 +2903,8 @@ struct Index {
             onReadChanges: (taskId: string, turnId?: string, path?: string): Promise<AgentTurnChanges> => ApplicationRuntime.sessions().changes(taskId, turnId, path),
             agentStatus: this.agentView.status, agentError: this.agentView.connectionError ?? '',
             agentErrorKind: this.agentView.errorKind ?? 'connection', failureCode: this.agentView.snapshot?.lastError?.code ?? '',
+            hiShellOffline: this.host()?.localEnvironment === 'hishell' &&
+              this.agentView.sshState.nativeMessage === '[AGENTGO_NATIVE:workspace_native_hishell_offline]',
             sshDisconnected: !this.agentView.connected && !isGlobalTask(this.task()) &&
               (this.agentView.sshState.phase === 'closed' || this.agentView.sshState.phase === 'error'),
             feedbackConnectionId: this.connectionFeedbackId(), feedbackSendingId: this.feedbackSendingId, feedbackSentIds: this.feedbackSentIds,

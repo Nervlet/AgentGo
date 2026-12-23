@@ -1,3 +1,4 @@
+import { HiShellStart } from './HiShellStart';
 import { localSelectionCopy } from '../../../shared/components/LocalSelectionCopy';
 import { ComponentMetrics } from '../../../shared/model/ComponentMetrics';
 import { nativeSshMessage } from '../../../core/ssh/NativeSshMessages';
@@ -104,11 +105,13 @@ export struct SshConnectionPane {
       Column({ space: 12 }) {
         WorkbenchIcon({ name: this.state.phase === 'verify' ? 'shield' : 'server', iconSize: 24 })
         Text(this.host.name).fontSize(ComponentMetrics.typeHeading).lineHeight(ComponentMetrics.lineHeading).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-        Text(this.host.username + '@' + this.host.hostname + ':' + this.host.port)
+        if (this.host.localEnvironment !== 'hishell') Text(this.host.username + '@' + this.host.hostname + ':' + this.host.port)
           .fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).wordBreak(WordBreak.BREAK_ALL)
         if (!this.passwordError()) Text(this.connectionMessage()).fontSize(ComponentMetrics.typeBody)
           .lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
-        if (this.host.localEnvironment && (this.state.phase === 'error' || this.state.phase === 'failed')) {
+        if (this.host.localEnvironment === 'hishell' && this.state.nativeMessage === '[AGENTGO_NATIVE:workspace_native_hishell_offline]') {
+          HiShellStart({ retry: this.terminalSurface, onReady: () => this.onConnect() })
+        } else if (this.host.localEnvironment && (this.state.phase === 'error' || this.state.phase === 'failed')) {
           Text(this.localized(this.host.localEnvironment === 'hishell' ? $r('app.string.settings_hishell_service_hint') :
             $r('app.string.settings_linux_service_hint'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
         }

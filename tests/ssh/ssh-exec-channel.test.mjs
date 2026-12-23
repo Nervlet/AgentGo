@@ -12,6 +12,7 @@ function harness(options={}) {
   const timers=new Map(), calls={created:[],trusted:[],auth:[],writes:[],eof:0,closed:0,reads:0,polls:0};
   const states=[],output=[];
   const transport={
+    createHiShell: options.direct,
     createExec(...args){calls.created.push(['exec',...args]);return 1;},createUpload(...args){calls.created.push(['upload',...args]);return 1;},
     createDownload(...args){calls.created.push(['download',...args]);return 1;},
     createTextFile(...args){calls.created.push(['edit',...args]);return 1;},
@@ -28,20 +29,29 @@ function harness(options={}) {
   return {channel,calls,states,output,async tick(value){snapshot={...snapshot,stdoutBase64:'',stderrBase64:'',...value};interval?.();await flush();},async advance(ms){time+=ms;const pending=[...timers.values()];timers.clear();pending.forEach(t=>t.fn());await flush();}};
 }
 const b64=text=>Buffer.from(text).toString('base64');
-test('the HiShell preset can use the normal non-PTY SSH channel and its device-only key', async () => {
-  const hiShell = { ...host, hostname: '127.0.0.1', port: 8022, username: 'ohos', authentication: 'privateKey',
-    localEnvironment: 'hishell', credentialId: 'key' };
-  const reads = [];
-  const h = harness({read: async (id, kind, _unlock, local) => {
-    reads.push([id, kind, local]); return {kind, secret:'fixture', passphrase:''};
-  }});
-  await h.channel.open(hiShell, 'uname -s');
-  assert.deepEqual(h.calls.created, [['exec', '127.0.0.1', 8022, 'uname -s']]);
-  assert.deepEqual(reads, []);
-  await h.tick({phase:'verify'}); await h.tick({phase:'auth'});
-  assert.deepEqual(reads, [['key','privateKey',true]]);
-  await h.tick({phase:'closed', exitCode:0, stdoutBase64:b64('HarmonyOS')});
-  assert.equal((await h.channel.done).stdout, 'HarmonyOS');
+test('HiShell uses only direct channels for exec and file operations, including existing profiles with SSH keys', async () => {
+  const profile = { ...host, hostname: '127.0.0.1', localEnvironment: 'hishell', authentication:'privateKey', credentialId:'old-key' };
+  for (const mode of ['exec', 'upload', 'download', 'edit']) {
+    const opened = [];
+    const h = harness({direct:async (...args) => { opened.push(args); return 5; }, binary: mode==='download' ? async()=>{} : undefined,
+      get:async()=>assert.fail('no SSH fingerprint lookup')});
+    if (mode === 'edit') await h.channel.openTextFile(profile, '/repo');
+    else if (mode === 'download') await h.channel.openDownload(profile, '/repo');
+    else if (mode === 'upload') await h.channel.open(profile, '', '/repo', 7);
+    else await h.channel.open(profile, '/repo');
+    assert.deepEqual(opened, [[mode, '/repo', mode === 'upload' ? 7 : 0]]);
+    assert.deepEqual(h.calls.created, []); assert.equal(h.calls.reads, 0);
+    await h.tick({phase:'closed', exitCode:0});
+    assert.equal((await h.channel.done).exitCode, 0);
+  }
+  const h = harness();
+  await h.channel.open(profile, 'echo hello');
+  await assert.rejects(h.channel.ready);
+  assert.deepEqual(h.calls.created, []);
+  const loopback = harness({direct:async()=>assert.fail('ordinary loopback is SSH')});
+  await loopback.channel.open({...profile,localEnvironment:undefined}, 'pwd');
+  assert.deepEqual(loopback.calls.created, [['exec','127.0.0.1',22,'pwd']]);
+  loopback.channel.close();
 });
 
 test('text editing selects the SFTP mode and retains normal trust, input framing and completion checks',async()=>{

@@ -100,6 +100,7 @@ export struct ConversationPane {
   onAcceptPromptSuggestion: (id: string, text: string) => void = (): void => {};
   @Prop agentStatus: string = '';
   @Prop agentError: string = '';
+  @Prop hiShellOffline: boolean = false;
   @Prop sshDisconnected: boolean = false;
   @Prop failureCode: string = '';
   @Prop agentErrorKind: AgentErrorKind = 'connection';
@@ -1664,7 +1665,8 @@ export struct ConversationPane {
     if (!handle || !this.branchForeground || !this.paneVisible) return;
     const phase = handle.connection.state.phase;
     // Optional context must not create a second manual authentication flow.
-    if (phase !== 'ready' && (!this.agentConnected || !this.host?.credentialId || !['idle', 'closed', 'error'].includes(phase))) return;
+    if (phase !== 'ready' && (!this.agentConnected || (this.host?.localEnvironment !== 'hishell' && !this.host?.credentialId) ||
+      !['idle', 'closed', 'error'].includes(phase))) return;
     handle.controller.refreshBranch();
   }
 
@@ -2069,6 +2071,7 @@ export struct ConversationPane {
       if (this.showConnectionFeedback()) {
         Column() {
           AgentConnectionPane({ status: this.agentStatus, error: this.connectionError(), errorKind: this.agentErrorKind,
+            hiShellOffline: this.hiShellOffline,
             connected: this.agentConnected, sshDisconnected: this.sshDisconnected, hasDraft: this.hasComposerContent(),
             busy: this.agentConnectionBusy, feedbackId: this.feedbackConnectionId, feedbackSendingId: this.feedbackSendingId,
             feedbackSentIds: this.feedbackSentIds, accountName: this.activeAccountName(), onFeedback: this.onFeedback,

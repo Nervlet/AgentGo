@@ -5,11 +5,11 @@ set(SSH_DEPS "${REPO_ROOT}/.native-deps/${OHOS_ARCH}")
 if(NOT EXISTS "${SSH_DEPS}/lib/libssh2.a")
   message(FATAL_ERROR "Run scripts/prepare-ssh-deps.mjs with OHOS_ARCH=${OHOS_ARCH} before building")
 endif()
-add_library(ssh_core SHARED ssh_core.cpp ssh/Session.cpp ssh/Download.cpp ssh/TextFile.cpp ssh/Forwarding.cpp credentials/KeyCodec.cpp credentials/KeyNapi.cpp)
+add_library(ssh_core SHARED ssh_core.cpp ssh/Session.cpp ssh/HiShell.cpp ssh/Download.cpp ssh/TextFile.cpp ssh/Forwarding.cpp credentials/KeyCodec.cpp credentials/KeyNapi.cpp)
 target_compile_features(ssh_core PRIVATE cxx_std_17)
 target_compile_definitions(ssh_core PRIVATE NERVLET_HARMONY)
 target_include_directories(ssh_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${SSH_DEPS}/include")
-target_link_libraries(ssh_core PRIVATE "${SSH_DEPS}/lib/libssh2.a" "${SSH_DEPS}/lib/libcrypto.a" libace_napi.z.so libhilog_ndk.z.so)
+target_link_libraries(ssh_core PRIVATE "${SSH_DEPS}/lib/libssh2.a" "${SSH_DEPS}/lib/libssl.a" "${SSH_DEPS}/lib/libcrypto.a" libace_napi.z.so libhilog_ndk.z.so)
 target_link_options(ssh_core PRIVATE "-Wl,--exclude-libs,ALL")
 
 # App-private HTTP/CONNECT proxy backed by audited Mihomo outbound adapters.

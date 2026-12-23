@@ -12,10 +12,11 @@ test('new terminal connections preserve existing live handles and history', asyn
   assert.equal(h.closed.length, 0);
   assert.deepEqual(Array.from(h.manager.history('existing')), ['retained']); h.manager.dispose();
 });
-function harness(credentials) {
+function harness(credentials, direct) {
   const callbacks = new Map(); let timer = 0, nextHandle = 0;
   const handles = new Map(), closed = [], writes = [], auth = [], trusts = [], sizes = [], keys = new Map();
   const transport = {
+    createHiShell: direct,
     create() { const id = ++nextHandle; handles.set(id, { phase: 'connecting', message: 'connecting', fingerprint: '', keyType: '', output: '' }); return id; },
     poll(id) { const snap = { ...handles.get(id) }; handles.get(id).output = ''; return snap; },
     trust(id, fingerprint) { trusts.push([id, fingerprint]); return true; },
@@ -38,21 +39,22 @@ test('unknown host cannot authenticate before explicit trust on the negotiated s
   h.snapshot(1, 'auth'); assert.equal(h.manager.authenticate('tab', 'password', 'secret', ''), true);
   assert.equal(h.keys.get('[dev.example]:22'), 'SHA256:verified'); h.manager.dispose();
 });
-test('the HiShell preset opens a normal PTY with trusted public-key authentication only', async () => {
-  const reads = [];
-  const h = harness({ async read(id, kind, _unlock, local) { reads.push([id, kind, local]); return { kind, secret: 'key fixture', passphrase: '' }; } });
-  await h.manager.connect('tab', { ...host, hostname: '127.0.0.1', port: 8022, username: 'ohos',
-    authentication: 'privateKey', localEnvironment: 'hishell' }, '~/');
-  h.snapshot(1, 'verify'); assert.equal(reads.length, 0);
-  await h.manager.trust('tab'); h.snapshot(1, 'auth');
-  assert.equal(h.manager.authenticate('tab', 'password', 'password fixture', ''), false);
-  assert.equal(h.manager.selectCredential('tab', 'saved-password', 'password'), false);
-  assert.equal(h.manager.selectCredential('tab', 'key', 'privateKey'), true);
-  await new Promise(setImmediate);
-  assert.deepEqual(reads, [['key', 'privateKey', true]]);
-  assert.deepEqual(h.auth, [[1, 'ohos', 'privateKey', 'key fixture', '']]);
-  h.snapshot(1, 'ready'); assert.equal(h.manager.write('tab', 'pwd\r'), true);
-  h.manager.dispose();
+test('HiShell restores a PTY without an SSH credential and never falls back when offline', async () => {
+  const profile = { ...host, hostname:'127.0.0.1', username:'ohos', authentication:'privateKey', localEnvironment:'hishell' };
+  const h = harness(undefined, async (...args) => {
+    assert.deepEqual(args, ['terminal', '~/repo', 0]);
+    return 19;
+  });
+  await h.manager.ensureConnected('hi',profile,'~/repo');
+  assert.equal(h.handles.size,0);
+  h.snapshot(19,'ready'); assert.equal(h.manager.write('hi','pwd\r'),true);
+  assert.deepEqual(h.writes, [[19,'pwd\r']]);
+  assert.equal(h.manager.selectCredential('hi','old','privateKey'), false);
+  assert.equal(h.keys.size,0); h.manager.dispose();
+  const offline = harness();
+  await offline.manager.connect('hi',profile,'~');
+  assert.equal(offline.manager.state('hi').phase,'error');
+  assert.equal(offline.handles.size,0); offline.manager.dispose();
 });
 
 test('known matching fingerprint auto trusts, changed key requires a new explicit decision', async () => {

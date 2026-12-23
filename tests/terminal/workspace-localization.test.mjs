@@ -68,6 +68,7 @@ test('native transport retains status tokens for cached presentation and leaves 
   const data = { ...terminal, stdoutBase64: 'YWJj', stderrBase64: 'ZGVm', exitCode: -1, bytesTransferred: 3 };
   const transport = inLocale('entry/src/main/ets/core/ssh/SshCore.ets', locale, {
     'libssh_core.so': { default: { poll: () => ({ ...terminal }), pollData: () => ({ ...data }) } },
+    './HiShellLink': { HiShellLink: { open() { assert.fail('Polling must not open a HiShell connection'); } } },
     './NativeSshMessages': messages
   });
   const cached = transport.nativeSshTransport().poll(1);

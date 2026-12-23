@@ -51,7 +51,7 @@ export class RemoteRuntimeUpdates {
       otherWork: value.otherWork, error: value.error, errorResource: value.errorResource };
   }
   static request(host: HostProfile, retry: boolean = false, legacy?: boolean): void {
-    if (host.removed || !host.credentialId || !RemoteRuntimeUpdates.factory) return;
+    if (host.removed || (host.localEnvironment !== 'hishell' && !host.credentialId) || !RemoteRuntimeUpdates.factory) return;
     const key = remoteInstallationKey(host);
     let plan = RemoteRuntimeUpdates.plans.get(key);
     if (plan && !retry && plan.view.phase !== 'idle' && plan.view.phase !== 'paused') return;

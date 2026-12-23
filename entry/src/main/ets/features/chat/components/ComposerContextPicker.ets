@@ -194,7 +194,8 @@ export struct ComposerContextPicker {
         Column({ space: 2 }) {
           if (this.menu === 'machine') {
             ForEach(this.matchingHosts(), (host: HostProfile) => {
-              this.option('server', host.name, this.hosts.length > 1 ? host.username + '@' + host.hostname : '',
+              this.option('server', host.name, host.localEnvironment === 'hishell' ? this.localized($r('app.string.settings_hishell_title')) :
+                this.hosts.length > 1 ? host.username + '@' + host.hostname : '',
                 host.id === this.hostId && !this.globalSession, this.selectionEnabled, () => this.browse(host.id))
             }, (host: HostProfile) => host.id)
             if (this.matches(this.localized($r('app.string.chat_phone_global_chat')))) {

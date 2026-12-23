@@ -149,6 +149,7 @@ export class PortForwarding {
     if (!rule) throw new Error(localized($r('app.string.workspace_forwarding_rule_does_not_exist')));
     const host = this.hosts.find((item: HostProfile) => item.id === rule.hostId && !item.removed);
     if (!host) throw new Error(localized($r('app.string.workspace_ssh_host_unavailable')));
+    if (host.localEnvironment === 'hishell') throw new Error(localized($r('app.string.workspace_hishell_ports')));
     const conflict = this.rules.some((other: PortForwardRule): boolean => other.id !== id && this.connections.has(other.id) &&
       other.direction === rule.direction && other.listenPort === rule.listenPort &&
       (rule.direction === 'local' || this.hosts.some((item: HostProfile): boolean => item.id === other.hostId &&

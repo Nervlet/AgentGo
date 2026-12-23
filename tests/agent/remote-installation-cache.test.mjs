@@ -49,6 +49,15 @@ function harness(initial, options = {}) {
     saved: () => JSON.parse(files.get(path).toString()) };
 }
 
+test('HiShell has a distinct update identity and always rechecks the system Node', () => {
+  const h = harness();
+  const local = { ...host, hostname: '127.0.0.1', username: 'ohos', localEnvironment: 'hishell' };
+  assert.notEqual(h.key(local), h.key({ ...local, localEnvironment: undefined }));
+  assert.equal(h.key(local), h.key({ ...local, port: 8022, credentialId: undefined }));
+  h.cache.put(local, h.record(local, { platform: 'openharmony-arm64' }));
+  assert.equal(h.cache.get(local), undefined);
+});
+
 test('installation identity normalizes host aliases and excludes profile/project labels', () => {
   const h = harness();
   const alias = {...host, id:'profile-2', name:'Another project', hostname:'  MAC-MINI.LOCAL  ', projectId:'other', directory:'/other'};

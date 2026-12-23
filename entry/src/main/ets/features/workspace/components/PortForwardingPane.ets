@@ -155,8 +155,10 @@ export struct PortForwardingPane {
   }
   build() {
     Column() {
-      this.panelToolbar()
-      if (this.authView()?.state.requiresInteraction) {
+      if (this.host.localEnvironment !== 'hishell') this.panelToolbar()
+      if (this.host.localEnvironment === 'hishell') {
+        Text($r('app.string.workspace_hishell_ports')).fontSize(M.typeBody).fontColor($r('app.color.text_secondary')).padding(M.spaceMd)
+      } else if (this.authView()?.state.requiresInteraction) {
         SshConnectionPane({ host: this.host, state: this.authView()!.state, credentials: this.credentials, allowCredentialManagement: false,
           selectedCredentialId: this.authView()!.state.credentialId ?? '', credentialBusy: this.authView()!.state.credentialBusy ?? false,
           authActionLabel: this.localized($r('app.string.workspace_authenticate_and_start_forwarding')), onTrust: (): void => { PortForwardRuntime.manager().connection(this.authId)?.trust(); },

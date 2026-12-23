@@ -77,7 +77,8 @@ export class ApplicationJobService implements ApplicationJobOperations {
   private save(job: ApplicationJob): void { job.updatedAt=new Date().toISOString(); this.storage.save(job); }
   private host(hostId: string, job?: ApplicationJob): HostProfile {
     const host=this.context.snapshot().hosts.find((value: HostProfile): boolean => value.id===hostId&&!value.removed);
-    if(!host||!host.credentialId)throw new Error(localized($r('app.string.application_host_does_not_exist_or_has_no_ssh_credentials_configure_the_conne')));
+    if (!host || (host.localEnvironment !== 'hishell' && !host.credentialId))
+      throw new Error(localized($r('app.string.application_host_does_not_exist_or_has_no_ssh_credentials_configure_the_conne')));
     if(job&&targetKey(host)!==job.targetKey)throw new Error(localized($r('app.string.application_the_host_address_changed_restore_the_original_address_before_quer')));
     return host;
   }

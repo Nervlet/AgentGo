@@ -1,6 +1,6 @@
 import { localized } from '../../shared/i18n/Localization';
 export type AuthenticationKind = 'password' | 'privateKey';
-/** Explicit, device-owned SSH endpoints. Ordinary loopback SSH profiles remain ordinary. */
+/** Explicit, device-owned environments. Ordinary loopback SSH profiles remain ordinary. */
 export type LocalHostEnvironment = 'hishell' | 'linux';
 
 export interface HostProfile {
@@ -32,7 +32,7 @@ export function parseHostProfile(draft: HostDraft, id: string): HostProfile {
     throw new Error(localized($r('app.string.settings_local_ssh_invalid_endpoint')));
   }
   const host: HostProfile = { id, name: draft.name.trim(), hostname: draft.hostname.trim(), username: draft.username.trim(), port,
-    authentication: draft.authentication, credentialId: draft.credentialId || undefined };
+    authentication: draft.authentication, credentialId: localEnvironment === 'hishell' ? undefined : draft.credentialId || undefined };
   if (localEnvironment) host.localEnvironment = localEnvironment;
   return host;
 }

@@ -9,6 +9,7 @@
 #include <libssh2.h>
 #include <libssh2_sftp.h>
 #include <cstdint>
+#include <openssl/types.h>
 
 namespace nervlet::ssh {
 struct ForwardRule {
@@ -27,9 +28,10 @@ struct Snapshot {
 };
 class Session : public std::enable_shared_from_this<Session> {
 public:
-    enum class Mode { Terminal, Exec, Upload, Forward, Download, TextFile };
+    enum class Mode { Terminal, Exec, Upload, Forward, Download, TextFile, Pair, HiShellControl };
     Session(std::string hostname, int port, std::string target, Mode mode = Mode::Terminal, int permissions = 0600, uint64_t resumeOffset = 0);
     bool start();
+    bool startHiShell(std::string key);
     void setForwardRule(ForwardRule rule) { forward_ = std::move(rule); }
     void cancel();
     bool trust(const std::string& fingerprint);
@@ -39,7 +41,10 @@ public:
     void resize(int columns, int rows);
     Snapshot drain();
 private:
+    bool launch(void (Session::*worker)());
     void run();
+    void runHiShell();
+    void exchangeHiShell(SSL* stream);
     void runTerminal();
     void runExec();
     void runUpload();

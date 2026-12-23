@@ -63,6 +63,9 @@ export struct SetupPane {
   private sidebarWidth(): number { return this.wide() ? Math.max(176, Math.min(208, Math.round(this.viewportWidth * 0.23))) : 0; }
   private contentWidth(): number { return Math.min(680, this.viewportWidth - this.sidebarWidth()); }
   private availableHosts(): HostProfile[] { return this.hosts.filter((host: HostProfile) => !host.removed); }
+  private isHiShell(): boolean {
+    return this.hosts.some((host: HostProfile) => host.id === this.draft.hostId && host.localEnvironment === 'hishell');
+  }
   private hostName(): string {
     return this.hosts.find((host: HostProfile) => host.id === this.draft.hostId)?.name ?? this.draft.hostname;
   }
@@ -110,9 +113,9 @@ export struct SetupPane {
           Text(this.draft.step > 1 ? this.localized($r('app.string.settings_connected_machine_619')) : this.localized($r('app.string.settings_connection_information_620'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_muted')).width('100%')
           Text(this.hostName() || this.localized($r('app.string.settings_no_machine_entered_621'))).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
             .width('100%').wordBreak(WordBreak.BREAK_ALL)
-          if (this.draft.username) Text(this.draft.username + '@' + this.draft.hostname + ':' + this.draft.port)
+          if (!this.isHiShell() && this.draft.username) Text(this.draft.username + '@' + this.draft.hostname + ':' + this.draft.port)
             .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%').wordBreak(WordBreak.BREAK_ALL)
-          Text(this.localized($r('app.string.settings_connect_over_ssh_to_use_the_terminal_projects_organize_machines_a_622')))
+          if (!this.isHiShell()) Text(this.localized($r('app.string.settings_connect_over_ssh_to_use_the_terminal_projects_organize_machines_a_622')))
             .fontSize(ComponentMetrics.typeCaption).lineHeight(ComponentMetrics.lineCaption).fontColor($r('app.color.text_secondary')).width('100%')
         }.width('100%').padding(ComponentMetrics.spaceLg).alignItems(HorizontalAlign.Start)
       }.id('setup-sidebar').width(this.sidebarWidth()).height('100%').align(Alignment.Top).scrollBar(BarState.Auto)
@@ -121,10 +124,11 @@ export struct SetupPane {
   }
   @Builder private machine() {
     Column({ space: ComponentMetrics.surfaceInset }) {
-      AppBrand({ iconSize: 40, textSize: 20, subtitle: this.localized($r('app.string.settings_ssh_connection_remote_agent_623')) })
+      AppBrand({ iconSize: 40, textSize: 20, subtitle: this.localized(this.isHiShell() ?
+        $r('app.string.settings_hishell_title') : $r('app.string.settings_ssh_connection_remote_agent_623')) })
         .id('setup-brand').padding({ bottom: ComponentMetrics.spaceXs })
       Text(this.localized($r('app.string.settings_which_machine_will_you_work_on_624'))).fontSize(ComponentMetrics.pageTitle).fontWeight(FontWeight.Medium).fontColor($r('app.color.text_primary'))
-      Text(this.localized($r('app.string.settings_enter_the_address_and_login_username_next_verify_the_host_fingerp_625')))
+      if (!this.isHiShell()) Text(this.localized($r('app.string.settings_enter_the_address_and_login_username_next_verify_the_host_fingerp_625')))
         .fontSize(ComponentMetrics.typeBody).lineHeight(ComponentMetrics.lineBody).fontColor($r('app.color.text_secondary'))
       if (this.availableHosts().length > 0) {
         ForEach(this.availableHosts(), (host: HostProfile) => {
@@ -133,7 +137,8 @@ export struct SetupPane {
               WorkbenchIcon({ name: 'server', iconSize: ComponentMetrics.iconAction })
               Column({ space: ComponentMetrics.spaceXs }) {
                 Text(host.name).fontSize(ComponentMetrics.typeBody).fontColor($r('app.color.text_primary'))
-                Text(host.username + '@' + host.hostname + ':' + host.port).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
+                Text(host.localEnvironment === 'hishell' ? this.localized($r('app.string.settings_hishell_title')) :
+                  host.username + '@' + host.hostname + ':' + host.port).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary'))
                   .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
               }.layoutWeight(1).alignItems(HorizontalAlign.Start)
               if (this.draft.hostId === host.id) WorkbenchIcon({ name: 'check', iconSize: ComponentMetrics.iconInline })
@@ -154,7 +159,7 @@ export struct SetupPane {
           Column() { this.input(this.localized($r('app.string.settings_port_499')), 'port', this.draft.port, '22') }.width(90)
         }.width('100%')
       }
-      Column({ space: ComponentMetrics.spaceXs }) {
+      if (!this.isHiShell()) Column({ space: ComponentMetrics.spaceXs }) {
         Text(this.localized($r('app.string.settings_login_credentials_optional_629'))).fontSize(ComponentMetrics.typeCaption).fontColor($r('app.color.text_secondary')).width('100%')
         Button({ type: ButtonType.Normal }) {
           Row({ space: ComponentMetrics.spaceSm }) {

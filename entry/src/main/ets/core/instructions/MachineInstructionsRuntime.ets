@@ -71,7 +71,7 @@ export class MachineInstructionsRuntime {
   }
   private async execute(target: MachineInstructionsTarget, request: InstructionsRequest, cancellation?: InstructionsReadCancellation): Promise<MachineInstructionsDocument> {
     if (!target.host) return request.action === 'write' ? this.local.write(request.content!, request.expectedRevision!) : this.local.read();
-    if (!target.host.credentialId) throw new MachineInstructionsError('AUTH_REQUIRED', localized($r('app.string.settings_core_save_login_credentials_for_this_machine_in_ssh_connections_f_181')));
+    if (target.host.localEnvironment !== 'hishell' && !target.host.credentialId) throw new MachineInstructionsError('AUTH_REQUIRED', localized($r('app.string.settings_core_save_login_credentials_for_this_machine_in_ssh_connections_f_181')));
     let interaction = ''; let timer = -1; let stopCancelling: (() => void) | undefined;
     const channel = new SshExecChannel(nativeSshDataTransport(), this.trust, CredentialRuntime.connections(),
       (state: SshConnectionState): void => {

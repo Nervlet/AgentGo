@@ -2735,6 +2735,34 @@
     {
       "name": "workspace_show_preview",
       "value": "预览"
+    },
+    {
+      "name": "workspace_native_hishell_offline",
+      "value": "HiShell 服务已停止，请在 HiShell 中运行启动脚本。"
+    },
+    {
+      "name": "workspace_native_hishell_channel_error",
+      "value": "HiShell 操作失败，请检查文件或重新运行启动脚本。"
+    },
+    {
+      "name": "workspace_native_hishell_pair_error",
+      "value": "无法验证 HiShell。请停止其他 AgentGo 启动脚本，运行与本机配对的脚本。"
+    },
+    {
+      "name": "workspace_native_hishell_connecting",
+      "value": "正在直连本机 HiShell…"
+    },
+    {
+      "name": "workspace_native_hishell_python",
+      "value": "请先在 HiShell 安装 Python 3 以使用终端。"
+    },
+    {
+      "name": "workspace_native_hishell_conflict",
+      "value": "HiShell 中的文件已发生变化，请重新加载后再保存。"
+    },
+    {
+      "name": "workspace_hishell_ports",
+      "value": "HiShell 在本机运行，请直接访问本机服务地址。"
     }
   ]
 }

@@ -4,7 +4,7 @@ import { test } from 'node:test';
 
 const pages = [
   ['settings/components/CredentialsPage.ets', ['details', 'editor']],
-  ['settings/components/HostEditor.ets', ['connectionFields', 'authenticationFields']]
+  ['settings/components/HostEditor.ets', ['directLink', 'connectionFields', 'authenticationFields']]
 ];
 
 for (const [file, builders] of pages) {

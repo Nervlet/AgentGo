@@ -66,7 +66,7 @@
     },
     {
       "name": "settings_hishell_setup_guide",
-      "value": "在 HiShell 中启动仅监听 127.0.0.1 的 SSH 服务，填入对应端口。生成或选择 SSH 密钥，再将公钥添加到 HiShell 的 authorized_keys。"
+      "value": "把脚本保存到下载目录，在 HiShell 中运行即可自动配对。需要 Harmonybrew Node.js 26+，使用终端还需 Python 3。"
     },
     {
       "name": "settings_linux_setup_guide",
@@ -78,7 +78,7 @@
     },
     {
       "name": "settings_local_ssh_invalid_endpoint",
-      "value": "本机开发环境必须使用 127.0.0.1。HiShell 还需要使用 ohos 用户和 SSH 密钥认证。"
+      "value": "本机开发环境必须使用 127.0.0.1。HiShell 使用内置的 ohos 身份。"
     },
     {
       "name": "settings_local_ssh_port_used",
@@ -86,7 +86,7 @@
     },
     {
       "name": "settings_hishell_service_hint",
-      "value": "请确认 HiShell 的 SSH 服务已启动，并监听此回环端口。"
+      "value": "请在 HiShell 中运行已保存的启动脚本。"
     },
     {
       "name": "settings_linux_service_hint",
@@ -2815,6 +2815,90 @@
     {
       "name": "settings_technical_information",
       "value": "技术信息"
+    },
+    {
+      "name": "settings_hishell_not_paired",
+      "value": "请先在「设置 → 本机开发环境」中配对 HiShell。"
+    },
+    {
+      "name": "settings_hishell_running",
+      "value": "已在后台运行。请保留任一 HiShell 窗口，可以最小化。"
+    },
+    {
+      "name": "settings_hishell_failed",
+      "value": "HiShell 服务启动失败，请重试。"
+    },
+    {
+      "name": "settings_hishell_new_file",
+      "value": "请另存为新的 .sh 文件，不会覆盖已有文件。"
+    },
+    {
+      "name": "settings_hishell_title",
+      "value": "本机直连"
+    },
+    {
+      "name": "settings_hishell_export",
+      "value": "导出启动脚本"
+    },
+    {
+      "name": "settings_hishell_exported",
+      "value": "在 HiShell 中执行启动命令即可自动配对。若超时，请重新运行同一脚本。"
+    },
+    {
+      "name": "settings_hishell_paired",
+      "value": "已配对。请在 HiShell 中运行已保存的脚本，服务启动后会自动连接。"
+    },
+    {
+      "name": "settings_hishell_reset",
+      "value": "重新配对"
+    },
+    {
+      "name": "settings_hishell_waiting",
+      "value": "正在等待 AgentGo。请在 3 分钟内打开 AgentGo 的 HiShell 设置页，并保留至少一个 HiShell 窗口。"
+    },
+    {
+      "name": "settings_hishell_copy",
+      "value": "复制启动命令"
+    },
+    {
+      "name": "settings_hishell_copied",
+      "value": "已复制，粘贴到 HiShell 执行"
+    },
+    {
+      "name": "settings_hishell_locate",
+      "value": "定位脚本"
+    },
+    {
+      "name": "settings_hishell_locate_failed",
+      "value": "无法定位脚本，请在文件管理器中打开保存脚本的目录。"
+    },
+    {
+      "name": "settings_hishell_stop",
+      "value": "停止服务"
+    },
+    {
+      "name": "settings_hishell_stop_failed",
+      "value": "无法停止服务，请断开正在使用的连接后再试。"
+    },
+    {
+      "name": "settings_hishell_busy",
+      "value": "启动端口已被占用，请回到 AgentGo 查看连接状态。"
+    },
+    {
+      "name": "settings_hishell_restore",
+      "value": "重新导出启动脚本"
+    },
+    {
+      "name": "settings_hishell_recover_hint",
+      "value": "已配对。若脚本丢失，可在「设置 → 本机开发环境 → HiShell」重新导出。"
+    },
+    {
+      "name": "settings_hishell_missing",
+      "value": "HiShell 中没有配对记录，请在 AgentGo 中选择「重新配对」。"
+    },
+    {
+      "name": "settings_hishell_exists",
+      "value": "HiShell 已添加。请打开已有的 HiShell 配置。"
     }
   ]
 }

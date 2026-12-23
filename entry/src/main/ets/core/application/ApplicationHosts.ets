@@ -44,6 +44,7 @@ export class ApplicationHosts {
   private async publish(before: PersistedWorkbench, previous: HostProfile | undefined, host: HostProfile,
     setupDraft?: SetupDraft): Promise<HostSaveResult> {
     if (host.authentication !== 'password' && host.authentication !== 'privateKey') throw new Error(localized($r('app.string.application_invalid_authentication_method')));
+    if (host.localEnvironment === 'hishell') host.credentialId = undefined;
     if (host.credentialId) {
       const credential = (await this.context.credentials()).find((value: CredentialInfo) => value.id === host.credentialId);
       if (!credential || credential.kind !== host.authentication || (credential.deviceOnly && !host.localEnvironment)) throw new Error(localized($r('app.string.application_credential_does_not_exist_or_does_not_match_the_authentication_me')));
@@ -58,7 +59,7 @@ export class ApplicationHosts {
     if (setupDraft) next.setupDraft = setupDraft;
     await this.context.commit(this.context.snapshot(), next);
     this.context.updated(before, previous, host);
-    return { host, revision: hostRevision(host), needsCredential: !host.credentialId };
+    return { host, revision: hostRevision(host), needsCredential: host.localEnvironment !== 'hishell' && !host.credentialId };
   }
   prepareSetup(draft: SetupDraft, credentialId?: string, authentication?: AuthenticationKind): Promise<HostSaveResult> {
     return this.change(async (): Promise<HostSaveResult> => {
@@ -81,8 +82,11 @@ export class ApplicationHosts {
       const input: HostDraft = { name: draft.name, hostname: draft.hostname, port: draft.port, username: draft.username,
         authentication: draft.authentication, credentialId: draft.credentialId, localEnvironment: previous?.localEnvironment ?? draft.localEnvironment };
       const host = parseHostProfile(input, id ?? this.context.newId());
-      if (host.localEnvironment && before.hosts.some((other: HostProfile) =>
-        other.id !== host.id && !other.removed && !!other.localEnvironment && other.port === host.port))
+      if (host.localEnvironment === 'hishell' && !previous &&
+        before.hosts.some((other: HostProfile) => !other.removed && other.localEnvironment === 'hishell'))
+        throw new Error(localized($r('app.string.settings_hishell_exists')));
+      if (host.localEnvironment === 'linux' && before.hosts.some((other: HostProfile) =>
+        other.id !== host.id && !other.removed && other.localEnvironment === 'linux' && other.port === host.port))
         throw new Error(localized($r('app.string.settings_local_ssh_port_used')));
       if (!password) return this.publish(before, previous, host);
       if (host.authentication !== 'password' || !this.context.savePassword)

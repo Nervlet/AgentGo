@@ -25,6 +25,33 @@ std::shared_ptr<nervlet::ssh::Session> find(int id) {
     std::lock_guard<std::mutex> lock(registryMutex); auto it = sessions.find(id);
     return it == sessions.end() ? nullptr : it->second;
 }
+// Separate entry point. A hostname or a loopback SSH address must never select HiShell.
+napi_value CreateHiShell(napi_env env, napi_callback_info info) {
+    size_t argc = 5; napi_value args[5]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc != 5) return number(env, 0);
+    using Session = nervlet::ssh::Session;
+    const auto kind = stringArg(env, args[2], 16);
+    const auto target = stringArg(env, args[3], 65536);
+    const int port = intArg(env, args[0]);
+    double offset = 0;
+    if ((port != 49187 && port != 49188) || target.find('\0') != std::string::npos ||
+        napi_get_value_double(env, args[4], &offset) != napi_ok || !std::isfinite(offset) ||
+        offset < 0 || std::floor(offset) != offset || offset > 9007199254740991.0 || (kind != "upload" && offset)) return number(env, 0);
+    Session::Mode mode;
+    if (kind == "terminal") mode = Session::Mode::Terminal;
+    else if (kind == "exec" && !target.empty()) mode = Session::Mode::Exec;
+    else if (kind == "upload" && target[0] == '/') mode = Session::Mode::Upload;
+    else if (kind == "download" && target[0] == '/') mode = Session::Mode::Download;
+    else if (kind == "edit" && !target.empty()) mode = Session::Mode::TextFile;
+    else if (kind == "control" && (target == "status" || target == "stop")) mode = Session::Mode::HiShellControl;
+    else if (kind == "pair" && target.empty()) mode = Session::Mode::Pair;
+    else return number(env, 0);
+    std::lock_guard<std::mutex> lock(registryMutex);
+    if (sessions.size() >= 16) return number(env, 0);
+    auto session = std::make_shared<Session>("127.0.0.1", port, target, mode, 0600, static_cast<uint64_t>(offset));
+    if (!session->startHiShell(stringArg(env, args[1], 64))) return number(env, 0);
+    int id = nextId++; sessions[id] = session; return number(env, id);
+}
 napi_value Create(napi_env env, napi_callback_info info) {
     size_t argc = 3; napi_value args[3]; napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     if (argc != 3) return number(env, 0);
@@ -156,6 +183,7 @@ napi_value Close(napi_env env, napi_callback_info info) {
 napi_value Init(napi_env env, napi_value exports) {
     registerKeyFunctions(env, exports);
     napi_property_descriptor descriptors[] = {
+        {"createHiShell", nullptr, CreateHiShell, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createForward", nullptr, CreateForward, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createExec", nullptr, CreateExec, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"createUpload", nullptr, CreateUpload, nullptr, nullptr, nullptr, napi_default, nullptr},

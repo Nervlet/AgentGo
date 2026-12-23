@@ -134,7 +134,8 @@ export struct SettingsPage {
 
   @Builder private connectionRow(host: HostProfile) {
     SettingsRow({ rowId: 'settings-host-' + host.id, icon: host.localEnvironment === 'hishell' ? 'terminal' : 'server', title: host.name,
-      description: host.username + '@' + host.hostname + ':' + host.port,
+      description: host.localEnvironment === 'hishell' ? this.localized($r('app.string.settings_hishell_title')) :
+        host.username + '@' + host.hostname + ':' + host.port,
       tone: host.localEnvironment ? 'neutral' : '', status: this.localized(host.localEnvironment ? $r('app.string.settings_only_this_device') :
         host.authentication === 'privateKey' ? $r('app.string.settings_ssh_key_365') : $r('app.string.settings_password_364')),
       onOpen: (): void => this.onOpenHost(host) })
@@ -145,8 +146,10 @@ export struct SettingsPage {
       ForEach(this.hosts.filter((host: HostProfile) => !!host.localEnvironment),
         (host: HostProfile) => { this.connectionRow(host) }, (host: HostProfile) => host.id)
       if (this.canAddLocalEnvironment()) {
-        SettingsRow({ rowId: 'settings-add-hishell', icon: 'plus', title: this.localized($r('app.string.settings_add_hishell')),
-          onOpen: (): void => this.onAddLocalHost('hishell') })
+        if (!this.hosts.some((host: HostProfile) => !host.removed && host.localEnvironment === 'hishell')) {
+          SettingsRow({ rowId: 'settings-add-hishell', icon: 'plus', title: this.localized($r('app.string.settings_add_hishell')),
+            onOpen: (): void => this.onAddLocalHost('hishell') })
+        }
         SettingsRow({ rowId: 'settings-add-fusion', icon: 'plus', title: this.localized($r('app.string.settings_add_linux_dev_engine')),
           onOpen: (): void => this.onAddLocalHost('linux') })
       }
